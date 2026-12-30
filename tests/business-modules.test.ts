@@ -85,7 +85,7 @@ test('retail has separate inventory/cart, invoice stays payable after module cha
  assert.equal(invoice.module,'retail');assert.equal(invoice.total,80000);
  assert.equal((await call(s,'products/'+p.id)).data.stock,2);
  await changeBusiness(db,'property');
- assert.match(await chat('INVOICE')??'',/INVOICE/);assert.match(await chat('SUDAH BAYAR')??'',/menunggu verifikasi/);
+ assert.match(await chat('INVOICE')??'',/INVOICE/);assert.match(await chat('SUDAH BAYAR')??'',/teruskan ke Admin/);
  assert.equal((await call(s,'orders','POST',{customerId:customer},'inquiry-reject')).status,409);
  await changeBusiness(db,'digital');assert.equal((await call(s,'carts/'+customer)).data.items[0].productId,d.id);
  assert.equal((await call(s,'products/'+d.id)).data.stock,4);
