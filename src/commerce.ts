@@ -1,0 +1,159 @@
+// Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
+// All checkout/stock changes use an atomic storage transaction.
+import {validPhone} from './policy.ts';
+export const PREFIX='/api/v1';
+type DB=DurableObjectStorage;
+type Product={id:string;name:string;description:string;price:number;stock:number;active:boolean;updatedAt:number};
+type Customer={id:string;name:string;phone?:string;jid?:string;updatedAt:number};
+type CartLine={productId:string;quantity:number};
+type Cart={customerId:string;items:CartLine[];updatedAt:number};
+type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
+type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
+type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+type Bot={enabled:boolean;welcome:string;fallback:string};
+export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
+export type CommerceEvent={id:string;type:'message.incoming';at:number;data:Incoming};
+export const defaultBot:Bot={enabled:false,welcome:'Halo! Ketik KATALOG untuk melihat produk kami.',fallback:''};
+const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+class ApiError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
+const fail=(status:number,message:string):never=>{throw new ApiError(status,message)};
+const idPattern=/^[a-zA-Z0-9_-]{1,80}$/;
+const key=(kind:string,id:string)=>'ec:'+kind+':'+id;
+const plain=(v:unknown,min:number,max:number)=>typeof v==='string'&&v.trim().length>=min&&v.length<=max;
+const integer=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const ensureId=(v:unknown):string=>typeof v==='string'&&idPattern.test(v)?v:fail(400,'Invalid ID');
+async function body(req:Request){
+ // Limit even if Content-Length is absent.
+ if(Number(req.headers.get('Content-Length'))>16384)fail(413,'Body too large');
+ const reader=req.body?.getReader();if(!reader)return fail(400,'JSON body required');
+ const decoder=new TextDecoder();let size=0,text='';
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();return fail(413,'Body too large')}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}
+ finally{reader.releaseLock()}
+ let v:unknown;try{v=JSON.parse(text)}catch{return fail(400,'Invalid JSON')}
+ if(!obj(v))return fail(400,'Object required');return v;
+}
+export function validateProduct(v:Record<string,unknown>,id:string):Product{
+ if(!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(v.price,0,1_000_000_000)||!integer(v.stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Invalid product');
+ return {id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+}
+export function validateItems(v:unknown):CartLine[]{
+ if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
+ const ids=new Set<string>();return v.map(line=>{
+  if(!obj(line)||!integer(line.quantity,1,100))return fail(400,'Invalid cart quantity');
+  const productId=ensureId(line.productId);if(ids.has(productId))return fail(400,'Duplicate product in cart');ids.add(productId);
+  return {productId,quantity:line.quantity as number};
+ });
+}
+export function nextOrderStatus(from:OrderStatus,to:unknown):to is OrderStatus{
+ return to===from||(from==='pending'&&(to==='confirmed'||to==='cancelled'))||(from==='confirmed'&&(to==='fulfilled'||to==='cancelled'));
+}
+const limitFrom=(url:URL)=>Math.min(100,Math.max(1,Math.trunc(Number(url.searchParams.get('limit')??50))||50));
+async function list<T>(db:DB,kind:string,url:URL){
+ const prefix='ec:'+kind+':',limit=limitFrom(url),cursor=url.searchParams.get('cursor');
+ if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');
+ const rows=await db.list<T>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})});
+ const pairs=[...rows];return {items:pairs.slice(0,limit).map(([,v])=>v),nextCursor:pairs.length>limit?pairs[limit-1][0]:null};
+}
+async function requireCustomer(db:DB,id:string){if(!(await db.get<Customer>(key('customer',id))))return fail(404,'Customer not found')}
+export async function commerceRequest(req:Request,db:DB):Promise<Response>{
+ const url=new URL(req.url),parts=url.pathname.slice(PREFIX.length+1).split('/'),method=req.method;
+ const [resource,id,action]=parts;
+ try{
+  if(parts.length>3)return json({error:'Not found'},404);
+  if(resource==='products'){
+   if(!id&&method==='GET')return json(await list<Product>(db,'product',url));
+   if(!id&&method==='POST'){
+    const v=await body(req),product=validateProduct(v,crypto.randomUUID());await db.put(key('product',product.id),product);return json(product,201);
+   }
+   if(id&&!action){ensureId(id);const k=key('product',id);
+    if(method==='GET'){const p=await db.get<Product>(k);return p?json(p):json({error:'Product not found'},404)}
+    if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');const next=validateProduct({...old,...v},id);await tx.put(k,next);return next});return json(p)}
+    if(method==='DELETE'){await db.transaction(async tx=>{const p=await tx.get<Product>(k);if(!p)return fail(404,'Product not found');await tx.put(k,{...p,active:false,updatedAt:Date.now()})});return json({active:false})}
+   }
+  }
+  if(resource==='customers'){
+   if(!id&&method==='GET')return json(await list<Customer>(db,'customer',url));
+   if(!id&&method==='POST'){
+    const v=await body(req);if(!validPhone(v.phone)||!plain(v.name,1,120))return fail(400,'Invalid customer');
+    const customer:Customer={id:'pn-'+v.phone,name:(v.name as string).trim(),phone:v.phone,updatedAt:Date.now()};
+    await db.transaction(async tx=>{const old=await tx.get<Customer>(key('customer',customer.id));await tx.put(key('customer',customer.id),{...old,...customer})});return json(customer,201);
+   }
+   if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
+  }
+  if(resource==='carts'&&id&&!action){
+   ensureId(id);await requireCustomer(db,id);const k=key('cart',id);
+   if(method==='GET')return json(await db.get<Cart>(k)??{customerId:id,items:[],updatedAt:0});
+   if(method==='PUT'){const v=await body(req),items=validateItems(v.items);const cart={customerId:id,items,updatedAt:Date.now()};await db.put(k,cart);return json(cart)}
+  }
+  if(resource==='orders'){
+   if(!id&&method==='GET')return json(await list<Order>(db,'order',url));
+   if(!id&&method==='POST'){
+    const v=await body(req),customerId=ensureId(v.customerId),idem=ensureId(req.headers.get('Idempotency-Key'));
+    const order=await db.transaction(async tx=>{
+     const ik=key('checkout',customerId+':'+idem),existing=await tx.get<string>(ik);
+     if(existing){const old=await tx.get<Order>(key('order',existing));if(!old)return fail(409,'Order unavailable');return old}
+     if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
+     const cart=await tx.get<Cart>(key('cart',customerId));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
+     const lines:OrderLine[]=[];let total=0;
+     for(const line of cart.items){
+      const pk=key('product',line.productId),p=await tx.get<Product>(pk);
+      if(!p||!p.active||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
+      const subtotal=p.price*line.quantity;total+=subtotal;
+      if(!Number.isSafeInteger(total))return fail(400,'Total too large');
+      lines.push({...line,name:p.name,unitPrice:p.price,subtotal});await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
+     }
+     const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,items:lines,total,currency:'IDR',status:'pending',createdAt:now,updatedAt:now};
+     await tx.put(key('order',order.id),order);await tx.put(ik,order.id);await tx.delete(key('cart',customerId));return order;
+    });return json(order,201);
+   }
+   if(id){ensureId(id);const k=key('order',id);
+    if(!action&&method==='GET'){const row=await db.get<Order>(k);return row?json(row):json({error:'Order not found'},404)}
+    if(action==='status'&&method==='PUT'){
+     const v=await body(req);const row=await db.transaction(async tx=>{
+      const old=await tx.get<Order>(k);if(!old)return fail(404,'Order not found');
+      if(!nextOrderStatus(old.status,v.status))return fail(409,'Invalid order status transition');
+      if(old.status===v.status)return old;
+      if(v.status==='cancelled')for(const line of old.items){
+       const pk=key('product',line.productId),p=await tx.get<Product>(pk);if(!p)return fail(409,'Product missing');
+       await tx.put(pk,{...p,stock:p.stock+line.quantity,updatedAt:Date.now()});
+      }
+      const order:Order={...old,status:v.status,updatedAt:Date.now()};await tx.put(k,order);return order;
+     });return json(row);
+    }
+   }
+  }
+  if(resource==='chatbot'&&!id){
+   if(method==='GET')return json(await db.get<Bot>('ec:bot')??defaultBot);
+   if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000))return fail(400,'Invalid chatbot settings');
+    const bot:Bot={enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??''};await db.put('ec:bot',bot);return json(bot)}
+  }
+  if(resource==='events'&&!id&&method==='GET')return json(await list<CommerceEvent>(db,'event',url));
+  return json({error:'Not found'},404);
+ }catch(e){return e instanceof ApiError?json({error:e.message},e.status):json({error:'Storage operation failed'},500)}
+}
+// Deduplicate before any reply. No re-send of an uncertain reply, and no group/history automation.
+export async function captureIncoming(db:DB,item:Incoming):Promise<CommerceEvent|undefined>{
+ const messageKey='msg:'+encodeURIComponent(item.jid)+':'+encodeURIComponent(item.id);
+ return db.transaction(async tx=>{
+  if(await tx.get(messageKey))return undefined;
+  await tx.put(messageKey,item);
+  const customerId=item.phone?'pn-'+item.phone:'lid-'+item.jid.split('@')[0].split(':')[0];
+  const ck=key('customer',customerId),old=await tx.get<Customer>(ck);
+  await tx.put(ck,{id:customerId,name:old?.name??'',phone:item.phone??old?.phone,jid:item.jid,updatedAt:item.receivedAt});
+  const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
+  const event:CommerceEvent={id,type:'message.incoming',at:item.receivedAt,data:item};
+  await tx.put(key('event',id),event);return event;
+ });
+}
+export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
+ const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
+ const input=text.trim().toLowerCase();
+ if(['halo','hai','hi','menu','start'].includes(input))return bot.welcome;
+ if(['katalog','produk','catalog'].includes(input)){
+  const rows=await db.list<Product>({prefix:'ec:product:',limit:50});
+  const products=[...rows.values()].filter(p=>p.active&&p.stock>0).slice(0,10);
+  return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — Rp'+p.price.toLocaleString('id-ID')).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
+ }
+ return bot.fallback||undefined;
+}

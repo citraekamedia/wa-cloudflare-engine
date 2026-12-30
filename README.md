@@ -1,5 +1,8 @@
-# WA Cloudflare Engine v0.2.1 — experimental
+# WA Cloudflare Engine v0.3.0 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
+
+## Ecommerce Backend Preview
+Dokumentasi [API v1 ecommerce](docs/ECOMMERCE-API.md): produk, pelanggan, keranjang, pesanan, chatbot opt-in dan event/webhook. Penyimpanan SQLite Durable Object yang sudah tersedia; belum ada binding D1. Backend-only, UI yang ada tetap dashboard pengujian teknis.
 
 ## Dashboard pengujian online
 Buka URL workers.dev (root /). Masuk memakai API_TOKEN yang sudah dibuat sebagai runtime Secret Cloudflare. Token hanya disimpan di memori tab, tidak di URL atau browser storage. Klik Runtime Test, lalu Connect; QR muncul bila protokol berhasil, scan melalui Perangkat tertaut milik sendiri. Refresh Inbox dan Log Diagnostik. Test kirim hanya ke satu nomor uji berizin. Disconnect setelah selesai. Tidak perlu CMD.
@@ -79,7 +82,7 @@ Dashboard statis dan /health publik; semua API sesi memerlukan Bearer token mini
 - Auth state tersimpan di DO storage; belum ada lapisan enkripsi aplikasi, rotasi kunci, isolasi multi-tenant atau penghapusan/retensi inbox otomatis. Jangan gunakan data pelanggan nyata.
 - Handshake 45 detik, keepalive 25 detik, watchdog 5 menit (cek awal 60 detik), maksimal 6 retry dengan jitter. Counter retry hanya direset setelah koneksi stabil 60 detik atau permintaan manual. Bukan SLA; runtime bisa mengakhiri koneksi.
 - Transport hanya WebSocket upgrade dan frame binary/text, tidak mengimplementasikan proxy agent, ping/pong Node ws, atau semua ekstensi ws. Cloudflare menjalankan ping/pong protokol.
-- Tidak ada chatbot AI, media, broadcast, pairing code, atau Cloud API. Tahap berikutnya: soak test 15–30 menit dan 24 jam sambil memantau batas Free.
+- Tidak ada chatbot AI (hanya keyword), media, broadcast, pairing code, atau Cloud API. Tahap berikutnya: soak test 15–30 menit dan 24 jam sambil memantau batas Free.
 - Baileys adalah proyek pihak ketiga tidak resmi; risiko perubahan protokol dan pembatasan akun. File lisensi upstream disertakan. Source prototipe ini tidak diberikan lisensi distribusi baru tanpa keputusan pemilik proyek.
 
 ## v0.2.1 — Connection Stability

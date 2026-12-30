@@ -5,15 +5,16 @@ import {qrSvg} from './qr.ts';
 import {authStore} from './auth.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,type Outgoing,type DeliveryState} from './stability.ts';
-type InboxMessage={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
-interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string}
+import {commerceRequest,captureIncoming,chatbotReply,type Incoming as InboxMessage} from './commerce.ts';
+import {emitWebhook} from './webhook.ts';
+interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
 type Status='offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.2.1',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.0',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -49,7 +50,7 @@ export class WhatsAppSession {
  }
  private async enable(){
   if(this.socket||this.starting)return;
-  this.attempts=0;this.reason=undefined;await this.ctx.storage.put('attempts',0);
+  this.attempts=0;this.reason=undefined;await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0);
   await this.ctx.storage.put('enabled',true);await this.log('connect_requested');await this.start();
  }
  private async disable(){
@@ -86,7 +87,7 @@ export class WhatsAppSession {
      const stable=this.connectedSince!==undefined&&Date.now()-this.connectedSince>=STABLE_MS;
      this.connectedSince=undefined;this.status='retrying';
      this.reason=error?.output?.statusCode;this.lastCloseCode=this.reason;this.lastClosedAt=Date.now();this.track(this.log('connection_closed',this.reason));
-     this.track(this.serial(async()=>{if(epoch===this.epoch){if(stable)await this.ctx.storage.put('attempts',0);await this.scheduleRetry()}}));
+     this.track(this.serial(async()=>{if(epoch===this.epoch){if(stable){await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0)}await this.scheduleRetry()}}));
     }
    });
    sock.ev.on('messages.upsert',event=>{
@@ -105,7 +106,19 @@ export class WhatsAppSession {
       if(lid)item.lid=lid;
       const resolved=phone??(lid?await this.lookupLid(lid,sock):undefined);
       if(resolved)item.phone=resolved;
-      await this.ctx.storage.put('msg:'+encodeURIComponent(jid)+':'+encodeURIComponent(item.id),item);
+      const incoming=await captureIncoming(this.ctx.storage,item);
+      if(!incoming)return;
+      const stamp=Number(m.messageTimestamp);
+      const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
+      if(fresh&&epoch===this.epoch&&this.status==='online'){
+       const reply=await chatbotReply(this.ctx.storage,item.text);
+       if(reply&&epoch===this.epoch&&this.status==='online'){
+        try{await sock.sendMessage(jid,{text:reply});await this.log('chatbot_reply_submitted')}
+        catch{await this.log('chatbot_reply_unknown')}
+       }
+      }
+      const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
+      if(outcome!=='disabled')await this.log('webhook_'+outcome);
      })());
     }
    });
@@ -136,6 +149,10 @@ export class WhatsAppSession {
  private async scheduleRetry(){
   if(!(await this.ctx.storage.get<boolean>('enabled')))return;
   this.attempts=await this.ctx.storage.get<number>('attempts')??0;
+  if(shouldRetry(this.reason)&&this.attempts>=MAX_RETRIES){
+   const cycles=await this.ctx.storage.get<number>('recoveryCycles')??0;
+   if(cycles<3){await this.ctx.storage.put('recoveryCycles',cycles+1);await this.ctx.storage.put('attempts',0);this.attempts=0;this.status='retrying';await this.log('recovery_cooldown',this.reason);await this.ctx.storage.setAlarm(Date.now()+30*60_000);return}
+  }
   if(!shouldRetry(this.reason)||this.attempts>=MAX_RETRIES){
    this.status='blocked';await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.deleteAlarm();return;
   }
@@ -166,16 +183,23 @@ export class WhatsAppSession {
    if(!(await this.ctx.storage.get<boolean>('enabled')))return;
    if(!this.socket){this.reconnectCount++;await this.start();}
    else {
-    if(this.connectedSince!==undefined&&Date.now()-this.connectedSince>=STABLE_MS&&this.attempts>0){
-     this.attempts=0;await this.ctx.storage.put('attempts',0);await this.log('connection_stable');
+    if(this.connectedSince!==undefined&&Date.now()-this.connectedSince>=STABLE_MS&&(this.attempts>0||(await this.ctx.storage.get<number>('recoveryCycles')??0)>0)){
+     this.attempts=0;await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0);await this.log('connection_stable');
     }
     await this.ctx.storage.setAlarm(Date.now()+WATCHDOG_MS);
    }
   });
  }
+ private async readStatus(){return {status:this.status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:this.attempts,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!await this.ctx.storage.get('enabled')};}
+ private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='GET'&&path==='/status')return json({status:this.status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:this.attempts,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!await this.ctx.storage.get('enabled')});
+  if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
+  if(req.method==='GET'&&path==='/api/v1/overview'){
+   const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
+   return json({status,events:events??[],messages:this.deliveryView(messages??[])});
+  }
+  if(path.startsWith('/api/v1/'))return commerceRequest(req,this.ctx.storage);
   if(req.method==='GET'&&path==='/qr')return json({qr:this.qr??null,status:this.status});
   if(req.method==='GET'&&path==='/qr.svg'){
    if(!this.qr)return json({error:'QR not available'},409);
@@ -208,7 +232,7 @@ export class WhatsAppSession {
   }
   if(req.method==='GET'&&path==='/delivery'){
    const rows=await this.ctx.storage.get<Outgoing[]>('outgoing:v1')??[];
-   return json({messages:rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)});
+   return json({messages:this.deliveryView(rows)});
   }
   if(req.method==='POST'&&path==='/send'){
    if(this.status!=='online'||!this.socket)return json({error:'Not connected'},409);

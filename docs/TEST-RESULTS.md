@@ -29,3 +29,10 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Local workerd HTTP smoke: 24 checks passed. HTML/CSS/JS, health version 0.2.1, 11 protected routes rejected missing token, status/uptime, probe, delivery, inbox, logs, offline QR/send rejection, stop and repeated probe. Test-only temporary secret and networkInterfaces loopback shim. No outbound WhatsApp connection.
 - Production v0.2.1 pairing/reconnect/ACK and 24-hour Free soak remain unverified. No billing or Cloudflare account changes; no stored session deletion. Delivery retains last 50 submissions, no auto-resend; runtime uptime/reconnect count reset on instance restart.
 
+
+## v0.3.0 — Ecommerce Backend Preview (2026-12-30)
+- Unit tests: 23 passed, including transactional checkout, idempotency, rollback, cancellation, LID capture/dedupe, chatbot opt-in and signed webhook mocks.
+- TypeScript check: passed. Wrangler dry-run: 9011.15 KiB upload / 1424.70 KiB gzip, existing SESSION binding and migration unchanged.
+- Local workerd: 32 HTTP checks passed (auth rejection for 7 ecommerce paths, health, repeated runtime probe, combined overview, disabled bot, product/customer/cart creation, list pagination, checkout rollback and stock validation, successful order, same idempotency key, cart clearing, cancellation repeated, invalid transition, product soft-disable, empty events, offline send rejection). Local-only secret and networkInterfaces shim, no WhatsApp connection.
+- Commerce uses ec: records in existing SQLite-backed DO, not separate D1. No binding or resource created. No paid service enabled, no live webhook sent; no production connection, checkout, bot or 24-hour soak verified.
+- Auto recovery and combined overview added; actual reconnect/usage and webhook destination remain production test items.
