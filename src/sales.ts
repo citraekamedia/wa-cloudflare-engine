@@ -155,7 +155,7 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
     if(rows.size<=100&&available.length===1)productId=available[0].id;
    }
   }
-  if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Beli Sekarang pada kartu produk atau ketik BELI diikuti nomor produk.';
+  if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih + Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
   const cart=await tx.get<Cart>(catalogKey('cart',id,cfg.activeModule))??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
@@ -167,7 +167,7 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
  })}catch{return 'Pesanan belum dapat disiapkan. Periksa KERANJANG atau hubungi ADMIN.'}
 }
 function productDetails(p:Product,number:number){
- const cta='\n'+(p.demoUrl?'Ketik DEMO '+number+' untuk melihat demo. ':'')+(isDirectModule(productModule(p))?'Ketik BELI '+number+' untuk menyiapkan pesanan.':'Ketik MINAT '+number+' untuk konsultasi dengan admin.');return ('Detail produk: '+p.name+' — '+productPrice(p)+'\n'+availabilityLabel(p)+(digitalDetails(p)?'\n'+digitalDetails(p):'')+(p.description?'\n'+p.description:'')).slice(0,1800-cta.length)+cta;
+ const cta='\n'+(p.demoUrl?'Ketik DEMO '+number+' untuk melihat demo. ':'')+(isDirectModule(productModule(p))?'Ketik BELI '+number+' untuk memasukkan ke keranjang.':'Ketik MINAT '+number+' untuk konsultasi dengan admin.');return ('Detail produk: '+p.name+' — '+productPrice(p)+'\n'+availabilityLabel(p)+(digitalDetails(p)?'\n'+digitalDetails(p):'')+(p.description?'\n'+p.description:'')).slice(0,1800-cta.length)+cta;
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
  return db.transaction(async tx=>{
@@ -272,7 +272,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(!direct&&(inquiry||button?.action==='buy'||/^beli(?: sekarang|\s+[1-8])?[.!]?$/.test(input)||/^(?:(?:saya|aku) )?(?:mau|ingin|jadi) beli[.!]?$/.test(input))){
   const reply=await prepareInquiry(db,id,cfg,button?.action==='buy'?button.number:inquiry?.[1]?Number(inquiry[1]):/^beli [1-8]$/.test(input)?Number(input.slice(-1)):undefined,button?.action==='buy'?button.token:undefined);onHandoff?.();return reply;
  }
- if(!direct&&/^(?:keranjang|checkout|konfirmasi|batal|tambah|pilih|hapus)\b/.test(input))return 'Modul ini tidak menggunakan keranjang atau checkout. '+help;
+ if(!direct&&/^(?:keranjang|checkout|konfirmasi|batal|tambah|pilih|hapus|ubah)\b/.test(input))return 'Modul ini tidak menggunakan keranjang atau checkout. '+help;
  const buy=/^beli\s+([1-8])$/.exec(input);
  if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input)){const reply=await prepareBuy(db,id,cfg,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);onHandoff?.();return reply;}
  const demo=/^demo(?:\s+([1-8]))?$/.exec(input);
@@ -319,7 +319,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    await tx.put(catalogKey('quote',id,cfg.activeModule),{moduleRevision:cfg.revision,token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
    await promoteCrmInTransaction(tx,id,'negotiation');
    // Keep the confirmation command even for long carts.
-   return 'Konfirmasi pesanan:\n'+summary+'\nKetik KONFIRMASI '+token+' dalam 10 menit untuk membuat pesanan. Belum ada pembayaran.';
+   return 'Konfirmasi pesanan:\n'+summary+'\n\nKetik *KONFIRMASI '+token+'* dalam 10 menit untuk membuat invoice.\nKERANJANG — periksa atau ubah pesanan\nBATAL CHECKOUT — kembali tanpa invoice.';
   });if(input==='checkout')onHandoff?.();return reply}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
  }
  const confirm=/^konfirmasi\s+([a-f0-9]{8})$/.exec(input);
