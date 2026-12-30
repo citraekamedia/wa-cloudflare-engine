@@ -58,7 +58,7 @@ test('onboarding honors opt-out, retries unanswered greeting and stops after nam
  const writes=s.writes;assert.match(await chat(s,'Halo')??'',/NAMA Budi/);assert.equal(s.writes,writes);
  await s.call('products','POST',{name:'Produk Uji',price:1000,stock:10});
  assert.match(await chat(s,'KATALOG')??'',/Produk Uji/);assert.equal((await s.profile()).name,'');
- await chat(s,'nama produk ini');assert.equal((await s.profile()).name,'');
+ await chat(s,'nama produk ini');assert.equal((await s.profile()).name,'');await chat(s,'BOT');
  assert.match(await chat(s,'NAMA 123')??'',/format berikut:/);
  assert.match(await chat(s,'Nama saya Budi Santoso')??'',/Halo Kak Budi Santoso!/);
  assert.equal((await s.profile()).name,'Budi Santoso');assert.match(await chat(s,'Halo')??'',/^Halo Kak Budi Santoso/);
@@ -78,7 +78,7 @@ test('deterministic pipeline progresses on interest/cart/invoice/verified paymen
  assert.equal((await s.profile()).crm.stage,'prospect');
  await chat(s,'KATALOG');assert.equal((await s.profile()).crm.stage,'interested');
  await chat(s,'TAMBAH 1 1');assert.equal((await s.profile()).crm.stage,'negotiation');
- const reply=await chat(s,'CHECKOUT');assert.match(reply??'',/INV-/);assert.equal((await s.profile()).crm.stage,'closing');
+ assert.match(await chat(s,'CHECKOUT')??'',/KONFIRMASI PESANAN/);assert.equal((await s.profile()).crm.stage,'negotiation');const reply=await chat(s,'KONFIRMASI PESANAN');assert.match(reply??'',/INV-/);assert.equal((await s.profile()).crm.stage,'closing');
  const invoice=(await s.call('invoices')).data.items[0];assert.ok(invoice);
  await chat(s,'SUDAH BAYAR');assert.equal((await s.profile()).crm.stage,'closing');
  const r=await s.call('orders/'+invoice.id+'/status','PUT',{status:'confirmed'});assert.equal(r.status,200);assert.equal((await s.profile()).crm.stage,'customer');
@@ -131,7 +131,7 @@ test('real order-notice and admin-reply routes record only attempted customer se
  const s=await setup();await s.crm('settings','PUT',{...defaultCrmSettings,saveOutgoing:true});
  await s.call('products','POST',{name:'Uji',price:25000,stock:5});
  await s.call('payment','PUT',{methods:[{kind:'bank',provider:'Bank Test',number:'1234567890',holder:'Toko Test'}],instructions:'Konfirmasi'});
- await chat(s,'KATALOG');await chat(s,'TAMBAH 1 1');await chat(s,'CHECKOUT');
+ await chat(s,'KATALOG');await chat(s,'TAMBAH 1 1');await chat(s,'CHECKOUT');await chat(s,'KONFIRMASI PESANAN');
  const invoice=(await s.call('invoices')).data.items[0];assert.ok(invoice);
  const submit:NoticeSender=async(jid,text)=>{assert.equal(jid,phone+'@s.whatsapp.net');assert.ok(text);return {state:'submitted',messageId:'test-submit'}};
  const r=await s.call('orders/'+invoice.id+'/status','PUT',{status:'confirmed'},submit);assert.equal(r.status,200);
