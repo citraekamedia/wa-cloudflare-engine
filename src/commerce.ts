@@ -446,11 +446,11 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
 
 
 // Notify only the recorded private chat for this invoice, never an admin-supplied target.
-function noticeText(o:Order,status:NotifyStatus){
- const code=o.invoice!.code;
- if(status==='confirmed')return '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, Kak! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
- if(status==='processing')return 'Halo, Kak! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
- return 'Kabar baik, Kak! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
+function noticeText(o:Order,status:NotifyStatus,name?:string){
+ const code=o.invoice!.code,salutation='Kak'+(name?.trim()?' '+name.trim():'');
+ if(status==='confirmed')return '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, '+salutation+'! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+ if(status==='processing')return 'Halo, '+salutation+'! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
+ return 'Kabar baik, '+salutation+'! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
 }
 export function canAutoRetryOrder(order:Order,now=Date.now()){
  if(!order.invoice||!isNoticeStatus(order.status))return false;
@@ -470,11 +470,11 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
    await tx.put(k,order);return {order};
   }
   order.notifications={...order.notifications,[status]:{state:'sending',at:Date.now(),...retryCount}};
-  await tx.put(k,order);return {order,jid:candidate};
+  await tx.put(k,order);return {order,jid:candidate,text:noticeText(order,status,customer?.name)};
  });
- if(!claimed.jid)return claimed.order;
+ if(!claimed.jid||!claimed.text)return claimed.order;
  let outcome:Awaited<ReturnType<NoticeSender>>;
- try{outcome=await send(claimed.jid,noticeText(claimed.order,status))}catch{outcome={state:'unknown'}}
+ try{outcome=await send(claimed.jid,claimed.text)}catch{outcome={state:'unknown'}}
  // No automatic retry of uncertain sends (including a runtime restart in 'sending').
  const saved=await db.transaction(async tx=>{
   const current=await tx.get<Order>(k);if(!current)return fail(404,'Order not found');
@@ -483,7 +483,7 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
    current.notifications={...current.notifications,[status]:{...outcome,at:Date.now(),...(autoRetries?{autoRetries}:{})}};
   await tx.put(k,current);return current;
  });
- if(outcome.state!=='not_sent')await recordCrmOutgoing(db,saved.customerId,'order',noticeText(claimed.order,status),outcome.state);
+ if(outcome.state!=='not_sent')await recordCrmOutgoing(db,saved.customerId,'order',claimed.text,outcome.state);
  return saved;
 }
 
