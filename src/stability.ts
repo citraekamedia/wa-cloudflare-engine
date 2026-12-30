@@ -6,7 +6,7 @@ export const MAX_RETRIES=6;
 export const retryWait=(attempt:number,code?:number,random=Math.random())=>
  Math.round((code===515&&attempt===0?1000:Math.min(300_000,5000*2**Math.min(attempt,6)))*(1+0.2*random));
 export type DeliveryState='pending'|'submitted'|'server_ack'|'delivered'|'read'|'played'|'failed'|'unknown';
-export type Outgoing={id:string;phone:string;createdAt:number;updatedAt:number;status:DeliveryState};
+export type Outgoing={id:string;phone:string;jid?:string;actor?:'bot'|'admin'|'order'|'followup'|'test';text?:string;format?:'text'|'media';createdAt:number;updatedAt:number;status:DeliveryState};
 const rank:Record<DeliveryState,number>={pending:0,unknown:0,failed:0,submitted:1,server_ack:2,delivered:3,read:4,played:5};
 export function advanceDelivery(current:DeliveryState,next:DeliveryState):DeliveryState{
  if(current==='failed'&&(next==='submitted'||next==='unknown'))return current;
