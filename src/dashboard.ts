@@ -1,6 +1,6 @@
 export const dashboardHtml = `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>WA Cloudflare Engine</title><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script></head>
-<body><header class="top"><div class="brand"><span class="logo">WA</span><div><strong>WA Cloudflare Engine</strong><small>v0.3.6 · Experimental</small></div></div><div class="topright"><span id="health" class="pill">Memeriksa engine</span><button id="logout" hidden class="ghost">Keluar</button></div></header>
+<body><header class="top"><div class="brand"><span class="logo">WA</span><div><strong>WA Cloudflare Engine</strong><small>v0.3.7 · Experimental</small></div></div><div class="topright"><span id="health" class="pill">Memeriksa engine</span><button id="logout" hidden class="ghost">Keluar</button></div></header>
 <main>
 <section id="login" class="login panel"><div class="eyebrow">ENGINE CONSOLE</div><h1>Masuk ke dashboard</h1><p>Gunakan API_TOKEN yang sudah Anda simpan sebagai Secret di Cloudflare.</p><form id="login-form"><label for="token">API_TOKEN</label><div class="inputrow"><input id="token" type="password" autocomplete="off" required minlength="32" placeholder="Masukkan token rahasia"><button type="submit" class="primary">Masuk</button></div></form><p class="muted">Token hanya berada di memori tab ini dan tidak disimpan di browser.</p><div id="login-error" role="alert"></div></section>
 <section id="console" hidden>
@@ -58,7 +58,7 @@ async function refreshPanel(){
  if(!active||g!==generation)return;
  if(snapshot.events===null)empty($('logs'),'Log belum tersedia pada versi backend ini.');else await logs({events:snapshot.events});
  if(snapshot.messages===null)empty($('delivery'),'Delivery belum tersedia pada versi backend ini.');else await delivery({messages:snapshot.messages});
- syncState(snapshot.compatibility?'Mode kompatibilitas backend · Status WhatsApp tetap dipantau; endpoint baru akan diperiksa kembali otomatis.':snapshot.status.backendVersion&&snapshot.status.backendVersion!=='0.3.6'?'Backend '+snapshot.status.backendVersion+' belum sama dengan dashboard 0.3.6. Tunggu deployment selesai sebelum menyimpan foto.':'');
+ syncState(snapshot.compatibility?'Mode kompatibilitas backend · Status WhatsApp tetap dipantau; endpoint baru akan diperiksa kembali otomatis.':snapshot.status.backendVersion&&snapshot.status.backendVersion!=='0.3.7'?'Backend '+snapshot.status.backendVersion+' belum sama dengan dashboard 0.3.7. Tunggu deployment selesai sebelum menyimpan foto.':'');
 }
 async function tick(){if(!active||document.hidden||busy||polling)return;polling=true;const g=generation;try{await refreshPanel()}catch(e){if(active&&g===generation)syncState('Sinkronisasi dashboard gagal: '+apiError(e)+' · Status terakhir belum diperbarui.')}finally{polling=false}}
 function schedule(){clearTimeout(timer);if(active&&!document.hidden)timer=setTimeout(async()=>{await tick();schedule()},10000)}

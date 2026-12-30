@@ -16,7 +16,8 @@ export async function probeMedia(){
  return {encryption:true,encoding:true,mockUpload:true,liveUpload:false};
 }
 
-import {buildCatalogCarousel,catalogButtonText} from './catalog-carousel.ts';
+import {buildCatalogCarousel} from './catalog-carousel.ts';
+import {catalogButtonText} from './incoming-text.ts';
 export async function probeCarousel(){
  const image=Buffer.from(MEDIA_FIXTURE,'base64'),token='a'.repeat(32);let uploads=0;
  const {content,bizNode}=await buildCatalogCarousel([1,2,3].map(number=>({

@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.6 — experimental
+# WA Cloudflare Engine v0.3.7 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -144,3 +144,6 @@ Pilih foto untuk produk, klik **Simpan Foto**, lalu tunggu konfirmasi tersimpan 
 
 ## v0.3.6 — Interactive catalog preview
 Choose Text Catalog, Photo Catalog, or experimental Carousel Catalog in the chatbot settings. Carousel uses existing saved photos, up to three cards, detail and add-one-to-cart buttons. Old selection buttons expire after 15 minutes or when another selection is created. The text list remains available; type KATALOG FOTO for ordinary photo messages. Run the Carousel Runtime Test before a real device test. No additional bindings or services.
+
+## v0.3.7 — Incoming message isolation
+Plain text and ephemeral text are read independently of carousel button parsing. Catalog request diagnostics distinguish stale/offline/no reply/processing failure without content or customer IDs. KATALOG FOTO remains a standalone ordinary-photo request.

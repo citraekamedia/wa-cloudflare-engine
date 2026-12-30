@@ -9,7 +9,8 @@ import {commerceRequest,captureIncoming,type Incoming as InboxMessage} from './c
 import {emitWebhook} from './webhook.ts';
 import {salesReply} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
-import {buildCatalogCarousel,catalogButtonText,type CarouselItem} from './catalog-carousel.ts';
+import {incomingText,isCatalogRequest} from './incoming-text.ts';
+import {buildCatalogCarousel,type CarouselItem} from './catalog-carousel.ts';
 import {probeMedia,probeCarousel} from './media-probe.ts';
 import {recoveryDecision} from './recovery.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
@@ -20,7 +21,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.6',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.7',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -111,11 +112,12 @@ export class WhatsAppSession {
      const jid=m.key.remoteJid;
      // only private incoming text; no bulk sends, history or groups.
      if(m.key.fromMe||!m.key.id||!jid||!/@(s\.whatsapp\.net|lid)$/.test(jid))continue;
-     const text=catalogButtonText(m.message)??m.message?.conversation??m.message?.extendedTextMessage?.text;
+     const text=incomingText(m.message);
      if(typeof text!=='string')continue;
      const item:InboxMessage={id:m.key.id,jid,text:text.slice(0,2000),receivedAt:Date.now()};
      const lid=normalizeLid(jid)??normalizeLid(m.key.remoteJidAlt);
      const phone=pnFromJid(jid)??pnFromJid(m.key.remoteJidAlt);
+     const catalogRequest=isCatalogRequest(text);
      this.track((async()=>{
       if(lid&&phone)await this.saveLid(lid,phone);
       if(lid)item.lid=lid;
@@ -123,6 +125,7 @@ export class WhatsAppSession {
       if(resolved)item.phone=resolved;
       const incoming=await captureIncoming(this.ctx.storage,item);
       if(!incoming)return;
+      if(catalogRequest)await this.log('catalog_request_received');
       const stamp=Number(m.messageTimestamp);
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
       if(fresh&&epoch===this.epoch&&this.status==='online'){
@@ -130,11 +133,11 @@ export class WhatsAppSession {
        if(reply&&epoch===this.epoch&&this.status==='online'){
         try{await sock.sendMessage(jid,{text:reply});await this.log('chatbot_reply_submitted');if(photos.length)await this.sendCatalogMedia(sock,jid,photos,epoch)}
         catch{await this.log('chatbot_reply_unknown')}
-       }
-      }
+       }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
+      }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
       const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
       if(outcome!=='disabled')await this.log('webhook_'+outcome);
-     })());
+     })().catch(async()=>{await this.log(catalogRequest?'catalog_request_failed':'chatbot_processing_failed')}));
     }
    });
    sock.ev.on('lid-mapping.update',mapping=>{
@@ -267,7 +270,7 @@ export class WhatsAppSession {
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
   const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.3.6',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.3.7',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){

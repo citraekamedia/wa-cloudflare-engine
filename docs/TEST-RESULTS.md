@@ -102,3 +102,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Real WhatsApp carousel relay/display/button taps on phone and live CPU
   consumption remain unverified. No actual recipient was contacted by tests.
   Existing session, secrets, storage migration, cron and Free-only config retained.
+
+## v0.3.7 — Isolate incoming catalog messages (2026-12-30)
+- User reports carousel and KATALOG FOTO did not reply. Production root cause
+  remains unconfirmed. Ordinary and ephemeral text bypass interactive parser;
+  malformed and unrelated interactive responses are ignored. App processing
+  errors are logged without changing websocket status. Request diagnostics
+  distinguish stale/offline/no reply/processing failure, without message text.
+- 43 unit tests passed (including ordinary/ephemeral catalog messages and
+  malformed native responses), TypeScript passed, Wrangler dry run
+  9056.60 KiB upload / 1437.50 KiB gzip.
+- Eight local workerd HTTP checks passed: health/dashboard/status, existing
+  media and carousel synthetic encryption/protobuf probes, unauthenticated
+  access rejected, bot settings save/read. Actual WhatsApp message upsert,
+  live delivery, and deployed worker still require user's live test.
+- No new storage, cron, secret, or paid service changes.

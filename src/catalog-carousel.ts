@@ -1,12 +1,7 @@
-import {buildInteractiveMessage,getBizNodeForMessage,getInteractiveResponse,prepareWAMessageMedia,type WAMessageContent,type MessageContentGenerationOptions} from '@whiskeysockets/baileys';
+import {buildInteractiveMessage,getBizNodeForMessage,prepareWAMessageMedia,type WAMessageContent,type MessageContentGenerationOptions} from '@whiskeysockets/baileys';
 import type {CatalogPhoto,nextCatalogImage} from './product-media.ts';
 type Photo=NonNullable<Awaited<ReturnType<typeof nextCatalogImage>>>;
 export type CarouselItem={choice:CatalogPhoto;media:Photo};
-import {parseCatalogAction} from './catalog-action.ts';
-export function catalogButtonText(content:WAMessageContent|null|undefined){
- const response=getInteractiveResponse(content);
- return response?.type==='native_flow'&&response.id&&parseCatalogAction(response.id)?response.id:undefined;
-}
 // Sequential encryption/upload, preserving the precomputed JPEG thumbnail and
 // dimensions; the upstream interactive builder would otherwise omit them.
 export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageContentGenerationOptions['upload'],stillOnline=()=>true){

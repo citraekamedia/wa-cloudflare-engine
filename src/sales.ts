@@ -82,7 +82,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
- if(input==='katalog foto')return catalog(db,id,bot,'',photos,true);
+ if(/^katalog\s+foto$/.test(input))return catalog(db,id,bot,'',photos,true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot,'',photos);
  const search=/^(?:cari|produk|harga|ada)\s+(.{1,120})$/.exec(input);if(search)return catalog(db,id,bot,search[1],photos);
  const answer=findFaq(await faq(),input);if(answer)return answer.answer;
