@@ -1,3 +1,4 @@
+import {analyticsResponse} from './analytics.ts';
 import {getBusiness,sameBusiness,correctRevision} from './business-modules.ts';
 import {followCommand,followupEnabled,cancelFollowupMediaActivity,followupIncoming,runFollowupTick,scheduleFollowup} from './followup.ts';
 import {recordCrmOutgoing} from './crm.ts';
@@ -412,6 +413,7 @@ export class WhatsAppSession {
    if(customer)return this.conversations.run(customer,()=>this.serial(()=>commerceRequest(req,this.ctx.storage,path.startsWith('/api/v1/followup/manual/')&&this.status==='online'&&this.socket?.ws.isOpen?((jid,text)=>this.sendBusinessNotice(jid,text,'followup_notice')):undefined)));
    return this.serial(()=>commerceRequest(req,this.ctx.storage));
   }
+  if(path==='/api/v1/analytics'&&req.method==='GET')return analyticsResponse(req,this.ctx.storage);
   if(path==='/api/v1/business-module'&&req.method==='PUT')return this.serial(()=>commerceRequest(req,this.ctx.storage));
   if(path.startsWith('/api/v1/')){
    // Serialize order changes and notification attempts, not unrelated reads.
