@@ -16,7 +16,8 @@ function commerceButtonText(id:unknown):string|undefined{
  if(id==='waec:cart')return 'KERANJANG';
  if(id==='waec:continue')return 'BELANJA LAGI';
  if(id==='waec:checkout')return 'CHECKOUT';
- if(id==='waec:back')return 'KEMBALI KE KERANJANG';
+ const nav=/^waec:(back|cancel):([a-f0-9]{8})$/.exec(id);
+ if(nav)return (nav[1]==='back'?'KEMBALI KE KERANJANG ':'BATALKAN CHECKOUT ')+nav[2];
  // Cancellation/back from an old interactive message must not cancel a new quote.
 }
 export function catalogButtonText(message:WAMessageContent|null|undefined){
