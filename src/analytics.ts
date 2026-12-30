@@ -21,7 +21,7 @@ export async function analyticsResponse(req:Request,db:DB){
  let contacts=0,incoming=0,bot=0,orders=0,revenue=0;
  const stages=CRM_STAGES.map((stage,i)=>({stage,label:labels[i],count:0}));
  const active=new Set<string>(),buyers=new Set<string>();
- const products=new Map<string,{name:string;quantity:number}>();
+ const products=new Map<string,{id:string;name:string;quantity:number}>();
  for await(const row of scan<Customer>(db,'ec:customer:')){
   if(row.crmHidden)continue;contacts++;const stage=stages.find(s=>s.stage===crmMeta(row).stage);if(stage)stage.count++;
  }
@@ -37,7 +37,7 @@ export async function analyticsResponse(req:Request,db:DB){
   orders++;b.orders++;
   if(!['confirmed','processing','fulfilled'].includes(row.status))continue;
   revenue+=row.total;b.revenue+=row.total;buyers.add(row.customerId);
-  for(const item of row.items){const p=products.get(item.productId)??{name:item.name,quantity:0};p.quantity+=item.quantity;products.set(item.productId,p)}
+  for(const item of row.items){const p=products.get(item.productId)??{id:item.productId,name:item.name,quantity:0};p.quantity+=item.quantity;products.set(item.productId,p)}
  }
  const converted=[...buyers].filter(id=>active.has(id)).length;
  const saved=(await crmSettings(db)).saveOutgoing;
