@@ -7,7 +7,7 @@ export const crmHtml=`<section id="page-crm" class="workspace-page" hidden>
 <p class="crm-caption muted">Jumlah berdasarkan kontak yang dimuat dan filter aktif, bukan total database.</p>
 <div class="crm-workspace">
 <section class="panel crm-directory">
-<div class="section-head crm-directory-head"><h2>Kontak</h2><div class="crm-toolbar"><button id="crm-refresh" type="button" class="ghost small">Muat ulang</button><button id="crm-import-toggle" type="button" class="ghost small">Import CSV</button><button id="crm-add-toggle" type="button" class="primary small" aria-controls="crm-add-box" aria-expanded="false">+ Tambah kontak</button></div></div>
+<div class="section-head crm-directory-head"><h2>Kontak</h2><div class="crm-toolbar"><button id="crm-refresh" type="button" class="ghost small">Muat ulang</button><button id="crm-export" type="button" class="ghost small">Export CSV</button><button id="crm-import-toggle" type="button" class="ghost small">Import CSV</button><button id="crm-add-toggle" type="button" class="primary small" aria-controls="crm-add-box" aria-expanded="false">+ Tambah kontak</button></div></div>
 <div id="crm-add-box" class="crm-add-box" hidden><form id="crm-add-form" class="crm-grid"><label>Nomor WhatsApp<input id="crm-add-phone" inputmode="tel" maxlength="16" required placeholder="6281234567890"></label><label>Nama<input id="crm-add-name" maxlength="120" placeholder="Nama pelanggan"></label><label>Tahap pipeline<select id="crm-add-stage">${stageOptions}</select></label><label>Tag (pisahkan dengan koma)<input id="crm-add-tags" maxlength="395" placeholder="VIP, Lead IG"></label><div class="crm-form-tail"><button type="submit" class="primary small">Simpan kontak</button><button type="button" id="crm-add-cancel" class="ghost small">Batal</button></div></form><small class="muted">Kontak disimpan tanpa mengirim pesan.</small></div>
 <div id="crm-import-box" class="crm-add-box" hidden><h3>Import kontak CSV</h3><p class="muted">Kolom: phone,name,stage,tags. Gunakan nomor internasional atau 08. Tag dipisahkan koma dalam tanda kutip. Maksimal 200 kontak per file. Nomor yang sudah ada dilewati.</p><a href="data:text/csv;charset=utf-8,phone%2Cname%2Cstage%2Ctags%0A6281234567890%2CContoh%2Cprospect%2C%22Digital%2CVIP%22%0A" download="template-kontak.csv">Unduh template CSV</a><form id="crm-import-form"><label>File CSV<input id="crm-import-file" type="file" accept=".csv,text/csv" required></label><div class="crm-form-tail"><button type="submit" class="primary small">Import kontak</button><button id="crm-import-cancel" type="button" class="ghost small">Tutup</button></div></form><p id="crm-import-result" role="status" class="muted"></p><div id="crm-import-errors" class="feed"></div></div><form id="crm-search-form" class="crm-filter"><label>Pencarian<input id="crm-search" maxlength="120" placeholder="Nama, nomor, tag"></label><label>Tahap<select id="crm-filter-stage"><option value="">Semua tahap</option>${stageOptions}</select></label><label>Tag<input id="crm-filter-tag" maxlength="32" placeholder="Semua tag"></label><div class="crm-form-tail"><button type="submit" class="primary small">Cari</button><button type="button" id="crm-clear" class="ghost small">Reset filter</button></div></form>
 <div class="crm-table-wrap"><table class="crm-table"><thead><tr><th scope="col">Kontak</th><th scope="col">Tahap</th><th scope="col">Tag</th><th scope="col">Aktivitas</th><th scope="col">Aksi</th></tr></thead><tbody id="crm-feed"></tbody></table></div>
@@ -159,6 +159,18 @@ async function crmLoadOrders(more=false){
 for(const key of Object.keys(crmStages))$('crm-count-'+key).addEventListener('click',()=>action(async()=>{$('crm-filter-stage').value=($('crm-filter-stage').value===key?'':key);await loadCrmRows()}));
 $('crm-search-form').addEventListener('submit',e=>{e.preventDefault();return action(()=>loadCrmRows())});
 $('crm-clear').addEventListener('click',()=>action(async()=>{$('crm-search').value='';$('crm-filter-stage').value='';$('crm-filter-tag').value='';await loadCrmRows()}));
+$('crm-export').addEventListener('click',()=>action(async()=>{
+ const g=generation,rows=[],seen=new Set();let cursor=null,skipped=0;
+ do{
+  const page=await data(crmBase+'customers?limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+  if(!crmAlive(g))return;
+  for(const c of page.items||[]){if(c.phone)rows.push([c.phone,c.name||'',c.crm?.stage||'prospect',(c.crm?.tags||[]).join(',')]);else skipped++}
+  cursor=page.nextCursor||null;if(cursor&&seen.has(cursor))throw Error('Cursor export berulang');if(cursor)seen.add(cursor);
+ }while(cursor);
+ const cell=v=>{let t=String(v);if(/^[\s]*[=+@-]/.test(t)||/^[\t\r\n]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+ const csv='phone,name,stage,tags\r\n'+rows.map(row=>row.map(cell).join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='kontak-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice(rows.length+' kontak diekspor; '+skipped+' tanpa nomor dilewati.');
+}));
 $('crm-refresh').addEventListener('click',()=>action(()=>loadCrmRows()));
 $('crm-more').addEventListener('click',()=>action(()=>loadCrmRows(true)));
 $('crm-add-form').addEventListener('submit',e=>{e.preventDefault();return action(crmAdd)});
