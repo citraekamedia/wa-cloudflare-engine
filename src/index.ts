@@ -495,7 +495,7 @@ export class WhatsAppSession {
    const now=Date.now();
    await this.ctx.storage.transaction(async txn=>{
     const rows=await txn.get<Outgoing[]>('outgoing:v1')??[];
-    await txn.put('outgoing:v1',[{id,phone:body.phone,createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
+    await txn.put('outgoing:v1',[{id,phone:body.phone,actor:'test',createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
    });
    try{
     const msg=await sock.sendMessage(body.phone+'@s.whatsapp.net',{text:body.text},{messageId:id});
