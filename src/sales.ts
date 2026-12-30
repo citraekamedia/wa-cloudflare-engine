@@ -1,4 +1,4 @@
-import {productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
+import {requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
 import {parseCatalogAction} from './catalog-action.ts';
@@ -179,7 +179,7 @@ async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
   return qty===0?'Produk dihapus dari keranjang.':'Ditambahkan: '+p.name+' × '+qty+'. Ketik KERANJANG atau CHECKOUT.';
  });
 }
-export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch):Promise<string|undefined>{
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  let aiAttempted=false,missStyle:MissStyle|undefined;
@@ -197,6 +197,12 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return catalogMiss(available,style??(bot.aiTone==='professional'?'professional':bot.aiTone==='casual'?'concise':'warm'),bot);
  });
  const hk=key('handoff',id);
+ const escalate=async(fallback:string)=>{
+  const h=await requestHandoff(db,id,'fallback');
+  if(!h)return fallback||undefined;
+  onHandoff?.();await diagnostic?.('handoff_fallback');
+  return (fallback||bot.handoffReply?.trim()||'Maaf, Kak. Admin kami akan membantu.')+'\nChatbot dijeda sementara. Ketik BOT untuk kembali.';
+ };
  // Explicit payment reports are recorded even during handoff, never sent to AI.
  const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-[a-f0-9]{16}))?[.!]?$/.exec(input);
  if(paid){
@@ -204,7 +210,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(!order?.invoice)return 'Invoice tidak ditemukan untuk chat ini, Kak. Silakan hubungi ADMIN.';
   if(order.status==='cancelled')return 'Invoice sudah dibatalkan. Jangan transfer; hubungi admin jika sudah membayar.';
   if(order.status==='confirmed'||order.status==='processing'||order.status==='fulfilled')return 'Invoice '+order.invoice.code+' sudah diverifikasi admin. Status: '+orderStatusLabel(order.status)+'.';
-  return 'Terima kasih, Kak. Konfirmasi '+order.invoice.code+' tercatat dan menunggu verifikasi admin. '+(order.total?'Silakan kirim bukti transfer di chat ini. ':'')+'Tidak perlu transfer ulang.';
+  onHandoff?.();return 'Terima kasih, Kak. Konfirmasi '+order.invoice.code+' tercatat dan menunggu verifikasi admin. '+(order.total?'Silakan kirim bukti transfer di chat ini. ':'')+'Tidak perlu transfer ulang.';
  }
  if(/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input))return 'Ketik SUDAH BAYAR diikuti kode INV pada invoice Anda, atau ketik INVOICE untuk melihat tagihan.';
  if(/^(?:invoice|tagihan|status pesanan|status order)$/.test(input)){
@@ -214,12 +220,12 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
 
  if(/^(?:(?:saya )?(?:mau |ingin |boleh )?(?:hubungi|bicara (?:dengan|sama)|minta|chat) admin|admin)[.!?]?$/.test(input)){
-  if(!await db.get<Handoff>(hk))await db.put(hk,{customerId:id,requestedAt:Date.now()} satisfies Handoff);
+  const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin.';onHandoff?.();
   return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+' Ketik BOT untuk kembali ke chatbot.';
  }
  if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){await forgetMemory(db,id);await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
- if(await db.get<Handoff>(hk))return;
+ const handoff=await db.get<Handoff>(hk);if(handoff&&handoff.paused!==false)return;
  if(input==='ingat chat'){
   if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
   return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
@@ -230,7 +236,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
  const buy=/^beli\s+([1-8])$/.exec(input);
- if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input))return prepareBuy(db,id,bot,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);
+ if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input)){const reply=await prepareBuy(db,id,bot,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);onHandoff?.();return reply;}
  const demo=/^demo(?:\s+([1-8]))?$/.exec(input);
  if(button?.action==='demo'||demo||/^(?:boleh |mau |saya mau )?(?:lihat|coba|minta) demo[.!?]?$/.test(input)){
   const chosen=await db.get<Selection>(key('selection',id)),number=button?.action==='demo'?button.number:demo?.[1]?Number(demo[1]):chosen?.ids.length===1?1:0;
@@ -252,7 +258,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
  const remove=/^hapus\s+([1-8])$/.exec(input);if(remove)return editCart(db,id,Number(remove[1]),0);
  if(input==='keranjang'||input==='checkout'){
-  try{return await db.transaction(async tx=>{
+  try{const reply=await db.transaction(async tx=>{
    if(input==='checkout'){
     const prior=await latestInvoice(tx,id);if(prior?.status==='pending')return invoiceText(prior);
     const payment=await tx.get<PaymentSettings>('ec:payment');if(payment?.methods.length)return invoiceText(await createInvoice(tx,id,payment,bot.storeName??''));
@@ -264,11 +270,11 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    await tx.put(key('quote',id),{token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
    // Keep the confirmation command even for long carts.
    return 'Konfirmasi pesanan:\n'+summary+'\nKetik KONFIRMASI '+token+' dalam 10 menit untuk membuat pesanan. Belum ada pembayaran.';
-  })}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
+  });if(input==='checkout')onHandoff?.();return reply}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
  }
  const confirm=/^konfirmasi\s+([a-f0-9]{8})$/.exec(input);
  if(confirm){
-  try{const order=await checkoutOrder(db,id,'chat-'+confirm[1],confirm[1]);return 'Pesanan tercatat: '+order.id+'\nTotal produk: '+money(order.total)+'\nStatus: '+order.status+'. Admin akan memproses. Ini bukan bukti pembayaran.'}
+  try{const order=await checkoutOrder(db,id,'chat-'+confirm[1],confirm[1]);onHandoff?.();return 'Pesanan tercatat: '+order.id+'\nTotal produk: '+money(order.total)+'\nStatus: '+order.status+'. Admin akan memproses. Ini bukan bukti pembayaran.'}
   catch{return 'Konfirmasi tidak berlaku atau stok/harga berubah. Ketik CHECKOUT lagi.'}
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
@@ -290,7 +296,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(bot.aiEnabled){
   aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
-  if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return fallback}
+  if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return escalate(fallback)}
   const products=[...(await db.list<Product>({prefix:'ec:product:',limit:100})).values()].filter(p=>productAvailable(p));
   const selection=await db.get<Selection>(key('selection',id));
   const selectedProducts=selection&&selection.expiresAt>Date.now()?(await Promise.all(selection.ids.slice(0,8).map(pid=>db.get<Product>(key('product',pid))))).filter((p):p is Product=>!!p&&productAvailable(p)):[];
@@ -313,7 +319,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(field&&ref&&current.length===1)return grounded(current[0],field);
   if(field&&(named.length>1||(ref&&current.length>1)))return clarify();
   const localQuery=localShoppingQuery(all,input);
-  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return fallback};
+  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return escalate(fallback)};
   if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
   if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
   const selected=current.map(p=>p.name);
@@ -343,5 +349,5 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
   return recover();
  }
- return bot.fallback||undefined;
+ return escalate(bot.fallback);
 }

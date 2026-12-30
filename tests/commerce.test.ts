@@ -654,3 +654,48 @@ test('offline notice can be explicitly sent later; uncertain notice never retrie
  mode='unknown';result=await op('status','processing');assert.equal(result.data.status,'processing');assert.equal(result.data.notifications.processing.state,'unknown');
  assert.equal((await op('notify','processing')).status,409);await op('status','processing');assert.equal(calls,3);
 });
+
+test('handoff fallback preserves configured response, pauses only that customer, alerts once, and resumes',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'hf1',jid:'12345678901234@lid',text:'Pertanyaan pribadi yang tidak dikenal',receivedAt:Date.now()};
+ const {defaultHandoff,notifyHandoff}=await import('../src/commerce.ts');
+ await captureIncoming(store,item);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',fallback:'Mohon tunggu admin.'});
+ assert.equal((await call(db,'handoff-settings')).data.enabled,false);
+ assert.equal((await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'08xx'})).status,400);
+ const settings={...defaultHandoff,enabled:true,adminPhone:'+6281234567890'};
+ assert.equal((await call(db,'handoff-settings','PUT',settings)).data.adminPhone,'6281234567890');
+ let raised=0;assert.match(await salesReply(store,item,{},[],undefined,fetch,()=>raised++)??'',/Mohon tunggu admin/);assert.equal(raised,1);
+ const h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,true);assert.equal(h.reason,'fallback');assert.equal(await salesReply(store,{...item,text:'halo'}),undefined);
+ assert.match(await salesReply(store,{...item,jid:'22222222222222@lid',text:'halo'})??'',/Halo/);
+ const sent:{jid:string;text:string}[]=[];const send=async(jid:string,text:string)=>{sent.push({jid,text});return {state:'submitted' as const,messageId:'test1'}};
+ await notifyHandoff(store,h.customerId,send);await notifyHandoff(store,h.customerId,send,true);
+ assert.equal(sent.length,1);assert.equal(sent[0].jid,'6281234567890@s.whatsapp.net');assert.ok(!sent[0].text.includes(item.text));
+ assert.equal((await call(db,'handoffs')).data.items[0].alerts[0].state,'submitted');
+ const op=async(action:string,body={})=>commerceRequest(new Request('https://example.test/api/v1/handoffs/'+h.customerId+'/'+action,{method:'POST',body:JSON.stringify(body)}),store,send);
+ assert.equal((await op('reply',{text:'Halo dari admin'})).status,409);await op('takeover');
+ assert.equal((await (await op('reply',{text:'Halo dari admin'})).json() as any).state,'submitted');assert.equal(sent[1].jid,item.jid);
+ await call(db,'handoffs/'+h.customerId,'DELETE');assert.match(await salesReply(store,{...item,text:'halo'})??'',/Halo/);
+});
+test('new invoice creates notification without pause, payment report pauses and never duplicates; offline explicit retry',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'hf2',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
+ const {defaultHandoff,notifyHandoff}=await import('../src/commerce.ts');
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});
+ await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ await salesReply(store,item);let h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,false);assert.equal(h.alerts.length,1);
+ await salesReply(store,item);assert.equal((await call(db,'handoffs')).data.items[0].alerts.length,1);
+ assert.match(await salesReply(store,{...item,text:'halo'})??'',/Halo/);
+ let count=0;const off=async()=>{count++;return {state:'not_sent' as const,reason:'offline' as const}};
+ await notifyHandoff(store,h.customerId,off);await notifyHandoff(store,h.customerId,off);assert.equal(count,1);
+ const sent:string[]=[];const send=async(_jid:string,text:string)=>{sent.push(text);return {state:'submitted' as const,messageId:'msg'}};
+ await notifyHandoff(store,h.customerId,send,true);assert.equal(sent.length,1);assert.match(sent[0],/INV-/);assert.ok(!sent[0].includes('000001'));
+ await salesReply(store,{...item,text:'SUDAH BAYAR'});await salesReply(store,{...item,text:'SUDAH BAYAR'});
+ h=(await call(db,'handoffs')).data.items[0];assert.equal(h.reason,'payment');assert.equal(h.paused,true);assert.equal(h.alerts.length,2);
+ const uncertain=async()=>{count++;throw Error('uncertain')};await notifyHandoff(store,h.customerId,uncertain);await notifyHandoff(store,h.customerId,uncertain,true);assert.equal(count,2);
+});
+test('admin can take over an existing private inbox chat without a prior request',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'hf3',jid:'12345678901234@lid',text:'halo',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ assert.equal((await call(db,'handoffs/lid-12345678901234/takeover','POST',{})).status,200);
+ assert.equal(await salesReply(store,item),undefined);
+ assert.equal((await call(db,'handoffs/lid-99999/takeover','POST',{})).status,404);
+});

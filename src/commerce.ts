@@ -11,7 +11,7 @@ export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;s
 export type OrderStatus='pending'|'confirmed'|'processing'|'fulfilled'|'cancelled';
 type NotifyStatus='confirmed'|'processing'|'fulfilled';
 export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string};
-export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';reason:'offline'}|{state:'submitted';messageId:string}|{state:'unknown'}>;
+export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';reason:'offline'|'recipient_unavailable'}|{state:'submitted';messageId:string}|{state:'unknown'}>;
 const isNoticeStatus=(s:unknown):s is NotifyStatus=>s==='confirmed'||s==='processing'||s==='fulfilled';
 export const orderStatusLabel=(status:OrderStatus)=>({pending:'Menunggu verifikasi pembayaran',confirmed:'Pembayaran terverifikasi',processing:'Pesanan sedang diproses',fulfilled:'Pesanan selesai',cancelled:'Invoice dibatalkan'}[status]);
 export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;holder:string};
@@ -21,7 +21,11 @@ export const defaultPayment:PaymentSettings={methods:[],instructions:''};
 export type Order={notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
-export type Handoff={customerId:string;requestedAt:number};
+export type HandoffReason='manual'|'fallback'|'order'|'payment';
+export type HandoffAlert={id:string;reason:HandoffReason;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable'};
+export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
+export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean};
+export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
 export type FAQ={id:string;question:string;answer:string};
 export type Quote={token:string;expiresAt:number;items:OrderLine[];total:number};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
@@ -180,9 +184,25 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     if(!plain(preferences.aiSystemPrompt,0,2000)||!plain(preferences.aiSalesInstructions,0,1000)||!plain(preferences.aiClosingInstructions,0,1000)||!plain(preferences.handoffReply,0,500))return fail(400,'Instruksi AI melebihi batas atau tidak valid.');
     const bot:Bot={aiSystemPrompt:(preferences.aiSystemPrompt as string).trim(),aiSalesInstructions:(preferences.aiSalesInstructions as string).trim(),aiClosingInstructions:(preferences.aiClosingInstructions as string).trim(),handoffReply:(preferences.handoffReply as string).trim(),catalogMissReply:(catalogMissReply as string).trim(),catalogEmptyReply:(catalogEmptyReply as string).trim(),storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
   }
-  if(resource==='handoffs'&&!action){
+  if(resource==='handoff-settings'&&!id){
+   if(method==='GET')return json(await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff);
+   if(method==='PUT'){const v=await body(req);const settings=validateHandoffSettings(v);await db.put('ec:handoff-settings',settings);return json(settings)}
+  }
+  if(resource==='handoffs'){
    if(!id&&method==='GET')return json(await list<Handoff>(db,'handoff',url));
-   if(id&&method==='DELETE'){await db.delete(key('handoff',ensureId(id)));return json({paused:false})}
+   if(id){ensureId(id);
+    if(!action&&method==='DELETE'){await db.delete(key('handoff',id));return json({paused:false})}
+    if(action==='takeover'&&method==='POST'){
+     const row=await db.transaction(async tx=>{const h=await tx.get<Handoff>(key('handoff',id));if(!h&&!customerJid(id,await tx.get<Customer>(key('customer',id))))return fail(404,'Chat pelanggan tidak ditemukan.');const next={...(h??{customerId:id,requestedAt:Date.now(),reason:'manual' as const}),paused:true,status:'handling' as const,updatedAt:Date.now()};await tx.put(key('handoff',id),next);return next});return json(row);
+    }
+    if(action==='notify'&&method==='POST'&&sendNotice){await notifyHandoff(db,id,sendNotice,true);return json(await db.get<Handoff>(key('handoff',id))??{paused:false})}
+    if(action==='reply'&&method==='POST'&&sendNotice){
+     const v=await body(req);if(!plain(v.text,1,1000))return fail(400,'Balasan maksimal 1000 karakter.');
+     const h=await db.get<Handoff>(key('handoff',id));if(!h||h.paused===false||h.status!=='handling')return fail(409,'Ambil alih chat dahulu.');
+     const customer=await db.get<Customer>(key('customer',id)),jid=customerJid(id,customer);if(!jid)return fail(409,'Chat pelanggan tidak ditemukan.');
+     let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,(v.text as string).trim())}catch{sent={state:'unknown'}}return json(sent);
+    }
+   }
   }
   if(resource==='knowledge'&&!id){
    if(method==='GET')return json({items:await db.get<FAQ[]>('ec:faq')??[]});
@@ -246,7 +266,7 @@ export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmT
    if(!quote||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
   }
   const order=await persistOrder(tx,customerId,actual);
-  await tx.put(ik,order.id);return order;
+  await tx.put(ik,order.id);if(confirmToken)await openHandoff(tx,customerId,'order',order);return order;
  });
 }
 
@@ -278,14 +298,14 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  const invoice:Invoice={code,payment,storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const order=await persistOrder(tx,customerId,actual,invoice);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
- await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);return order;
+ await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
 }
 export async function claimInvoice(db:DB,customerId:string,code?:string){
  return db.transaction(async tx=>{
   const id=code?await tx.get<string>(key('invoice-code',code.toUpperCase())):await tx.get<string>(key('latest-invoice',customerId));
   const order=id?await tx.get<Order>(key('order',id)):undefined;
   if(!order?.invoice||order.customerId!==customerId)return undefined;
-  if(order.status==='pending'&&!order.invoice.claimedAt){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order)}
+  if(order.status==='pending'&&!order.invoice.claimedAt){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order);await openHandoff(tx,customerId,'payment',order)}
   return order;
  });
 }
@@ -304,12 +324,8 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
   const order=await tx.get<Order>(k);if(!order)return fail(404,'Order not found');
   if(!order.invoice||order.status!==status||order.notifications?.[status]?.state!=='not_sent')return {order};
   const customer=await tx.get<Customer>(key('customer',order.customerId));
-  const candidate=customer?.jid;
-  // The original inbound chat must still match the order's customer identity.
-  const valid=typeof candidate==='string'&&/^[0-9]{5,25}(?::[0-9]+)?@(?:s\.whatsapp\.net|lid)$/.test(candidate)&&(
-   order.customerId.startsWith('lid-')?candidate.endsWith('@lid')&&candidate.split('@')[0].split(':')[0]===order.customerId.slice(4):
-   order.customerId.startsWith('pn-')&&customer?.phone===order.customerId.slice(3)&&(!candidate.endsWith('@s.whatsapp.net')||candidate.split('@')[0].split(':')[0]===customer.phone));
-  if(!valid){
+  const candidate=customerJid(order.customerId,customer);
+  if(!candidate){
    order.notifications={...order.notifications,[status]:{state:'not_sent',at:Date.now(),reason:'recipient_unavailable'}};
    await tx.put(k,order);return {order};
   }
@@ -326,4 +342,57 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
   current.notifications={...current.notifications,[status]:{...outcome,at:Date.now()}};
   await tx.put(k,current);return current;
  });
+}
+
+
+function customerJid(id:string,customer?:Customer){
+ const jid=customer?.jid;
+ if(typeof jid!=='string'||!(/^[0-9]{5,25}(?::[0-9]+)?@(?:s\.whatsapp\.net|lid)$/.test(jid)))return;
+ if(id.startsWith('lid-'))return jid.endsWith('@lid')&&jid.split('@')[0].split(':')[0]===id.slice(4)?jid:undefined;
+ if(id.startsWith('pn-')&&customer?.phone===id.slice(3)&&(!jid.endsWith('@s.whatsapp.net')||jid.split('@')[0].split(':')[0]===customer.phone))return jid;
+}
+function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
+ const phone=typeof v.adminPhone==='string'?v.adminPhone.trim().replace(/^\+/,''):'';
+ if(typeof v.enabled!=='boolean'||(phone!==''&&!validPhone(phone))||(v.enabled&&!validPhone(phone))||['onFallback','onOrder','onPayment','pauseOnOrder','pauseOnPayment'].some(k=>typeof v[k]!=='boolean'))return fail(400,'Masukkan nomor admin internasional (contoh 628xxx), dan pengaturan pemicu yang valid.');
+ return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean};
+}
+export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order){
+ const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
+ const active=settings.enabled&&validPhone(settings.adminPhone);
+ if(reason!=='manual'&&(!active||!(reason==='fallback'?settings.onFallback:reason==='order'?settings.onOrder:settings.onPayment)))return undefined;
+ const customer=await tx.get<Customer>(key('customer',customerId));
+ // Do not create a notification loop if the designated admin chats with the bot.
+ if(active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone))return undefined;
+ const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
+ const paused=reason==='manual'||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
+ const id=order?reason+':'+order.id:reason;
+ const alerts=old?.alerts??[];
+ if(old&&alerts.some(a=>a.id===id))return old;
+ if(old&&!active&&reason==='manual')return old;
+ const alert:HandoffAlert|undefined=active?{id,reason,invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
+ const next:Handoff={customerId,requestedAt:old?.requestedAt??Date.now(),updatedAt:Date.now(),paused,status:old?.status??'waiting',reason,alerts:alert?[...alerts,alert].slice(-8):alerts};
+ await tx.put(k,next);return next;
+}
+export async function requestHandoff(db:DB,customerId:string,reason:HandoffReason){return db.transaction(tx=>openHandoff(tx,customerId,reason))}
+const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan'};
+export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,retry=false){
+ const k=key('handoff',customerId);
+ // Bounded attempts; ordinary chat never retries failed alerts or polls the queue.
+ for(let i=0;i<3;i++){
+  const claim=await db.transaction(async tx=>{
+   const h=await tx.get<Handoff>(k);const cfg=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
+   if(!h||!cfg.enabled||!validPhone(cfg.adminPhone))return undefined;
+   const a=h.alerts?.find(a=>a.state==='queued'||(retry&&a.state==='not_sent'));if(!a)return undefined;
+   a.state='sending';a.at=Date.now();await tx.put(k,h);
+   const customer=await tx.get<Customer>(key('customer',customerId));
+   const phone=customer?.phone&&validPhone(customer.phone)?customer.phone:undefined;
+   const identity=phone?'+'+phone:customerId;
+   return {id:a.id,attemptAt:a.at,admin:cfg.adminPhone,text:'*HANDOFF ADMIN*\n'+handoffLabels[a.reason]+'\nPelanggan: '+identity+(a.invoiceCode?'\nInvoice: '+a.invoiceCode:'')+(typeof a.total==='number'?'\nTotal: Rp'+a.total.toLocaleString('id-ID'):'')+'\n'+(h.paused!==false?'Chatbot dijeda. ':'Chatbot masih aktif. ')+'Buka menu Permintaan admin di dashboard.'};
+  });
+  if(!claim)return;
+  let result:Awaited<ReturnType<NoticeSender>>;try{result=await send(claim.admin+'@s.whatsapp.net',claim.text)}catch{result={state:'unknown'}}
+  await db.transaction(async tx=>{const h=await tx.get<Handoff>(k),a=h?.alerts?.find(a=>a.id===claim.id);if(!h||a?.state!=='sending'||a.at!==claim.attemptAt)return;a.state=result.state;a.at=Date.now();if(result.state==='not_sent')a.failureReason=result.reason;else delete a.failureReason;if(result.state==='submitted')a.messageId=result.messageId;await tx.put(k,h)});
+  // Do not spin when no connection or outcome uncertain.
+  if(result.state!=='submitted')return;
+ }
 }
