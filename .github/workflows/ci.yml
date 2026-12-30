@@ -28,3 +28,5 @@ jobs:
         run: npm test
       - name: Build dry run
         run: npm run build
+      - name: Runtime smoke
+        run: npm run test:runtime
