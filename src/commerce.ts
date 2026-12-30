@@ -10,7 +10,7 @@ export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
 type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
 export type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
-export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean};
+export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean};
 export type FAQ={id:string;question:string;answer:string};
 export type Quote={token:string;expiresAt:number;items:OrderLine[];total:number};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
@@ -112,9 +112,9 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
   }
   if(resource==='chatbot'&&!id){
    if(method==='GET')return json(await db.get<Bot>('ec:bot')??defaultBot);
-   if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000)||typeof(v.aiEnabled??false)!=='boolean'||typeof(v.catalogImages??false)!=='boolean')return fail(400,'Invalid chatbot settings');
+   if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000)||typeof(v.aiEnabled??false)!=='boolean'||typeof(v.catalogImages??false)!=='boolean'||typeof(v.catalogCarousel??false)!=='boolean'||(v.catalogCarousel===true&&v.catalogImages!==true))return fail(400,'Invalid chatbot settings');
     let catalogUrl='';if(v.catalogUrl!==undefined&&v.catalogUrl!==''){if(!plain(v.catalogUrl,1,500))return fail(400,'Invalid catalog URL');try{const u=new URL(v.catalogUrl as string);if(u.protocol!=='https:'||u.username||u.password)return fail(400,'Catalog URL must be HTTPS');catalogUrl=u.href}catch{return fail(400,'Invalid catalog URL')}}
-    const bot:Bot={enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
+    const bot:Bot={enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
   }
   if(resource==='knowledge'&&!id){
    if(method==='GET')return json({items:await db.get<FAQ[]>('ec:faq')??[]});

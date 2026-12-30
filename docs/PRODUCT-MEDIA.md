@@ -49,3 +49,15 @@ reply. Bounded experiment limits, not official WhatsApp or Cloudflare capacity
 or delivery guarantee. Text, session auth and one-minute cron watchdog unchanged.
 Real upload/receiver, Free tier CPU/usage and uptime still require production
 tests. Native product cards and commercial storefront are later iterations.
+
+## v0.3.6 — Interactive carousel
+In Uji chatbot penjualan select Format katalog: Carousel Catalog, then save.
+Send KATALOG or CARI from the consenting test number. Text catalog plus up to
+three photo cards; at least two eligible photos for carousel, otherwise regular
+photo messages. Each card offers Lihat Detail and + Keranjang (one unit).
+The selection expires after 15 minutes or a new search. Checkout still requires
+explicit confirmation and stock validation. KATALOG FOTO returns to ordinary
+photo messages; FOTO 1 requests an individual image. The shared limit is
+100 media attempts/day UTC; three cards reserve three slots, with no automatic
+resend on an uncertain relay. Carousel Runtime Test uses synthetic images and
+mock uploads, not live WhatsApp. Client rendering and delivery remain unverified.

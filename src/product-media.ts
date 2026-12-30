@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer';
 import {key,type DB,type Product} from './commerce.ts';
 export const MAX_IMAGE=512*1024,MAX_THUMB=24*1024;
 export type ProductImage={bytes:Uint8Array;thumbnail:Uint8Array;width:number;height:number};
-export type CatalogPhoto={productId:string;number:number};
+export type CatalogPhoto={productId:string;number:number;selectionToken?:string};
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export function jpegDimensions(bytes:Uint8Array):{width:number;height:number}|undefined{
  if(bytes.length<12||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return;
@@ -64,10 +64,10 @@ export async function nextCatalogImage(db:DB,choice:CatalogPhoto){
  if(!p?.active||p.stock<=0||!p.hasImage||!image)return;
  return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:(choice.number+'. '+p.name+' — Rp'+p.price.toLocaleString('id-ID')+'\nStok: '+p.stock+(p.description?'\n'+p.description.slice(0,300):'')+'\nKetik TAMBAH '+choice.number+' jumlah.').slice(0,650)};
 }
-export async function reserveMediaQuota(db:DB){
+export async function reserveMediaQuota(db:DB,units=1){
  return db.transaction(async tx=>{
   const day=new Date().toISOString().slice(0,10),k='ec:media-budget',usage=await tx.get<{day:string;count:number}>(k),count=usage?.day===day?usage.count:0;
-  if(count>=100)return false;
-  await tx.put(k,{day,count:count+1});return true;
+  if(!Number.isInteger(units)||units<1||units>3||count+units>100)return false;
+  await tx.put(k,{day,count:count+units});return true;
  });
 }

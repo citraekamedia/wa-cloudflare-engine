@@ -9,7 +9,8 @@ import {commerceRequest,captureIncoming,type Incoming as InboxMessage} from './c
 import {emitWebhook} from './webhook.ts';
 import {salesReply} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
-import {probeMedia} from './media-probe.ts';
+import {buildCatalogCarousel,catalogButtonText,type CarouselItem} from './catalog-carousel.ts';
+import {probeMedia,probeCarousel} from './media-probe.ts';
 import {recoveryDecision} from './recovery.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -19,7 +20,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.5',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.6',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -110,7 +111,7 @@ export class WhatsAppSession {
      const jid=m.key.remoteJid;
      // only private incoming text; no bulk sends, history or groups.
      if(m.key.fromMe||!m.key.id||!jid||!/@(s\.whatsapp\.net|lid)$/.test(jid))continue;
-     const text=m.message?.conversation??m.message?.extendedTextMessage?.text;
+     const text=catalogButtonText(m.message)??m.message?.conversation??m.message?.extendedTextMessage?.text;
      if(typeof text!=='string')continue;
      const item:InboxMessage={id:m.key.id,jid,text:text.slice(0,2000),receivedAt:Date.now()};
      const lid=normalizeLid(jid)??normalizeLid(m.key.remoteJidAlt);
@@ -127,7 +128,7 @@ export class WhatsAppSession {
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        const photos:CatalogPhoto[]=[];const reply=await salesReply(this.ctx.storage,item,this.env,photos);
        if(reply&&epoch===this.epoch&&this.status==='online'){
-        try{await sock.sendMessage(jid,{text:reply});await this.log('chatbot_reply_submitted');if(photos.length)await this.sendCatalogPhotos(sock,jid,photos,epoch)}
+        try{await sock.sendMessage(jid,{text:reply});await this.log('chatbot_reply_submitted');if(photos.length)await this.sendCatalogMedia(sock,jid,photos,epoch)}
         catch{await this.log('chatbot_reply_unknown')}
        }
       }
@@ -160,11 +161,28 @@ export class WhatsAppSession {
    await this.scheduleRetry();
   }
  }
- private async sendCatalogPhotos(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number){
+ private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number){
   // No concurrent media encryption bursts; catalog text has already been submitted.
   if(this.mediaBusy){await this.log('catalog_photo_busy');return}
   this.mediaBusy=true;
   try{
+   if(photos.length>=2&&photos.every(p=>p.selectionToken)){
+    const items:CarouselItem[]=[];
+    for(const choice of photos.slice(0,3)){
+     if(epoch!==this.epoch||this.status!=='online')return;
+     const media=await nextCatalogImage(this.ctx.storage,choice);if(media)items.push({choice,media});
+    }
+    if(items.length>=2){
+     if(!(await reserveMediaQuota(this.ctx.storage,items.length))){await this.log('catalog_photo_daily_limit');return}
+     try{
+      const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,()=>epoch===this.epoch&&this.status==='online');
+      if(epoch!==this.epoch||this.status!=='online')return;
+      await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+      await this.log('catalog_carousel_submitted');
+     }catch{await this.log('catalog_carousel_failed')}
+     return; // No automatic resend after an uncertain relay. Text already explains KATALOG FOTO.
+    }
+   }
    for(const choice of photos.slice(0,2)){
     if(epoch!==this.epoch||this.status!=='online')break;
     const media=await nextCatalogImage(this.ctx.storage,choice);if(!media)continue;
@@ -249,7 +267,7 @@ export class WhatsAppSession {
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
   const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.3.5',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.3.6',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -259,6 +277,9 @@ export class WhatsAppSession {
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
    return json({status,events:events??[],messages:this.deliveryView(messages??[])});
+  }
+  if(req.method==='POST'&&path==='/api/v1/media/carousel-probe'){
+   try{return json(await probeCarousel())}catch{await this.log('carousel_probe_failed');return json({error:'Carousel runtime probe failed',liveUpload:false},500)}
   }
   if(req.method==='POST'&&path==='/api/v1/media/probe'){
    try{return json(await probeMedia())}catch{await this.log('media_probe_failed');return json({error:'Media runtime probe failed',liveUpload:false},500)}

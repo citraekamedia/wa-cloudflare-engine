@@ -87,3 +87,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   exact readback, metadata, logs, unauthorized access, deletion and media probe.
 - Live deployment, user image and actual WhatsApp delivery remain unverified.
   Existing session, API_TOKEN, SQLite migration, and Free-only configuration retained.
+
+## v0.3.6 — Interactive catalog preview (2026-12-30)
+- User confirmed individual catalog photos received. Added opt-in native
+  interactive carousel (2–3 cards), existing text/photo mode, KATALOG FOTO
+  fallback, per-selection expiring detail and add-one-to-cart buttons.
+- 41 unit tests passed, including old photo path, bounded carousel selection,
+  stale action rejection and atomic shared media quota. TypeScript passed.
+  Wrangler dry-run: 9057.39 KiB upload / 1437.58 KiB gzip.
+- 10 local workerd HTTP checks passed: dashboard/health/status, access control,
+  real Baileys encryption of three synthetic cards with mock upload,
+  protobuf encoding, interactive reply extraction and biz node, original
+  media probe, bot format save/read and invalid configuration rejection.
+- Real WhatsApp carousel relay/display/button taps on phone and live CPU
+  consumption remain unverified. No actual recipient was contacted by tests.
+  Existing session, secrets, storage migration, cron and Free-only config retained.

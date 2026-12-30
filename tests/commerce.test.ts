@@ -142,3 +142,25 @@ test('catalog photo plan is opt-in, bounded to 2 and explicit detail uses prior 
  for(let i=0;i<100;i++)assert.equal(await reserveMediaQuota(store),true);
  assert.equal(await reserveMediaQuota(store),false);
 });
+test('carousel format opt-in, three cards, manual photo fallback, stale buttons cannot mutate cart',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const item={id:'carousel1',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};await captureIncoming(store,item);
+ for(let i=0;i<4;i++){const p=(await call(db,'products','POST',{name:'Product '+i,price:10000,stock:4})).data;
+  await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,p.id)}
+ assert.equal((await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogCarousel:true})).status,400);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
+ const choices:CatalogPhoto[]=[];await salesReply(store,item,{},choices);assert.equal(choices.length,3);
+ const token=choices[0].selectionToken;assert.match(token??'',/^[a-f0-9]{32}$/);
+ const detail:CatalogPhoto[]=[];assert.match(await salesReply(store,{...item,text:'waec:detail:'+token+':1'},{},detail)??'',/Stok/);assert.equal(detail.length,1);assert.equal(detail[0].selectionToken,undefined);
+ assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Ditambahkan/);
+ const fallback:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATALOG FOTO'},{},fallback);assert.equal(fallback.length,2);assert.ok(fallback.every(c=>!c.selectionToken));
+ assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Pilihan tidak tersedia/);
+ assert.match(await salesReply(store,{...item,text:'KERANJANG'})??'',/× 1/);
+});
+test('media quota reserves entire carousel or refuses it atomically',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ for(let i=0;i<33;i++)assert.equal(await reserveMediaQuota(store,3),true);
+ assert.equal(await reserveMediaQuota(store,2),false);
+ assert.equal(await reserveMediaQuota(store),true);
+ assert.equal(await reserveMediaQuota(store),false);
+});
