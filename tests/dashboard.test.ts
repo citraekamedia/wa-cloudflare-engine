@@ -318,3 +318,15 @@ test('business module dashboard loads and activates separate catalog, sets modul
  ui.beginProductEdit({id:'home',module:'property',name:'Rumah',priceMode:'from',price:2500000000,stock:0,details:{location:'Aceh'}});assert.equal(get('product-price').disabled,false);assert.equal(get('product-price').max,'1000000000000');assert.equal(get('product-field-property-location').value,'Aceh');
  get('module-manage').value='retail';get('module-manage').listeners.change();await new Promise(r=>setImmediate(r));assert.equal(state.activeModule,'property');assert.equal(get('product-stock').disabled,false);assert.equal(get('product-unlimited-label').hidden,true);assert.equal(get('module-inquiry-panel').hidden,true);
 });
+
+test('active admin card replaces QR and clears identity when disconnected',()=>{
+ const elements=new Map<string,any>();const element=(id:string)=>{if(!elements.has(id))elements.set(id,{addEventListener(){},removeAttribute(){},hidden:false,textContent:'',className:''});return elements.get(id)};
+ const render=runInNewContext(dashboardJs+'\n;renderAdmin',{document:{getElementById:element,addEventListener(){}},window:{addEventListener(){}}});
+ assert.equal(render({status:'online',admin:{name:'Admin',phone:'6281234567890'}}),true);
+ assert.equal(element('admin-account').hidden,false);assert.equal(element('qr-placeholder').hidden,true);assert.equal(element('qr-img').hidden,true);
+ assert.equal(element('admin-phone').textContent,'+6281234567890');assert.equal(element('admin-name').textContent,'Admin');
+ render({status:'offline',admin:{name:'Admin',phone:'6281234567890'}});
+ assert.equal(element('admin-account').hidden,true);assert.equal(element('admin-phone').textContent,'Nomor belum tersedia');assert.equal(element('admin-name').textContent,'Akun WhatsApp aktif');
+ render({status:'online'});assert.equal(element('admin-account').hidden,false);assert.equal(element('admin-phone').textContent,'Nomor belum tersedia');
+ assert.match(dashboardHtml,/id="admin-account"/);
+});

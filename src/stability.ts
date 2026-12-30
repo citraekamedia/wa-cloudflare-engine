@@ -28,3 +28,12 @@ export function normalizeLid(jid:unknown):string|undefined{
  const match=typeof jid==='string'&&/^(\d+)(?::\d+)?@lid$/.exec(jid);
  return match?match[1]+'@lid':undefined;
 }
+
+// The linked account is distinct from the handoff recipient and test destination.
+export function activeAdmin(status:string,user?:{id?:unknown;name?:unknown;phoneNumber?:unknown}|null){
+ if(status!=='online'||!user)return null;
+ const explicit=typeof user.phoneNumber==='string'?user.phoneNumber.trim().replace(/^\+/,''):'';
+ const phone=pnFromJid(user.id)??pnFromJid(explicit)??(/^[1-9][0-9]{7,14}$/.test(explicit)?explicit:undefined);
+ const name=typeof user.name==='string'?user.name.trim().slice(0,120):'';
+ return {phone:phone??null,name:name||null};
+}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,STABLE_MS,HANDSHAKE_MS,MAX_RETRIES} from '../src/stability.ts';
+import {retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,STABLE_MS,HANDSHAKE_MS,MAX_RETRIES} from '../src/stability.ts';
 test('bounded retry uses jitter and quick first 515 restart',()=>{
  assert.equal(retryWait(0,515,0),1000);assert.equal(retryWait(0,428,0),5000);assert.equal(retryWait(1,428,.5),11000);
  assert.ok(retryWait(99,428,1)<=360000);assert.equal(MAX_RETRIES,6);assert.equal(STABLE_MS,60000);assert.ok(HANDSHAKE_MS>20000);
@@ -17,4 +17,12 @@ test('late optimistic send and duplicate receipts cannot downgrade confirmed del
 test('LID is opaque identity and a valid PN is explicit WhatsApp phone JID only',()=>{
  assert.equal(normalizeLid('67452494975133:2@lid'),'67452494975133@lid');assert.equal(pnFromJid('67452494975133@lid'),undefined);
  assert.equal(pnFromJid('6281234567890:3@s.whatsapp.net'),'6281234567890');assert.equal(pnFromJid('6281234567890@g.us'),undefined);assert.equal(normalizeLid('6281234567890@s.whatsapp.net'),undefined);
+});
+
+test('admin identity uses active linked account, never an opaque LID or disconnected account',()=>{
+ assert.deepEqual(activeAdmin('online',{id:'6281234567890:3@s.whatsapp.net',name:' Test Admin '}),{phone:'6281234567890',name:'Test Admin'});
+ assert.deepEqual(activeAdmin('online',{id:'67452494975133@lid'}),{phone:null,name:null});
+ assert.deepEqual(activeAdmin('online',{id:'67452494975133@lid',phoneNumber:'+6281234567890'}),{phone:'6281234567890',name:null});
+ assert.equal(activeAdmin('offline',{id:'6281234567890@s.whatsapp.net'}),null);
+ assert.equal(activeAdmin('online',undefined),null);
 });
