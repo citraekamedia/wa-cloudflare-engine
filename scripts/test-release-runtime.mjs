@@ -42,7 +42,7 @@ try{
  await req('/api/v1/crm/customers',{auth:false,status:401});
  assert.match(await(await req('/',{auth:false})).text(),/Smart CRM/);
  const crm='/api/v1/crm/',defaults=await get(crm+'settings');
- assert.equal(defaults.askName,false);assert.equal(defaults.autoStage,true);assert.equal(defaults.saveOutgoing,false);
+ assert.equal(defaults.askName,true);assert.equal(defaults.autoStage,true);assert.equal(defaults.saveOutgoing,false);
  const updated={...defaults,askName:true};await get(crm+'settings',{method:'PUT',body:updated});assert.deepEqual(await get(crm+'settings'),updated);
  const contact=await get(crm+'customers',{method:'POST',body:{phone:'6281234567890',name:'Uji CRM'},status:201});assert.equal(contact.crm.stage,'prospect');
  const profile=crm+'customers/'+contact.id;await req(crm+'customers',{method:'POST',body:{phone:'6281234567890'},status:409});
