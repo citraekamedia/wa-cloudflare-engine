@@ -157,7 +157,7 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
     if(rows.size<=100&&available.length===1)productId=available[0].id;
    }
   }
-  if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih + Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
+  if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Tambah ke Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
   const cart=await tx.get<Cart>(catalogKey('cart',id,cfg.activeModule))??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
