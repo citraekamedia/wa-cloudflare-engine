@@ -1,3 +1,4 @@
+import {MODULES,isModule,productModule,isDirectModule,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
 // Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
 // All checkout/stock changes use an atomic storage transaction.
@@ -5,7 +6,7 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
@@ -20,16 +21,17 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
-export type HandoffReason='manual'|'fallback'|'order'|'payment';
-export type HandoffAlert={id:string;reason:HandoffReason;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
+export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry';
+export type HandoffAlert={id:string;reason:HandoffReason;inquiryId?:string;productName?:string;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
 export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
 export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean};
 export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
+export type Inquiry={id:string;module:ModuleId;customerId:string;productId:string;productName:string;status:'new'|'contacted'|'closed';createdAt:number;updatedAt:number};
 export type FAQ={id:string;question:string;answer:string};
-export type Quote={token:string;expiresAt:number;items:OrderLine[];total:number};
+export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
 export type CommerceEvent={id:string;type:'message.incoming';at:number;data:Incoming};
 export const defaultBot:Bot={enabled:false,welcome:'Halo! Ketik KATALOG untuk melihat produk kami.',fallback:''};
@@ -53,18 +55,24 @@ async function body(req:Request){
  if(!obj(v))return fail(400,'Object required');return v;
 }
 export const DIGITAL_TYPES=['','Software','Ebook','Template','Kursus','Lisensi','Jasa digital','Lainnya'];
-export const productAvailable=(p:Product,quantity=1)=>p.active&&(p.unlimitedStock===true||p.stock>=quantity);
-export const availabilityLabel=(p:Product)=>p.unlimitedStock?'Tersedia (tanpa batas stok)':'Stok: '+p.stock;
-export const digitalDetails=(p:Product)=>[p.digitalType&&'Jenis: '+p.digitalType,p.platform&&'Platform: '+p.platform,p.license&&'Lisensi: '+p.license,p.delivery&&'Akses: '+p.delivery].filter(Boolean).join('\n');
+export const productAvailable=(p:Product,quantity=1)=>p.active&&(!isDirectModule(productModule(p))||p.unlimitedStock===true||p.stock>=quantity);
+export const inModule=(p:Product,module:ModuleId)=>productModule(p)===module;
+export const availabilityLabel=(p:Product)=>!isDirectModule(productModule(p))?'Tersedia untuk konsultasi':p.unlimitedStock?'Tersedia (tanpa batas stok)':'Stok: '+p.stock;
+export const digitalDetails=(p:Product)=>productModule(p)!=='digital'?moduleDetails(p):[p.digitalType&&'Jenis: '+p.digitalType,p.platform&&'Platform: '+p.platform,p.license&&'Lisensi: '+p.license,p.delivery&&'Akses: '+p.delivery].filter(Boolean).join('\n');
 export function validateProduct(v:Record<string,unknown>,id:string):Product{
- if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(v.price,0,1_000_000_000)||!integer(v.stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Invalid product');
- if(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean')return fail(400,'Invalid digital product details');
+ const module=v.module===undefined?'digital':v.module;if(!isModule(module))return fail(400,'Modul produk tidak valid.');
+ const direct=isDirectModule(module),mode=v.priceMode??(direct?'fixed':'ask');
+ if(!['fixed','from','ask'].includes(mode as string)||(direct&&mode!=='fixed'))return fail(400,'Jenis harga tidak valid untuk modul.');
+ const price=mode==='ask'?0:v.price,stock=direct?v.stock:0,unlimited=module==='digital'&&v.unlimitedStock===true;
+ if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(price,0,direct?1_000_000_000:1_000_000_000_000)||!integer(stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Data produk tidak valid.');
+ if(module==='digital'&&(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean'))return fail(400,'Invalid digital product details');
+ const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
  let demoUrl='';
  if(v.demoUrl!==undefined&&v.demoUrl!==''){
   if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
   try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
  }
- return {digitalType:(v.digitalType as string|undefined)??'',license:((v.license??'') as string).trim(),platform:((v.platform??'') as string).trim(),delivery:((v.delivery??'') as string).trim(),demoUrl,unlimitedStock:v.unlimitedStock===true,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,priceMode:mode as PriceMode,details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -104,14 +112,34 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
   if(resource==='crm')return await crmRequest(req,db,body);
   if(resource==='followup')return await followupRequest(req,db,body);
   if(parts.length>3)return json({error:'Not found'},404);
+  if(resource==='business-module'&&!id){
+   if(method==='GET')return json(await getBusiness(db));
+   if(method==='PUT'){const v=await body(req);if(!isModule(v.activeModule))return fail(400,'Pilih modul bisnis yang valid.');return json(await changeBusiness(db,v.activeModule))}
+  }
+  if(resource==='inquiries'){
+   if(!id&&method==='GET'){
+    const requested=url.searchParams.get('module')??(await getBusiness(db)).activeModule;if(!isModule(requested))return fail(400,'Modul tidak valid.');
+    const prefix='ec:inquiry:'+requested+'-',cursor=url.searchParams.get('cursor'),limit=limitFrom(url);
+    if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');const rows=[...await db.list<Inquiry>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})})];
+    return json({items:rows.slice(0,limit).map(([,v])=>v),nextCursor:rows.length>limit?rows[limit-1][0]:null});
+   }
+   if(id&&!action&&method==='PUT'){ensureId(id);const v=await body(req);if(!['new','contacted','closed'].includes(v.status as string))return fail(400,'Status minat tidak valid.');
+    const row=await db.transaction(async tx=>{const k=key('inquiry',id),old=await tx.get<Inquiry>(k);if(!old)return fail(404,'Minat tidak ditemukan.');if(old.status===v.status)return old;const next={...old,status:v.status as Inquiry['status'],updatedAt:Date.now()};await tx.put(k,next);return next});return json(row);
+   }
+  }
   if(resource==='products'){
-   if(!id&&method==='GET')return json(await list<Product>(db,'product',url));
+   if(!id&&method==='GET'){
+    const requested=url.searchParams.get('module')??(await getBusiness(db)).activeModule;if(!isModule(requested))return fail(400,'Modul tidak valid.');
+    const limit=limitFrom(url),cursor=url.searchParams.get('cursor')??undefined;
+    let rows:Map<string,Product>;try{rows=await productPage(db,requested,limit+1,cursor)}catch{return fail(400,'Invalid cursor')}
+    const pairs=[...rows],page=pairs.slice(0,limit);return json({items:page.map(([,v])=>v).filter(p=>inModule(p,requested)),nextCursor:pairs.length>limit?page.at(-1)?.[0]:null});
+   }
    if(!id&&method==='POST'){
-    const v=await body(req),product=validateProduct(v,crypto.randomUUID());await db.put(key('product',product.id),product);return json(product,201);
+    const v=await body(req),m=v.module??(await getBusiness(db)).activeModule;if(!isModule(m))return fail(400,'Modul tidak valid.');const product=validateProduct({...v,module:m},productIdFor(m));await db.put(key('product',product.id),product);return json(product,201);
    }
    if(id&&!action){ensureId(id);const k=key('product',id);
     if(method==='GET'){const p=await db.get<Product>(k);return p?json(p):json({error:'Product not found'},404)}
-    if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');const next={...validateProduct({...old,...v},id),hasImage:old.hasImage??false};await tx.put(k,next);return next});return json(p)}
+    if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');if(v.module!==undefined&&v.module!==productModule(old))return fail(409,'Modul produk tidak dapat dipindahkan. Buat produk baru pada modul tujuan.');const next={...validateProduct({...old,...v,module:productModule(old)},id),hasImage:old.hasImage??false};await tx.put(k,next);return next});return json(p)}
     if(method==='DELETE'){await db.transaction(async tx=>{const p=await tx.get<Product>(k);if(!p)return fail(404,'Product not found');await tx.put(k,{...p,active:false,updatedAt:Date.now()})});return json({active:false})}
    }
   }
@@ -125,9 +153,13 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
   }
   if(resource==='carts'&&id&&!action){
-   ensureId(id);await requireCustomer(db,id);const k=key('cart',id);
-   if(method==='GET')return json(await db.get<Cart>(k)??{customerId:id,items:[],updatedAt:0});
-   if(method==='PUT'){const v=await body(req),items=validateItems(v.items);const cart={customerId:id,items,updatedAt:Date.now()};await db.put(k,cart);return json(cart)}
+   ensureId(id);await requireCustomer(db,id);
+   if(method==='GET'){const cfg=await getBusiness(db);if(!isDirectModule(cfg.activeModule))return json({customerId:id,items:[],updatedAt:0});return json(await db.get<Cart>(catalogKey('cart',id,cfg.activeModule))??{customerId:id,items:[],updatedAt:0})}
+   if(method==='PUT'){const v=await body(req),items=validateItems(v.items);const cart=await db.transaction(async tx=>{
+    const cfg=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi, bukan keranjang.');
+    for(const line of items){const p=await tx.get<Product>(key('product',line.productId));if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p,line.quantity))return fail(409,'Produk tidak tersedia pada modul aktif.')}
+    const row={customerId:id,items,updatedAt:Date.now()};await tx.put(catalogKey('cart',id,cfg.activeModule),row);return row;
+   });return json(cart)}
   }
   if(resource==='payment'&&!id){
    if(method==='GET')return json(await db.get<PaymentSettings>('ec:payment')??defaultPayment);
@@ -252,11 +284,11 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    }
   }
   if(resource==='knowledge'&&!id){
-   if(method==='GET')return json({items:await db.get<FAQ[]>('ec:faq')??[]});
+   if(method==='GET'){const cfg=await getBusiness(db);return json({items:await db.get<FAQ[]>(faqKey(cfg.activeModule))??[],module:cfg.activeModule,revision:cfg.revision});}
    if(method==='PUT'){
     const v=await body(req);if(!Array.isArray(v.items)||v.items.length>30)return fail(400,'At most 30 FAQ entries');
     const items:FAQ[]=v.items.map(entry=>{if(!obj(entry)||!plain(entry.question,1,160)||!plain(entry.answer,1,800))return fail(400,'Invalid FAQ');return {id:crypto.randomUUID(),question:(entry.question as string).trim(),answer:(entry.answer as string).trim()}});
-    await db.put('ec:faq',items);return json({items});
+    const cfg=await db.transaction(async tx=>{const current=await getBusiness(tx);if(v.revision!==undefined&&v.revision!==current.revision)return fail(409,'Modul berubah. Muat ulang Knowledge Base.');await tx.put(faqKey(current.activeModule),items);return current});return json({items,module:cfg.activeModule,revision:cfg.revision});
    }
   }
   if(resource==='events'&&!id&&method==='GET')return json(await list<CommerceEvent>(db,'event',url));
@@ -298,20 +330,21 @@ export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
  const input=text.trim().toLowerCase();
  if(['halo','hai','hi','menu','start'].includes(input))return bot.welcome;
  if(['katalog','produk','catalog'].includes(input)){
-  const rows=await db.list<Product>({prefix:'ec:product:',limit:50});
-  const products=[...rows.values()].filter(p=>productAvailable(p)).slice(0,10);
-  return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — Rp'+p.price.toLocaleString('id-ID')).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
+  const cfg=await getBusiness(db),rows=await productPage(db,cfg.activeModule,50);
+  const products=[...rows.values()].filter(p=>inModule(p,cfg.activeModule)&&productAvailable(p)).slice(0,10);
+  return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — '+productPrice(p)).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
  }
  return bot.fallback||undefined;
 }
 
 export const customerIdOf=(item:Incoming)=>item.phone?'pn-'+item.phone:'lid-'+item.jid.split('@')[0].split(':')[0];
-export async function cartQuote(tx:DurableObjectTransaction,customerId:string):Promise<{items:OrderLine[];total:number}>{
- const cart=await tx.get<Cart>(key('cart',customerId));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
+export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cfg?:BusinessSettings):Promise<{items:OrderLine[];total:number}>{
+ cfg??=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
+ const cart=await tx.get<Cart>(catalogKey('cart',customerId,cfg.activeModule));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
  const lines:OrderLine[]=[];let total=0;
  for(const line of cart.items){
   const p=await tx.get<Product>(key('product',line.productId));
-  if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
+  if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
   const subtotal=p.price*line.quantity;total+=subtotal;
   if(!Number.isSafeInteger(total))return fail(400,'Total too large');
   lines.push({...line,name:p.name,unitPrice:p.price,subtotal,...(p.unlimitedStock?{stockReserved:false as const}:{})});
@@ -320,30 +353,32 @@ export async function cartQuote(tx:DurableObjectTransaction,customerId:string):P
 }
 export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
  return db.transaction(async tx=>{
-  const ik=key('checkout',customerId+':'+idem),existing=await tx.get<string>(ik);
+  const cfg=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
+  const ik=catalogKey('checkout',customerId,cfg.activeModule)+':'+idem,existing=await tx.get<string>(ik);
   if(existing){const old=await tx.get<Order>(key('order',existing));if(!old)return fail(409,'Order unavailable');return old}
   if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
-  const actual=await cartQuote(tx,customerId);
+  const actual=await cartQuote(tx,customerId,cfg);
   if(confirmToken){
-   const quote=await tx.get<Quote>(key('quote',customerId));
-   if(!quote||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
+   const quote=await tx.get<Quote>(catalogKey('quote',customerId,cfg.activeModule));
+   if(!quote||!correctRevision(quote,cfg)||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
   }
-  const order=await persistOrder(tx,customerId,actual);
+  const order=await persistOrder(tx,customerId,actual,undefined,cfg);
   await tx.put(ik,order.id);if(confirmToken)await openHandoff(tx,customerId,'order',order);return order;
  });
 }
 
 
-async function persistOrder(tx:DurableObjectTransaction,customerId:string,actual:{items:OrderLine[];total:number},invoice?:Invoice){
+async function persistOrder(tx:DurableObjectTransaction,customerId:string,actual:{items:OrderLine[];total:number},invoice?:Invoice,cfg?:BusinessSettings){
+ cfg??=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi.');
  if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
  for(const line of actual.items){
   const pk=key('product',line.productId),p=await tx.get<Product>(pk);
-  if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
+  if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
   if(line.stockReserved===false)continue;
   await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
  }
- const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now,...(invoice?{invoice}:{})};
- await tx.put(key('order',order.id),order);await promoteCrmInTransaction(tx,customerId,'closing');await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
+ const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,module:cfg.activeModule,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now,...(invoice?{invoice}:{})};
+ await tx.put(key('order',order.id),order);await promoteCrmInTransaction(tx,customerId,'closing');await tx.delete(catalogKey('cart',customerId,cfg.activeModule));await tx.delete(catalogKey('quote',customerId,cfg.activeModule));return order;
 }
 export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:string){
  const id=await tx.get<string>(key('latest-invoice',customerId));
@@ -351,15 +386,16 @@ export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:st
 }
 // One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
 export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string){
+ const cfg=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi, bukan invoice.');
  const active=await latestInvoice(tx,customerId);
  if(active?.status==='pending')return active;
  if(!payment.methods.length)return fail(409,'Payment methods not configured');
- const actual=await cartQuote(tx,customerId);
+ const actual=await cartQuote(tx,customerId,cfg);
  if(actual.items.reduce((n,line)=>n+line.name.length+60,0)>950)return fail(409,'Invoice too long');
  const code='INV-'+crypto.randomUUID().replaceAll('-','').slice(0,16).toUpperCase();
  if(await tx.get(key('invoice-code',code)))return fail(409,'Invoice code collision');
  const invoice:Invoice={code,payment,storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
- const order=await persistOrder(tx,customerId,actual,invoice);
+ const order=await persistOrder(tx,customerId,actual,invoice,cfg);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
 }
@@ -428,25 +464,33 @@ function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
  if(typeof v.enabled!=='boolean'||(phone!==''&&!validPhone(phone))||(v.enabled&&!validPhone(phone))||['onFallback','onOrder','onPayment','pauseOnOrder','pauseOnPayment'].some(k=>typeof v[k]!=='boolean'))return fail(400,'Masukkan nomor admin internasional (contoh 628xxx), dan pengaturan pemicu yang valid.');
  return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean};
 }
-export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order){
+export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry){
  const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
  const active=settings.enabled&&validPhone(settings.adminPhone);
- if(reason!=='manual'&&(!active||!(reason==='fallback'?settings.onFallback:reason==='order'?settings.onOrder:settings.onPayment)))return undefined;
+ if(reason!=='manual'&&reason!=='inquiry'&&(!active||!(reason==='fallback'?settings.onFallback:reason==='order'?settings.onOrder:settings.onPayment)))return undefined;
  const customer=await tx.get<Customer>(key('customer',customerId));
  // Do not create a notification loop if the designated admin chats with the bot.
  if(active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone))return undefined;
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
- const paused=reason==='manual'||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
- const id=order?reason+':'+order.id:reason;
+ const paused=reason==='manual'||reason==='inquiry'||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
+ const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
- const alert:HandoffAlert|undefined=active?{id,reason,invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
+ const alert:HandoffAlert|undefined=active?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
  const next:Handoff={customerId,requestedAt:old?.requestedAt??Date.now(),updatedAt:Date.now(),paused,status:old?.status??'waiting',reason,alerts:alert?[...alerts,alert].slice(-8):alerts};
  await tx.put(k,next);return next;
 }
+export async function saveInquiry(tx:DurableObjectTransaction,customerId:string,p:Product,cfg:BusinessSettings){
+ if(isDirectModule(cfg.activeModule)||!inModule(p,cfg.activeModule)||!productAvailable(p))return fail(409,'Penawaran tidak tersedia.');
+ if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Pelanggan tidak ditemukan.');
+ const index=key('inquiry-open',customerId+':'+p.id),priorId=await tx.get<string>(index),prior=priorId?await tx.get<Inquiry>(key('inquiry',priorId)):undefined;
+ if(prior&&prior.status!=='closed'){if(!await openHandoff(tx,customerId,'inquiry',undefined,prior))return fail(409,'Nomor admin tidak dapat membuat minat.');return prior}
+ const now=Date.now(),row:Inquiry={id:cfg.activeModule+'-'+crypto.randomUUID(),module:cfg.activeModule,customerId,productId:p.id,productName:p.name,status:'new',createdAt:now,updatedAt:now};
+ await tx.put(key('inquiry',row.id),row);await tx.put(index,row.id);await promoteCrmInTransaction(tx,customerId,'negotiation');if(!await openHandoff(tx,customerId,'inquiry',undefined,row))return fail(409,'Nomor admin tidak dapat membuat minat.');return row;
+}
 export async function requestHandoff(db:DB,customerId:string,reason:HandoffReason){return db.transaction(tx=>openHandoff(tx,customerId,reason))}
-const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan'};
+const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan',inquiry:'Minat / konsultasi produk'};
 export function canAutoRetryHandoff(a:HandoffAlert,now=Date.now()){
  return a.state==='queued'||(a.state==='not_sent'&&a.failureReason==='offline'&&(a.autoRetries??0)<2&&now-a.at>=60_000);
 }
@@ -463,7 +507,7 @@ export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,re
    const customer=await tx.get<Customer>(key('customer',customerId));
    const phone=customer?.phone&&validPhone(customer.phone)?customer.phone:undefined;
    const identity=phone?'+'+phone:customerId;
-   return {id:a.id,attemptAt:a.at,admin:cfg.adminPhone,text:'*HANDOFF ADMIN*\n'+handoffLabels[a.reason]+'\nPelanggan: '+identity+(a.invoiceCode?'\nInvoice: '+a.invoiceCode:'')+(typeof a.total==='number'?'\nTotal: Rp'+a.total.toLocaleString('id-ID'):'')+'\n'+(h.paused!==false?'Chatbot dijeda. ':'Chatbot masih aktif. ')+'Buka menu Permintaan admin di dashboard.'};
+   return {id:a.id,attemptAt:a.at,admin:cfg.adminPhone,text:'*HANDOFF ADMIN*\n'+handoffLabels[a.reason]+'\nPelanggan: '+identity+(a.invoiceCode?'\nInvoice: '+a.invoiceCode:'')+(a.productName?'\nMinat: '+a.productName:'')+(typeof a.total==='number'?'\nTotal: Rp'+a.total.toLocaleString('id-ID'):'')+'\n'+(h.paused!==false?'Chatbot dijeda. ':'Chatbot masih aktif. ')+'Buka menu Permintaan admin di dashboard.'};
   });
   if(!claim)return;
   let result:Awaited<ReturnType<NoticeSender>>;try{result=await send(claim.admin+'@s.whatsapp.net',claim.text)}catch{result={state:'unknown'}}

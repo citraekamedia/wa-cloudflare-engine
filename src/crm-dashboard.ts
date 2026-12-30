@@ -53,7 +53,7 @@ function crmFillProfile(c){
 }
 function crmClearHistory(){crmHistoryRows=[];crmOrderRows=[];crmHistoryCursor=null;crmOrdersCursor=null;$('crm-history-direction').value='in';for(const kind of ['history','orders']){$('crm-'+kind+'-feed').replaceChildren();$('crm-'+kind+'-result').textContent='Klik Muat untuk membaca data.';$('crm-'+kind+'-more').hidden=true}}
 async function crmOpen(id){const g=generation,c=await data(crmPath('customers',id));if(!crmAlive(g))return;crmFillProfile(c);crmClearHistory();$('crm-detail').scrollIntoView?.({block:'start'})}
-async function crmBackend(g){const v=await data('/status');if(!crmAlive(g))return false;if(v.backendVersion!=='0.9.0')throw Error('Tunggu backend v0.9.0 sebelum menyimpan CRM.');return true}
+async function crmBackend(g){const v=await data('/status');if(!crmAlive(g))return false;if(v.backendVersion!=='0.9.5')throw Error('Tunggu backend v0.9.5 sebelum menyimpan CRM.');return true}
 async function crmSaveProfile(){if(!crmSelected)return;const g=generation,id=crmSelected,v={name:$('crm-name').value.trim(),stage:$('crm-stage').value,tags:$('crm-tags').value.split(',').map(t=>t.trim()).filter(Boolean),notes:$('crm-notes').value.trim(),stageLocked:$('crm-lock').checked};if(!await crmBackend(g))return;
  const saved=await data(crmPath('customers',id),'PUT',v);if(!crmAlive(g))return;const read=await data(crmPath('customers',id));if(!crmAlive(g)||crmSelected!==id)return;
  if(read.name!==saved.name||JSON.stringify(read.crm)!==JSON.stringify(saved.crm))throw Error('Profil berubah saat disimpan. Muat ulang profil dan periksa.');crmFillProfile(read);await loadCrmRows();if(crmAlive(g)){$('crm-profile-result').textContent='Profil tersimpan dan terverifikasi.';notice('Profil CRM tersimpan.')}

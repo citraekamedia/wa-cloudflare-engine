@@ -331,3 +331,10 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - TypeScript passed. Wrangler dry-run passed (9273.13 KiB upload / gzip 1492.12 KiB); root version changed, 202 non-root lock entries unchanged. SESSION SQLite and cron configuration unchanged.
 - Full bundled Worker local Miniflare SQLite smoke passed: existing runtime/CRM routes, authenticated follow-up settings read/write/no-op validation, queue and history, manual-only contact consent/schedule reject, no public run endpoint, offline send guard. Synthetic token and blocked outbound service; no actual WA/Gemini requests.
 - No production consent records, WhatsApp messages, production data/credentials, account plan, or quota changed intentionally by local testing. Module disabled by default. Live delivery/receipts, actual Cloudflare quota and 24-hour soak not verified.
+
+## v0.9.5 — Multi-Purpose Business Catalog (2026-12-30)
+- npm test: 144 passed, 0 failed (135 regression + 9 additional business-module/dashboard tests). Digital legacy records, module-scoped products/cursors, field validation, separate retail cart and stock, old invoice status/payment, revision guards, isolated FAQ, cancellation of queued follow-ups, consultation modes, CRM/handoff, inquiry state transition, and Finance without Gemini verified with synthetic data.
+- npm run typecheck: exit 0.
+- Wrangler build dry-run: 9301.71 KiB upload, 1498.83 KiB gzip; SESSION Durable Object binding/migration unchanged. No dependency package changes.
+- Bundled Worker smoke (Miniflare + SQLite): passed authenticated/unauthenticated module API, legacy default/new product isolation, FAQ isolation and stale revision, no consultation cart, switch disables follow-up, restore digital; all previous auth, CRM, handoff, offline, follow-up checks passed.
+- Actual browser, real WhatsApp/QR/pairing, live customer delivery, ongoing production usage and quota soak were not tested. No production sample data, session reset, paid service or live messages created.

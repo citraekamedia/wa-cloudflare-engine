@@ -21,10 +21,10 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.9.0');
+ assert.equal((await get('/health',{auth:false})).version,'0.9.5');
  await req('/status',{auth:false,status:401});
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.9.0');assert.equal(s.status,'offline');
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.5');assert.equal(s.status,'offline');
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/Efisiensi Cloudflare/);
@@ -67,6 +67,27 @@ try{
  assert.equal((await get(fu+'cancel/'+contact.id,{method:'POST',body:{}})).cancelled,false);
  assert.deepEqual((await get(fu+'history')).items,[]);
  await req(fu+'run',{method:'POST',body:{},status:404});
- await get(fu+'settings',{method:'PUT',body:{...fenabled,enabled:false}});
- console.log('Full-worker local smoke passed: versions, auth, runtime, CRM, follow-up settings, consent and unsendable contact guards, queues, history and offline send. No external sends.');
+ const mod='/api/v1/business-module',products='/api/v1/products',knowledge='/api/v1/knowledge';
+ await req(mod,{auth:false,status:401});
+ assert.deepEqual(await get(mod),{activeModule:'digital',revision:0});
+ assert.match(await(await req('/',{auth:false})).text(),/Katalog &amp; Modul/);
+ const ebook=await get(products,{method:'POST',body:{name:'Ebook synthetic',price:25000,stock:3},status:201});
+ await get(knowledge,{method:'PUT',body:{items:[{question:'FAQ digital',answer:'Synthetic'}],revision:0}});
+ await req(mod,{method:'PUT',body:{activeModule:'bad'},status:400});
+ const property=await get(mod,{method:'PUT',body:{activeModule:'property'}});
+ assert.equal(property.settings.revision,1);assert.equal(property.followupDisabled,true);
+ assert.equal((await get(fu+'settings')).enabled,false);
+ assert.deepEqual((await get(products)).items,[]);
+ const house=await get(products,{method:'POST',body:{name:'Rumah synthetic',priceMode:'from',price:3000000000,details:{location:'Synthetic'}},status:201});
+ assert.equal(house.module,'property');assert.equal((await get(products)).items[0].id,house.id);
+ assert.equal((await get(products+'?module=digital')).items[0].id,ebook.id);
+ assert.deepEqual((await get(knowledge)).items,[]);
+ await req(knowledge,{method:'PUT',body:{items:[],revision:0},status:409});
+ await req('/api/v1/carts/'+contact.id,{method:'PUT',body:{items:[{productId:house.id,quantity:1}]},status:409});
+ assert.deepEqual((await get('/api/v1/inquiries')).items,[]);
+ await get(mod,{method:'PUT',body:{activeModule:'digital'}});
+ assert.equal((await get(products)).items[0].id,ebook.id);
+ assert.equal((await get(knowledge)).items[0].question,'FAQ digital');
+
+ console.log('Full-worker local smoke passed: versions, auth, runtime, CRM, follow-up settings, consent and unsendable contact guards, queues, history, offline send and module isolation. No external sends.');
 }finally{await mf.dispose()}

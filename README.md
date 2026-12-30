@@ -1,5 +1,8 @@
-# WA Cloudflare Engine v0.9.0 — experimental
+# WA Cloudflare Engine v0.9.5 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
+
+## v0.9.5 — Multi-Purpose Business Catalog
+Pilih satu modul aktif di menu **Katalog & Modul**: Digital, Retail, Properti, Dealer, Finance, Jasa, atau Umum. Katalog setiap modul memiliki kolom dan alur transaksi/konsultasi tersendiri; produk lama tetap termasuk Digital. FAQ dipisahkan per modul. Gunakan [panduan modul bisnis](docs/BUSINESS-MODULES.md) untuk konfigurasi, pengujian dan batasan. Tidak ada migration baru, perubahan dependency, layanan berbayar atau reset WhatsApp.
 
 ## Ecommerce Backend Preview
 Dokumentasi [API v1 ecommerce](docs/ECOMMERCE-API.md): produk, pelanggan, keranjang, pesanan, chatbot opt-in dan event/webhook. Penyimpanan SQLite Durable Object yang sudah tersedia; belum ada binding D1. Backend-only, UI yang ada tetap dashboard pengujian teknis.
