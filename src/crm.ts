@@ -68,38 +68,50 @@ export async function promoteCrm(db:DB,id:string,stage:CrmStage){
 // Explicit names, not guesses based on user text. Existing direct commands
 // and ordinary questions are not consumed while the name request is pending.
 export function isNameCommand(text:string){return /^(?:NAMA(?:\s+|$))/.test(text.trim())||/^(?:nama\s+saya\s+|nama\s*:\s*|nama$|lewati[.!]?$)/i.test(text.trim())}
-export async function crmNameCommand(db:DB,id:string,text:string):Promise<string|undefined>{
- const input=text.trim();if(!isNameCommand(input))return;const skip=/^lewati[.!]?$/i.test(input),m=/^nama(?:\s+saya)?(?:\s*:\s*|\s+)(.+)$/i.exec(input);
- if(!skip&&!m&&!/^nama$/i.test(input))return;
+// Plain one-word replies are accepted only while a name is being requested.
+// Do not interpret common sales commands and ordinary answers as names.
+const nameWords=new Set('halo hai hi pagi siang sore malam salam katalog catalog produk kategori lanjut cari harga foto detail demo tambah pilih hapus keranjang checkout konfirmasi batal beli bayar invoice tagihan admin cs bot menu start bantuan ya iya oke ok tidak nanti sekarang mau boleh bisa ada tolong info stok ready digital retail properti dealer finance gemi test tes thanks makasih terima lewati nama'.split(' '));
+export function isBareNameCandidate(text:string){
+ const name=text.trim();return /^[\p{Lu}][\p{Ll}\p{M}.'’\-]{1,39}$/u.test(name)&&!nameWords.has(name.toLocaleLowerCase('id-ID'));
+}
+function crmShortGreeting(name:string,assistantName?:string){
+ const salutation=/^kak(?:\s|$)/i.test(name)?name:'Kak '+name;
+ const assistant=(assistantName??'').trim().replace(/\s+(?:assistant|asisten)(?:\s+ai)?$/i,'').replace(/\s+ai$/i,'').trim()||'saya';
+ return 'Halo '+salutation+'! Ada yang bisa '+assistant+' bantu?';
+}
+export async function crmNameCommand(db:DB,id:string,text:string,assistantName?:string):Promise<string|undefined>{
+ const input=text.trim(),explicit=isNameCommand(input),bare=!explicit&&isBareNameCandidate(input);if(!explicit&&!bare)return;const skip=/^lewati[.!]?$/i.test(input),m=/^nama(?:\s+saya)?(?:\s*:\s*|\s+)(.+)$/i.exec(input);
+ if(!skip&&!m&&!bare&&!/^nama$/i.test(input))return;
  return db.transaction(async tx=>{
   const row=await tx.get<Customer>(key(id));if(!row||row.crmHidden)return;
-  const meta=crmMeta(row),settings=await crmSettings(tx);
+  const meta=crmMeta(row);if(bare&&(row.name||meta.nameState!=='requested'))return;
+  const settings=await crmSettings(tx);
   if(!settings.askName&&meta.nameState!=='requested')return;
   if(skip){
    if(!row.name&&meta.nameState!=='skipped')await tx.put(key(id),{...row,crm:{...meta,nameState:'skipped',updatedAt:Date.now()}});
    return 'Baik, Kak. Kita lanjut tanpa meminta nama.\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.';
   }
-  const name=m?.[1].trim()??'';
+  const name=bare?input:m?.[1].trim()??'';
   if(!/^[\p{L}\p{M}][\p{L}\p{M} .\u0027’\-]{1,59}$/u.test(name)||name.split(/\s+/).length>8)return 'Mohon balas dengan format berikut:\n\n*NAMA Budi*\n(ganti Budi dengan nama Kakak, maksimal 60 karakter)\n\nAtau ketik *LEWATI*.';
   if(name!==row.name||meta.nameState!=='provided')await tx.put(key(id),{...row,name,crm:{...meta,nameState:'provided',updatedAt:Date.now()}});
-  const salutation=/^kak(?:\s|$)/i.test(name)?name:'Kak '+name;
-  return 'Terima kasih, '+salutation+'!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.';
+  return crmShortGreeting(name,assistantName);
  });
 }
 export const isCrmGreeting=(input:string)=>/^(?:halo|hai|hi|assalamualaikum|assalamu[’']?alaikum|selamat (?:pagi|siang|sore|malam))[.!]?$/i.test(input);
-export async function crmWelcome(db:DB,id:string,welcome:string,ask=true){
+export async function crmWelcome(db:DB,id:string,welcome:string,ask=true,assistantName?:string){
  if(!ask){const row=await db.get<Customer>(key(id));return welcome.replace(/\{nama\}/gi,()=>row?.name||'Kak')}
  return db.transaction(async tx=>{
   const row=await tx.get<Customer>(key(id));
   const greeting=welcome.replace(/\{nama\}/gi,()=>row?.name||'Kak');
-  if(!row||row.crmHidden||row.name)return greeting;
+  if(!row||row.crmHidden)return greeting;
+  if(row.name)return crmShortGreeting(row.name,assistantName);
   const meta=crmMeta(row);
   if(meta.nameState==='skipped'||meta.nameState==='provided')return greeting;
   const settings=await crmSettings(tx);if(!settings.askName)return greeting;
   // A prior prompt may have been marked requested before transport succeeded.
   // Repeat the question on a greeting until named/skipped, without another write.
   if(meta.nameState!=='requested')await tx.put(key(id),{...row,crm:{...meta,nameState:'requested',updatedAt:Date.now()}});
-  return greeting+'\n\n'+settings.namePrompt+'\n\nBalas dengan format:\n*NAMA Budi*\n(ganti Budi dengan nama Kakak)\n\nAtau ketik *LEWATI*.';
+  return greeting+'\n\n'+settings.namePrompt+'\n\nBalas nama Kakak, contoh:\n*Budi* atau *NAMA Budi*\n\nAtau ketik *LEWATI*.';
  });
 }
 type Outgoing={id:string;at:number;direction:'out';actor:'bot'|'admin'|'order'|'followup';text:string;state:'submitted'|'unknown';format:'text'|'media'};

@@ -1,6 +1,6 @@
 import {MODULES,getBusiness,isDirectModule,productModule,productPrice,moduleItem,productPage,catalogKey,faqKey,memoryCustomer,correctRevision,sameBusiness,moduleDetails,type BusinessSettings,type ModuleId} from './business-modules.ts';
 import {followCommand} from './followup.ts';
-import {crmNameCommand,crmWelcome,isNameCommand,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
+import {crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {inModule,saveInquiry,canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
@@ -213,6 +213,7 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
 export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void):Promise<string|undefined>{
  const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled)return;
  const direct=isDirectModule(cfg.activeModule),bot=cfg.activeModule==='finance'?{...original,aiEnabled:false,aiMemory:false}:original;
+ const assistantName=bot.assistantName?.trim()||(/\b(?:perkenalkan\s+)?saya\s+([\p{L}\p{N}][\p{L}\p{N} -]{0,30}?)\s+(?:assistant|asisten)(?:\s+AI)?\b/iu.exec(bot.welcome)?.[1]??'');
  const id=customerIdOf(item),memoryId=memoryCustomer(id,cfg.activeModule),input=norm(item.text),faq=()=>db.get<FAQ[]>(faqKey(cfg.activeModule)).then(rows=>rows??[]);
  const help=direct?SALES_HELP:'Perintah: KATALOG, KATEGORI, LANJUT, CARI nama, FOTO nomor, DETAIL nomor, MINAT nomor, ADMIN.';
  let aiAttempted=false,missStyle:MissStyle|undefined;
@@ -260,13 +261,13 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){for(const module of Object.keys(MODULES) as ModuleId[])await forgetMemory(db,memoryCustomer(id,module));await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
  const handoff=await db.get<Handoff>(hk);if(handoff?.alerts?.some(a=>canAutoRetryHandoff(a)))onHandoff?.();if(handoff&&handoff.paused!==false)return;
- if(isNameCommand(item.text)){const named=await crmNameCommand(db,id,item.text);if(named!==undefined)return named;}
+ if(isNameCommand(item.text)||isBareNameCandidate(item.text)){const named=await crmNameCommand(db,id,item.text,assistantName);if(named!==undefined)return named;}
  if(input==='ingat chat'){
   if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
   return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
  }
  if(input==='setuju ingat chat'&&bot.aiEnabled&&bot.aiMemory){await enableMemory(db,memoryId);return 'Memori AI aktif selama 30 menit. Ketik LUPA CHAT kapan saja.'}
- if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome);return bot.aiEnabled?welcome:(welcome+'\n\n'+help).slice(0,2000)}
+ if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome,true,assistantName);return bot.aiEnabled?welcome:(welcome+'\n\n'+help).slice(0,2000)}
  if(['menu','start','bantuan'].includes(input))return (await crmWelcome(db,id,bot.welcome)+'\n\n'+help).slice(0,2000);
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);

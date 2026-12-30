@@ -60,8 +60,8 @@ test('onboarding honors opt-out, retries unanswered greeting and stops after nam
  assert.match(await chat(s,'KATALOG')??'',/Produk Uji/);assert.equal((await s.profile()).name,'');
  await chat(s,'nama produk ini');assert.equal((await s.profile()).name,'');
  assert.match(await chat(s,'NAMA 123')??'',/format berikut:/);
- assert.match(await chat(s,'Nama saya Budi Santoso')??'',/Terima kasih, Kak Budi Santoso/);
- assert.equal((await s.profile()).name,'Budi Santoso');assert.match(await chat(s,'Halo')??'',/^Halo Budi Santoso/);
+ assert.match(await chat(s,'Nama saya Budi Santoso')??'',/Halo Kak Budi Santoso!/);
+ assert.equal((await s.profile()).name,'Budi Santoso');assert.match(await chat(s,'Halo')??'',/^Halo Kak Budi Santoso/);
  await captureIncoming(s.db,msg('halo','other',other));assert.match(await chat(s,'Halo',other)??'',/NAMA Budi/);
  assert.match(await chat(s,'LEWATI',other)??'',/tanpa meminta nama/);assert.doesNotMatch(await chat(s,'halo',other)??'',/NAMA Budi/);assert.equal((await s.profile(otherId)).crm.nameState,'skipped');assert.equal((await s.profile()).name,'Budi Santoso');
 });
@@ -168,20 +168,33 @@ test('reset and remove CRM contact preserve operational identity, commerce and h
 test('name onboarding uses separated WhatsApp paragraphs and personalized Kak salutation',async()=>{
  const s=await setup();await s.crm('settings','PUT',{...defaultCrmSettings,askName:true});await s.put('ec:bot',{...defaultBot,enabled:true,aiEnabled:true,welcome:'Halo {nama}',fallback:'Bantuan'});
  const welcome=await chat(s,'Halo');
- assert.equal(welcome,'Halo Kak\n\n'+defaultCrmSettings.namePrompt+'\n\nBalas dengan format:\n*NAMA Budi*\n(ganti Budi dengan nama Kakak)\n\nAtau ketik *LEWATI*.');
- assert.equal(await chat(s,'NAMA Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
+ assert.equal(welcome,'Halo Kak\n\n'+defaultCrmSettings.namePrompt+'\n\nBalas nama Kakak, contoh:\n*Budi* atau *NAMA Budi*\n\nAtau ketik *LEWATI*.');
+ assert.equal(await chat(s,'NAMA Eko'),'Halo Kak Eko! Ada yang bisa saya bantu?');
  assert.equal((await s.profile()).name,'Eko');
- assert.equal(await chat(s,'NAMA Kak Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
+ assert.equal(await chat(s,'NAMA Kak Eko'),'Halo Kak Eko! Ada yang bisa saya bantu?');
 });
 
 test('initial greeting asks by default, including a restored or reset contact',async()=>{
  const s=await setup();
  assert.equal(defaultCrmSettings.askName,true);
- assert.match(await chat(s,'Halo')??'',/Balas dengan format:\n\*NAMA Budi\*/);
+ assert.match(await chat(s,'Halo')??'',/Balas nama Kakak, contoh:\n\*Budi\* atau \*NAMA Budi\*/);
  const writes=s.writes;assert.match(await chat(s,'Halo')??'',/NAMA Budi/);assert.equal(s.writes,writes);
  await chat(s,'NAMA Eko');assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
  await s.crm('reset-contact/'+customerId,'POST',{confirm:'RESET_CRM_CONTACT'});
  assert.match(await chat(s,'Halo')??'',/NAMA Budi/);
  await chat(s,'LEWATI');assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
  await captureIncoming(s.db,msg('menu','first-menu',other));assert.match(await chat(s,'MENU',other)??'',/NAMA Budi/);
+});
+
+test('pending name accepts a plain name and returns concise configured greeting without Gemini',async()=>{
+ const s=await setup();await s.put('ec:bot',{...defaultBot,enabled:true,aiEnabled:true,assistantName:'Gemi Assistant AI',welcome:'Halo! Perkenalkan saya Gemi Assistant AI. Ada yang bisa dibantu?'});
+ let requests=0;const fake=async()=>{requests++;throw Error('unexpected')};
+ await salesReply(s.db,msg('Halo'),{GEMINI_API_KEY:'test'},[],undefined,fake as typeof fetch);
+ const reply=await salesReply(s.db,msg('Eko'),{GEMINI_API_KEY:'test'},[],undefined,fake as typeof fetch);
+ assert.equal(reply,'Halo Kak Eko! Ada yang bisa Gemi bantu?');assert.equal((await s.profile()).name,'Eko');assert.equal(requests,0);
+ assert.equal(await chat(s,'Halo'),'Halo Kak Eko! Ada yang bisa Gemi bantu?');
+ await s.crm('reset-contact/'+customerId,'POST',{confirm:'RESET_CRM_CONTACT'});await chat(s,'Halo');await chat(s,'Katalog');assert.equal((await s.profile()).name,'');
+ assert.equal(await chat(s,'NAMA Eko'),'Halo Kak Eko! Ada yang bisa Gemi bantu?');
+ await s.put('ec:bot',{...defaultBot,enabled:true,aiEnabled:true,welcome:'Halo! Perkenalkan saya Gemi Assistant AI. Ada yang bisa dibantu?'});
+ assert.equal(await chat(s,'Halo'),'Halo Kak Eko! Ada yang bisa Gemi bantu?');
 });

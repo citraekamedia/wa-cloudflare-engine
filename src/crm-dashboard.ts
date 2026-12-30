@@ -22,7 +22,7 @@ export const crmHtml=`<section id="page-crm" class="workspace-page" hidden>
 </div>
 <details class="panel crm-settings" id="crm-settings-box"><summary>Pengaturan CRM</summary><div class="crm-settings-inner"><div class="section-head"><p class="muted">Perkenalan pelanggan dan otomasi pipeline.</p><button type="button" id="crm-settings-load" class="ghost small">Muat pengaturan</button></div><form id="crm-settings-form">
 <label class="check"><input type="checkbox" id="crm-ask-name"> Tanya nama pada sapaan awal sampai pelanggan menjawab atau memilih LEWATI</label><label>Pertanyaan nama<input id="crm-name-prompt" required maxlength="240"></label>
-<p class="muted">Pelanggan membalas NAMA Budi atau LEWATI. Gunakan {nama} di pesan sambutan AI Sales Assistant untuk sapaan personal.</p>
+<p class="muted">Pelanggan dapat membalas Budi, NAMA Budi, atau LEWATI. Gunakan {nama} di pesan sambutan AI Sales Assistant untuk sapaan personal.</p>
 <label class="check"><input type="checkbox" id="crm-auto-stage"> Pindahkan tahap otomatis berdasarkan katalog, keranjang, order dan verifikasi</label>
 <label class="check"><input type="checkbox" id="crm-save-outgoing"> Simpan riwayat balasan keluar (menambah database write)</label>
 <button type="submit" class="primary" id="crm-settings-save" disabled>Simpan pengaturan CRM</button><p id="crm-settings-result" class="muted" role="status"></p></form></div></details></section>`;
