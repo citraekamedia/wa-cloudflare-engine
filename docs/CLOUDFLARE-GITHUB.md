@@ -1,0 +1,41 @@
+# Deploy dari GitHub (Workers Free)
+Status: konfigurasi disiapkan untuk repository baru citraekamedia/wa-cloudflare-engine; cloud deployment belum dilakukan.
+
+## Safety gate
+- Pastikan akun Cloudflare memakai Workers Free, bukan Paid, sebelum membuat Worker. Jangan aktifkan Containers, R2, add-on, kartu pembayaran, atau upgrade. Jika dashboard meminta upgrade, berhenti.
+- Gunakan hanya satu nomor uji yang dimiliki; satu Durable Object SQLite dengan binding SESSION dan migration `new_sqlite_classes`. Tidak ada VPS, Cloud API, Vercel, Neon atau GitHub Actions.
+- Perhitungan durasi: satu DO selalu aktif ≈ 11.059,2 GB-s/hari, dibanding kuota gratis 13.000 GB-s/hari. Limit lain dan operasi outbound dapat menyebabkan kegagalan; tidak ada jaminan 24 jam.
+- Repository sebaiknya private. Jangan menyimpan credential WhatsApp, API token, folder .wrangler, .dev.vars atau node_modules di Git.
+
+## Workers Builds
+1. Cloudflare Dashboard → Workers & Pages → Create application → GitHub.
+2. Otorisasi GitHub untuk repository ini saja, lalu pilih citraekamedia/wa-cloudflare-engine.
+3. Gunakan konfigurasi berikut. Nama Worker harus sama dengan wrangler.jsonc.
+
+| Pengaturan | Nilai |
+|---|---|
+| Worker name | wa-cloudflare-engine |
+| Production branch | main |
+| Root directory | / |
+| Build command | npm ci --ignore-scripts && npm test && npm run typecheck && npm run build |
+| Deploy command | npm run deploy |
+| Preview builds | Disabled |
+| Build environment variable NODE_VERSION | 24.24.0 |
+
+Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan deploy. Build cache aman karena patch idempotent dan npm ci memperbarui dependency. Jangan mengganti runtime ke Containers. Konfigurasi GitHub Actions tidak diperlukan.
+4. Setelah akun Free dan pengaturan diperiksa, Save and Deploy. Tunggu hasil build. Jika ada error, hentikan dan evaluasi; jangan upgrade.
+5. Setelah Worker pertama kali terbentuk, Settings → Variables and Secrets → Add → tipe Secret → API_TOKEN. Buat nilai 64 karakter hex secara lokal: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Masukkan sebagai runtime secret, bukan build variable, jangan tempel di GitHub atau chat. Deploy perubahan secret.
+6. Cek /health publik. Sebelum API_TOKEN tersedia, semua endpoint lain fail closed (503); setelah secret diset, tanpa token mendapatkan 401. Gunakan petunjuk smoke/QR di README.
+
+## Verifikasi
+- Cek deploy log dan bindings SESSION / WhatsAppSession SQLite.
+- Pastikan smoke (crypto, storage, status, auth) lolos.
+- Start, QR, send/receive satu akun uji dan stop. Jangan gunakan nomor bisnis utama. QR live dan koneksi belum diuji.
+- Pantau Usage Free, CPU, storage, request, errors; hentikan jika mendekati batas.
+- Jangan membuat Worker dengan nama yang telah dipakai oleh proyek lain; bila terjadi konflik, minta persetujuan sebelum perubahan.
+
+## Dokumentasi resmi
+- https://developers.cloudflare.com/workers/ci-cd/builds/
+- https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+- https://developers.cloudflare.com/workers/configuration/secrets/
+- https://developers.cloudflare.com/durable-objects/platform/pricing/

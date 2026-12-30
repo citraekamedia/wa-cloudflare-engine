@@ -1,0 +1,2 @@
+# Copy to .dev.vars locally; generate 32 random bytes as hex. Never commit the real value.
+API_TOKEN=

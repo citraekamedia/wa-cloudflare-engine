@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {estimatedDuration,FREE_BUDGET,retryDelay,shouldRetry,validPhone,validText,keyName} from '../src/policy.ts';
+test('one active session fits theoretical daily duration quota',()=>{assert.equal(estimatedDuration(24),11059.2);assert.ok(estimatedDuration(24)<FREE_BUDGET)});
+test('two active sessions exceed theoretical daily quota',()=>assert.ok(estimatedDuration(24,2)>FREE_BUDGET));
+test('retry exponential, capped',()=>{assert.equal(retryDelay(0),5000);assert.equal(retryDelay(1),10000);assert.equal(retryDelay(99),300000)});
+test('permanent failure does not retry',()=>{for(const code of [401,403,411,440,500])assert.equal(shouldRetry(code),false);for(const code of [408,428,503,515,undefined])assert.equal(shouldRetry(code),true)});
+test('phone validation excludes groups and arbitrary addresses',()=>{assert.ok(validPhone('6281234567890'));for(const s of ['+6281234567890','0123456789','62812@g.us','628 123456789',null])assert.equal(validPhone(s),false)});
+test('text validation',()=>{assert.ok(validText('Halo'));for(const s of ['', '  ', 'x'.repeat(2001),null])assert.equal(validText(s),false)});
+test('key delimiters do not collide',()=>assert.notEqual(keyName('x:y','z'),keyName('x','y:z')));

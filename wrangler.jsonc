@@ -1,0 +1,28 @@
+{
+  "name": "wa-cloudflare-engine",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SESSION",
+        "class_name": "WhatsAppSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "WhatsAppSession"
+      ]
+    }
+  ],
+  "workers_dev": true,
+  "build": {
+    "command": "npm run patch"
+  }
+}
