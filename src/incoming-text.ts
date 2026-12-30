@@ -9,15 +9,27 @@ function unwrap(content:WAMessageContent|null|undefined){
  }
  return content;
 }
+function commerceButtonText(id:unknown):string|undefined{
+ if(typeof id!=='string')return;
+ const confirm=/^waec:confirm:([a-f0-9]{8})$/.exec(id);
+ if(confirm)return 'KONFIRMASI '+confirm[1];
+ if(id==='waec:cart')return 'KERANJANG';
+ if(id==='waec:continue')return 'BELANJA LAGI';
+ if(id==='waec:checkout')return 'CHECKOUT';
+ if(id==='waec:back')return 'KEMBALI KE KERANJANG';
+ // Cancellation/back from an old interactive message must not cancel a new quote.
+}
 export function catalogButtonText(message:WAMessageContent|null|undefined){
  const content=unwrap(message);
  const legacy=content?.buttonsResponseMessage?.selectedButtonId??content?.templateButtonReplyMessage?.selectedId??content?.listResponseMessage?.singleSelectReply?.selectedRowId;
  if(typeof legacy==='string'&&parseCatalogAction(legacy))return legacy;
+ const command=commerceButtonText(legacy);if(command)return command;
  const params=content?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
  if(typeof params!=='string'||params.length>2048)return;
  try{
   const {id}=JSON.parse(params)??{};
   if(typeof id==='string'&&parseCatalogAction(id))return id;
+  return commerceButtonText(id);
  }catch{/* malformed interactive response is ignored */}
 }
 export function incomingText(message:WAMessageContent|null|undefined){
