@@ -44,31 +44,31 @@ a link to a future storefront, not a storefront created by this release.
 - Number/JID/LID customer identity rules remain the same. A later phone-to-LID
   mapping may require manual customer merge, not implemented yet.
 
-## Optional Gemini classification
-Gemini is disabled by default, and deterministic commands and FAQ matching
-work without an API key. Do not enable billing; choose a model available on
-the Free tier of your own Google AI Studio project. Set Cloudflare **runtime**
-secrets GEMINI_API_KEY and GEMINI_MODEL (the model ID as listed in your AI
-Studio; no model is assumed). Then opt in via chatbot settings. Model IDs and
-Free tier limits can change. No new Gemini project or credentials were created.
+## Optional Gemini 3.5 Flash-Lite sales chat (v0.3.8)
+Disabled by default. Set only GEMINI_API_KEY as Cloudflare runtime Secret using
+an eligible Google AI Studio Free project with billing disabled. The engine
+pins gemini-3.5-flash-lite; old GEMINI_MODEL overrides are ignored. No project,
+credential or billing change is made by GitHub deployment. In the dashboard,
+enable Gemini, save and run Tes Gemini AI. The test uses one synthetic request
+and never sends WhatsApp messages or reads customer data. Cek konfigurasi Gemini
+shows model, key presence, local usage and cooldown without returning the key.
 
-The classifier receives at most 400 characters of an unmatched customer text,
-not the separate customer ID/JID/phone or order records. Text containing obvious
-long digit sequences, email marker or certain sensitive words is skipped;
-this is imperfect and not a guarantee of PII removal. Do not enable external
-classification without appropriate customer notice/consent and reviewing
-Google's data-use terms. The dashboard asks for confirmation. Use only test
-data until privacy controls are in place. The code caps attempted classifications
-at 100/day per single DO (UTC), and calls the API with a 6-second timeout.
-No guarantee that this cap fits an external model's Free allowance. Gemini
-can return only catalog/search/FAQ/unknown intents; responses are validated.
-The engine generates actual product lists, prices, stock and FAQ answers
-locally from stored information. Model output cannot add cart items,
-confirm orders, mutate any stored state or send arbitrary generated prose.
-Gemini authentication, model availability, quota and external request remain
-unverified; local tests mock the provider.
+Gemini sees text (max 400 chars) plus up to 16 product/category labels, 12 FAQ
+question labels and eight current selection names; no separate customer IDs,
+JIDs, keys, prices, payment details or orders. Sensitive text heuristics are
+imperfect: Google Free usage may be used to improve Google's products; obtain
+customer consent and do not use personal data in this test deployment. Model
+selects catalog/search/FAQ or generates a short non-factual conversational reply.
+Engine reads real prices, stock and FAQ answers from storage. Only explicit
+local commands can change a cart or confirm an order. Model has no tools.
+
+Shared local cap 100 requests/day UTC and 5/min, including test; 8-second
+timeout and 5-minute cooldown after HTTP 401/403/429, no automatic retries.
+These are conservative application limits, not guaranteed Google quotas.
+If external AI is unavailable, the bot replies with configured fallback or
+a brief instruction to use KATALOG. No additional database or paid features.
 
 Official references:
 - https://ai.google.dev/gemini-api/docs
 - https://ai.google.dev/gemini-api/terms
-- https://ai.google.dev/gemini-api/docs/pricing
+- https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite

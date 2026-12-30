@@ -117,3 +117,21 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   access rejected, bot settings save/read. Actual WhatsApp message upsert,
   live delivery, and deployed worker still require user's live test.
 - No new storage, cron, secret, or paid service changes.
+
+## v0.3.8 — Gemini 3.5 Flash-Lite sales chat (2026-12-30)
+- Pin Gemini Developer API model gemini-3.5-flash-lite; read-only intent and
+  conversational replies, real catalog/FAQ facts resolved by engine, existing
+  selection context, no AI mutation tools. Optional activation, local daily/
+  minute limits and cooldown, synthetic test and non-secret status.
+- 46 unit tests passed including mocked pinned-model calls, sensitive message
+  skip, invalid generated price rejection, selection-based natural query with
+  stored pricing, chat replies and quota checks. TypeScript passed; Wrangler
+  dry run 9063.42 KiB upload / 1439.75 KiB gzip.
+- 11 local workerd HTTP checks passed: dashboard/health/status, protected AI
+  status/test, missing key without external request or spending quota, chatbot
+  settings, previous media and carousel probes.
+- No live Gemini key, provider response, billing state, deployed worker or
+  WhatsApp AI conversation verified. Model Free tier listed by official
+  pricing docs; eligibility/rate limits depend on the user's project.
+- Existing session, secrets, SQLite migration, cron retained; no paid
+  services or cloud credentials created. Free tier data-use notice in UI.

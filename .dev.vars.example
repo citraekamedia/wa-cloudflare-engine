@@ -1,2 +1,5 @@
 # Copy to .dev.vars locally; generate 32 random bytes as hex. Never commit the real value.
 API_TOKEN=
+
+# Optional Gemini AI Studio Free project key (runtime Secret in production).
+GEMINI_API_KEY=

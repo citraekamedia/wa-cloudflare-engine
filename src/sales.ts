@@ -1,5 +1,5 @@
 import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
-import {classifyIntent,type GeminiConfig} from './gemini.ts';
+import {converse,reserveAI,aiCooldown,isSafeAiText,type GeminiConfig} from './gemini.ts';
 import {parseCatalogAction} from './catalog-action.ts';
 import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
@@ -46,7 +46,7 @@ async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
   return qty===0?'Produk dihapus dari keranjang.':'Ditambahkan: '+p.name+' × '+qty+'. Ketik KERANJANG atau CHECKOUT.';
  });
 }
-export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[]):Promise<string|undefined>{
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
@@ -84,19 +84,26 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
  if(/^katalog\s+foto$/.test(input))return catalog(db,id,bot,'',photos,true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot,'',photos);
- const search=/^(?:cari|produk|harga|ada)\s+(.{1,120})$/.exec(input);if(search)return catalog(db,id,bot,search[1],photos);
+ const search=(bot.aiEnabled?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return catalog(db,id,bot,search[1],photos);
  const answer=findFaq(await faq(),input);if(answer)return answer.answer;
  if(bot.aiEnabled){
-  // Optional external classification, never granted mutation capabilities.
-  const allowed=config.GEMINI_API_KEY&&config.GEMINI_MODEL&&await db.transaction(async tx=>{
-   const day=new Date().toISOString().slice(0,10),k='ec:ai-budget',usage=await tx.get<{day:string;count:number}>(k),count=usage?.day===day?usage.count:0;
-   if(count>=100)return false;
-   await tx.put(k,{day,count:count+1});return true;
-  });
-  const intent=allowed?await classifyIntent(item.text,config):undefined;
-  if(intent?.kind==='catalog')return catalog(db,id,bot,'',photos);
-  if(intent?.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query,photos);
-  if(intent?.kind==='faq'&&intent.query){const match=findFaq(await faq(),intent.query);if(match)return match.answer}
+  const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
+  if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return fallback}
+  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return fallback}
+  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return fallback}
+  const products=[...(await db.list<Product>({prefix:'ec:product:',limit:100})).values()].filter(p=>p.active&&p.stock>0);
+  const selection=await db.get<Selection>(key('selection',id));
+  const selected=selection&&selection.expiresAt>Date.now()?selection.ids.map(id=>products.find(p=>p.id===id)?.name).filter((name):name is string=>!!name):[];
+  const faqs=await faq();
+  const result=await converse(item.text,config,{products:products.map(p=>p.name+(p.category?' / '+p.category:'')),faq:faqs.map(f=>f.question),selected},request);
+  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return fallback}
+  await diagnostic?.('ai_reply_ready');
+  const intent=result.intent;
+  if(intent.kind==='catalog')return catalog(db,id,bot,'',photos);
+  if(intent.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query,photos);
+  if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
+  if(intent.kind==='chat'&&intent.reply)return intent.reply;
+  return fallback;
  }
  return bot.fallback||undefined;
 }

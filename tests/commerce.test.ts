@@ -164,3 +164,34 @@ test('media quota reserves entire carousel or refuses it atomically',async()=>{
  assert.equal(await reserveMediaQuota(store),true);
  assert.equal(await reserveMediaQuota(store),false);
 });
+
+import {converse,aiStatus,reserveAI,aiCooldown,GEMINI_MODEL} from '../src/gemini.ts';
+test('Gemini defaults to requested pinned 3.5 Flash-Lite, no key in URL, rejects fabricated chat prices',async()=>{
+ const out=(kind:string,query:string,reply:string)=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind,query,reply})}]}}]});
+ const mock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');const body=JSON.parse(opts.body);assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'MINIMAL');assert.ok(!body.tools);return out('chat','','Sama-sama, Kak!')};
+ assert.deepEqual(await converse('Makasih ya',{GEMINI_API_KEY:'local-test-key',GEMINI_MODEL:'old-model'},{},mock as typeof fetch),{ok:true,intent:{kind:'chat',query:'',reply:'Sama-sama, Kak!'}});
+ assert.equal((await converse('Harga?',{GEMINI_API_KEY:'test'},{},async()=>out('chat','','Rp 5.000'))).ok,false);
+ assert.deepEqual(await converse('OTP 123456',{GEMINI_API_KEY:'test'},{},async()=>{throw Error('must not send')}),{ok:false,reason:'sensitive'});
+});
+test('sales AI handles natural chat and grounded selection follow-up; no AI mutation',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const item={id:'ai1',jid:'123456789012@lid',text:'',receivedAt:Date.now()};await captureIncoming(store,item);
+ await call(db,'products','POST',{name:'Kopi Gayo',price:35000,stock:4});
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ const diagnostics:string[]=[];let calls=0;
+ const mock=async(_url:any,opts:any)=>{calls++;const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);assert.equal(input.selected[0],'Kopi Gayo');assert.ok(!JSON.stringify(input).includes(item.jid));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(input.message.includes('harga')?{kind:'search',query:'Kopi Gayo',reply:'Rp 1'}:{kind:'chat',query:'',reply:'Sama-sama, Kak!'})}]}}]})};
+ const chat=(text:string)=>salesReply(store,{...item,text},{GEMINI_API_KEY:'local-test-key'},[],async e=>{diagnostics.push(e)},mock as typeof fetch);
+ assert.match(await chat('KATALOG')??'',/35.000/);assert.equal(calls,0);
+ assert.match(await chat('harga yang itu berapa?')??'',/35.000/);assert.equal(calls,1);
+ assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');
+ assert.equal((await call(db,'orders')).data.items.length,0);
+ assert.equal((await aiStatus(store,{})).used,2);assert.ok(diagnostics.includes('ai_reply_ready'));
+});
+test('Gemini shared free cap, cooldown and missing secret are bounded',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ assert.equal((await aiStatus(store,{})).model,GEMINI_MODEL);
+ for(let i=0;i<5;i++)assert.equal(await reserveAI(store),true);
+ assert.equal(await reserveAI(store),false);
+ await aiCooldown(store,429);assert.ok((await aiStatus(store,{})).cooldownUntil);
+ assert.deepEqual(await converse('Halo',{}, {}, async()=>{throw Error('must not send')}),{ok:false,reason:'missing_key'});
+});

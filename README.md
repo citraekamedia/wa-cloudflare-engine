@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.7 — experimental
+# WA Cloudflare Engine v0.3.8 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -147,3 +147,6 @@ Choose Text Catalog, Photo Catalog, or experimental Carousel Catalog in the chat
 
 ## v0.3.7 — Incoming message isolation
 Plain text and ephemeral text are read independently of carousel button parsing. Catalog request diagnostics distinguish stale/offline/no reply/processing failure without content or customer IDs. KATALOG FOTO remains a standalone ordinary-photo request.
+
+## v0.3.8 — Gemini Sales Chat
+Default and pinned model: gemini-3.5-flash-lite. Configure GEMINI_API_KEY as a runtime Secret on a Google AI Studio Free project with billing disabled. Opt in in dashboard, test with synthetic input, and check usage. Product facts and checkout remain deterministic; AI receives bounded text and product/FAQ labels, may generate short conversational replies only, and retrieves the existing selection for follow-up questions.
