@@ -12,3 +12,9 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - npm run typecheck: exit 0.
 - npm run build: dry-run succeeded; custom build executed pinned patch; 8908.24 KiB upload / gzip 1400.40 KiB.
 - No cloud deployment or live WhatsApp test performed.
+
+## v0.2.0 — online test dashboard (2026-12-30)
+- Unit tests: 12 passed; TypeScript check passed.
+- Wrangler dry-run: 8984.23 KiB upload (1418.30 KiB gzip), existing SESSION binding and SQLite migration unchanged.
+- Local workerd HTTP smoke: dashboard HTML/CSS/JS and health 200; all nine protected routes rejected missing token (401); authenticated status, probe (crypto:true, storage:true), diagnostics, inbox and offline disconnect returned 200; QR SVG when offline and send offline returned 409. Local-only sandbox networkInterfaces shim used again.
+- Synthetic QR SVG generation passed; browser interaction and actual WhatsApp QR, send/receive, reconnect and 24-hour Free runtime remain unverified. No live messaging performed; no cloud paid service configured.
