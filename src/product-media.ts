@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {key,type DB,type Product} from './commerce.ts';
+import {productAvailable,availabilityLabel,digitalDetails,key,type DB,type Product} from './commerce.ts';
 export const MAX_IMAGE=512*1024,MAX_THUMB=24*1024;
 export type ProductImage={bytes:Uint8Array;thumbnail:Uint8Array;width:number;height:number};
 export type CatalogPhoto={productId:string;number:number;selectionToken?:string;carousel?:boolean;more?:boolean};
@@ -61,8 +61,8 @@ export async function requestImage(req:Request,db:DB,id:string):Promise<Response
 }
 export async function nextCatalogImage(db:DB,choice:CatalogPhoto){
  const [p,image]=await Promise.all([db.get<Product>(key('product',choice.productId)),db.get<ProductImage>(key('image',choice.productId))]);
- if(!p?.active||p.stock<=0||!p.hasImage||!image)return;
- return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:(choice.number+'. '+p.name+' — Rp'+p.price.toLocaleString('id-ID')+'\nStok: '+p.stock+(p.description?'\n'+p.description.slice(0,300):'')+(choice.selectionToken?'':'\nKetik TAMBAH '+choice.number+' jumlah.')+(choice.more?'\nLihat semua: KATALOG TEKS.':'')).slice(0,650)};
+ if(!p||!productAvailable(p)||!p.hasImage||!image)return;
+ return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:(choice.number+'. '+p.name+' — Rp'+p.price.toLocaleString('id-ID')+'\n'+availabilityLabel(p)+(digitalDetails(p)?'\n'+digitalDetails(p).slice(0,240):'')+(p.demoUrl?'\nDemo: ketik DEMO '+choice.number:'')+(p.description?'\n'+p.description.slice(0,220):'')+(choice.selectionToken?'':'\nKetik TAMBAH '+choice.number+' jumlah.')+(choice.more?'\nLihat semua: KATALOG TEKS.':'')).slice(0,650)};
 }
 export async function reserveMediaQuota(db:DB,units=1){
  return db.transaction(async tx=>{

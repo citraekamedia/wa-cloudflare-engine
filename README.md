@@ -206,3 +206,9 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - Dashboard exposes the actual WhatsApp Durable Object backend version separately from the Worker release.
 - Set independent exact replies for unmatched product searches and empty catalogs under chatbot settings; blank retains the existing default behavior.
 - Durable Object deferred code update maximum delay is 60 seconds to reduce mixed-version behavior after deployments. Updated code can briefly interrupt the socket; existing persisted sessions and recovery remain unchanged.
+
+### v0.5.0 — Digital Product Catalog
+- Catalog editing supports Software, Ebook, Template, Kursus, Lisensi, Jasa digital and Lainnya, plus category, platform/format, license/access period, delivery instructions and an optional public HTTPS demo URL.
+- New dashboard products default to unlimited stock; existing products retain their finite stock unless the owner explicitly changes it. Limited license quotas still use atomic checkout and cancellation.
+- Product photos/descriptions and existing interactive catalog flows are retained. Customers can use DEMO followed by a catalog number; digital checkout no longer mentions shipping charges.
+- Demo URLs are customer-visible previews, not private download links. This release does not implement payment validation, automatic license generation or file fulfillment.

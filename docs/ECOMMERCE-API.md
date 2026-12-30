@@ -97,3 +97,7 @@ still incurs DO duration; 24-hour live soak remains needed.
 ## Integration next steps
 Connect the ecommerce frontend through server-side adapter to these APIs.
 D1, Gemini, payment and end-to-end customer checkout remain separate phases.
+
+### Digital catalog fields (v0.5.0)
+Product POST/PUT accepts optional `digitalType` (empty, Software, Ebook, Template, Kursus, Lisensi, Jasa digital, Lainnya), `platform` (100 chars), `license` (100 chars), `delivery` (160 chars), `demoUrl` (500 chars, HTTPS without URL userinfo) and `unlimitedStock` (boolean). Keep numeric `stock` (0 for a new unlimited item); old products without the flag remain limited. PUT merges omitted values. Dashboard requires the matching backend version before writing.
+For unlimited items, checkout does not decrement stock; order lines record `stockReserved:false` so cancellation cannot inflate stock after changing the stock mode. Old finite order lines retain their original behavior. DEMO n returns the public demo URL for an available item in the current customer's unexpired selection. Never store private paid-download URLs or secrets in demo fields. No automatic fulfillment or payment verification.

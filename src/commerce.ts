@@ -3,11 +3,11 @@
 import {validPhone} from './policy.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={id:string;name:string;description:string;category?:string;hasImage?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 type Customer={id:string;name:string;phone?:string;jid?:string;updatedAt:number};
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
-export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
+export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
 type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
 export type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string};
@@ -37,9 +37,19 @@ async function body(req:Request){
  let v:unknown;try{v=JSON.parse(text)}catch{return fail(400,'Invalid JSON')}
  if(!obj(v))return fail(400,'Object required');return v;
 }
+export const DIGITAL_TYPES=['','Software','Ebook','Template','Kursus','Lisensi','Jasa digital','Lainnya'];
+export const productAvailable=(p:Product,quantity=1)=>p.active&&(p.unlimitedStock===true||p.stock>=quantity);
+export const availabilityLabel=(p:Product)=>p.unlimitedStock?'Tersedia (tanpa batas stok)':'Stok: '+p.stock;
+export const digitalDetails=(p:Product)=>[p.digitalType&&'Jenis: '+p.digitalType,p.platform&&'Platform: '+p.platform,p.license&&'Lisensi: '+p.license,p.delivery&&'Akses: '+p.delivery].filter(Boolean).join('\n');
 export function validateProduct(v:Record<string,unknown>,id:string):Product{
  if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(v.price,0,1_000_000_000)||!integer(v.stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Invalid product');
- return {id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ if(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean')return fail(400,'Invalid digital product details');
+ let demoUrl='';
+ if(v.demoUrl!==undefined&&v.demoUrl!==''){
+  if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
+  try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
+ }
+ return {digitalType:(v.digitalType as string|undefined)??'',license:((v.license??'') as string).trim(),platform:((v.platform??'') as string).trim(),delivery:((v.delivery??'') as string).trim(),demoUrl,unlimitedStock:v.unlimitedStock===true,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -104,6 +114,7 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
       if(!nextOrderStatus(old.status,v.status))return fail(409,'Invalid order status transition');
       if(old.status===v.status)return old;
       if(v.status==='cancelled')for(const line of old.items){
+       if(line.stockReserved===false)continue;
        const pk=key('product',line.productId),p=await tx.get<Product>(pk);if(!p)return fail(409,'Product missing');
        await tx.put(pk,{...p,stock:p.stock+line.quantity,updatedAt:Date.now()});
       }
@@ -159,7 +170,7 @@ export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
  if(['halo','hai','hi','menu','start'].includes(input))return bot.welcome;
  if(['katalog','produk','catalog'].includes(input)){
   const rows=await db.list<Product>({prefix:'ec:product:',limit:50});
-  const products=[...rows.values()].filter(p=>p.active&&p.stock>0).slice(0,10);
+  const products=[...rows.values()].filter(p=>productAvailable(p)).slice(0,10);
   return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — Rp'+p.price.toLocaleString('id-ID')).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
  }
  return bot.fallback||undefined;
@@ -171,10 +182,10 @@ export async function cartQuote(tx:DurableObjectTransaction,customerId:string):P
  const lines:OrderLine[]=[];let total=0;
  for(const line of cart.items){
   const p=await tx.get<Product>(key('product',line.productId));
-  if(!p||!p.active||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
+  if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
   const subtotal=p.price*line.quantity;total+=subtotal;
   if(!Number.isSafeInteger(total))return fail(400,'Total too large');
-  lines.push({...line,name:p.name,unitPrice:p.price,subtotal});
+  lines.push({...line,name:p.name,unitPrice:p.price,subtotal,...(p.unlimitedStock?{stockReserved:false as const}:{})});
  }
  return {items:lines,total};
 }
@@ -190,7 +201,8 @@ export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmT
   }
   for(const line of actual.items){
    const pk=key('product',line.productId),p=await tx.get<Product>(pk);
-   if(!p||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
+   if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
+   if(line.stockReserved===false)continue;
    await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
   }
   const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now};

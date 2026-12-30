@@ -263,3 +263,7 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Local workerd authenticated API smoke test passed: health and Durable Object report 0.4.5, custom catalog replies round-trip through storage, single-product card probe returns one card/one mock upload/three buttons and a valid biz node.
 - These are local tests, not real WhatsApp rendering or live delivery verification.
 - Deferred Durable Object code update maximum delay set to 60 seconds; no change to existing storage migrations, secrets, billing or bindings.
+
+## v0.5.0
+- 68 automated tests, TypeScript and Wrangler dry run passed. Digital catalog tests cover field validation, product editing, unlimited checkout and cancellation after mode change, legacy limited inventory, demo selection, photo caption and checkout without shipping text.
+- No new dependency, binding, storage migration, paid plan or production data changes. Real WhatsApp rendering/delivery requires live user testing.

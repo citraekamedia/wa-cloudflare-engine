@@ -84,6 +84,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
+  if(url==='/status')return Response.json({backendVersion:'0.5.0'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -100,7 +101,13 @@ test('product manager edits existing product, archives/restores and removes phot
  await get('product-form').listeners.submit({preventDefault(){}});
  const edit=requests.find(r=>r.method==='PUT');assert.equal(edit.url,path);assert.deepEqual(edit.body,{name:'Kopi Gayo',price:18000});assert.equal(item.hasImage,true);
  assert.equal(get('product-save').textContent,'Tambah produk');
- await find('Edit').listeners.click();get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
+ await find('Edit').listeners.click();
+ assert.equal(get('product-unlimited').checked,false);
+ get('product-type').value='Software';get('product-license').value='Lifetime';get('product-platform').value='Windows';get('product-unlimited').checked=true;get('product-unlimited').listeners.change();
+ assert.equal(get('product-stock').disabled,true);
+ await get('product-form').listeners.submit({preventDefault(){}});
+ assert.deepEqual(requests.filter(r=>r.method==='PUT').at(-1).body,{digitalType:'Software',license:'Lifetime',platform:'Windows',unlimitedStock:true});
+ await find('Edit').listeners.click();assert.equal(get('product-license').value,'Lifetime');assert.equal(get('product-unlimited').checked,true);get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
  await find('Hapus').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
  await find('Aktifkan kembali').listeners.click();assert.equal(item.active,true);
  await find('Hapus Foto').listeners.click();assert.equal(item.hasImage,false);

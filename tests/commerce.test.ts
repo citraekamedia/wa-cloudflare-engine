@@ -392,3 +392,38 @@ test('custom catalog replies persist and override stock-safe miss wording; old A
  await call(db,'chatbot','PUT',{...base,aiEnabled:false,catalogMissReply:'',catalogEmptyReply:''});
  assert.match((await reply('CARI Teh'))??'',/Maaf ya, Kak/);assert.notEqual((await reply('CARI Teh')),custom);
 });
+
+test('digital metadata and unlimited stock survive editing, checkout and cancellation',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo'})).data;
+ assert.equal(p.unlimitedStock,true);assert.equal(p.digitalType,'Software');
+ const c=(await call(db,'customers','POST',{name:'Uji',phone:'6281234567890'})).data;
+ await call(db,'carts/'+c.id,'PUT',{items:[{productId:p.id,quantity:2}]});
+ const result=await call(db,'orders','POST',{customerId:c.id},'digital-order');
+ assert.equal(result.status,201);assert.equal(result.data.total,598000);assert.equal(result.data.items[0].stockReserved,false);
+ assert.equal((await call(db,'products/'+p.id)).data.stock,0);
+ await call(db,'products/'+p.id,'PUT',{price:300000,unlimitedStock:false,stock:4});
+ await call(db,'orders/'+result.data.id+'/status','PUT',{status:'cancelled'});
+ const updated=(await call(db,'products/'+p.id)).data;
+ assert.equal(updated.stock,4);assert.equal(updated.license,'Lifetime');assert.equal(updated.demoUrl,'https://example.com/demo');
+ assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,unlimitedStock:'true'})).status,400);
+ assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,digitalType:'bad'})).status,400);
+ assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'javascript:alert(1)'})).status,400);
+ assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'https://user:password@example.com'})).status,400);
+});
+test('digital catalog includes unlimited products, demo selection, metadata and media without shipping',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'digital',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ const p=(await call(db,'products','POST',{name:'Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo'})).data;
+ await call(db,'products','POST',{name:'Kuota habis',price:1,stock:0});
+ await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,p.id);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
+ const photos:CatalogPhoto[]=[];
+ const reply=await salesReply(store,item,{},photos);
+ assert.match(reply??'',/Chatbot.*tanpa batas stok/);assert.doesNotMatch(reply??'',/Kuota habis/);assert.equal(photos.length,1);
+ const card=await nextCatalogImage(store,photos[0]);assert.match(card?.caption??'',/Lisensi: Lifetime/);assert.match(card?.caption??'',/Demo: ketik DEMO 1/);
+ assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/https:\/\/example.com\/demo/);
+ assert.match(await salesReply(store,{...item,text:'TAMBAH 1 2'})??'',/Ditambahkan/);
+ const quote=await salesReply(store,{...item,text:'CHECKOUT'});assert.match(quote??'',/598.000/);assert.doesNotMatch(quote??'',/ongkir/);
+ await call(db,'products/'+p.id,'DELETE');assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/Demo belum tersedia/);
+});
