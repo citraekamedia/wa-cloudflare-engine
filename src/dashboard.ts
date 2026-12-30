@@ -29,7 +29,7 @@ function setMenuOpen(open){menuOpen=open;$('sidebar').setAttribute?.('data-open'
 function selectAiTab(tab){if(!aiTabs.includes(tab))return;for(const id of aiTabs){$('ai-panel-'+id).hidden=id!==tab;$('ai-tab-'+id).setAttribute?.('aria-pressed',String(id===tab))}}
 function showPage(page,load=true){
  if(!Object.hasOwn(screenInfo,page))return;
- currentPage=page;$('refresh').hidden=page==='inbox';for(const id of Object.keys(screenInfo)){
+ currentPage=page;$('refresh').hidden=page==='inbox'||page==='crm';for(const id of Object.keys(screenInfo)){
   $('page-'+id).hidden=id!==page;const nav=$('nav-'+id);if(id===page)nav.setAttribute?.('aria-current','page');else nav.removeAttribute?.('aria-current');
  }
  $('page-title').textContent=screenInfo[page][0];$('page-subtitle').textContent=screenInfo[page][1];setMenuOpen(false);window.scrollTo?.(0,0);

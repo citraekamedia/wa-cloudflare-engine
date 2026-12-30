@@ -381,3 +381,24 @@ test('contact reset and removal require confirmation and update CRM view',async(
  allow=true;await get('crm-delete-contact').listeners.click();assert.equal(removed,true);assert.equal(get('crm-detail').hidden,true);assert.equal(get('crm-num-prospect').textContent,'0');
  assert.match(dashboardHtml,/id="crm-reset-contact"/);assert.match(dashboardHtml,/id="crm-delete-contact"/);
 });
+
+test('CRM workspace has compact directory, tabs and collapsible add/contact settings',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ function node(tag=''){return {tag,value:'',checked:false,textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,attrs:{} as Record<string,string>,append(...items:any[]){this.children.push(...items)},replaceChildren(...items:any[]){this.children=items},setAttribute(k:string,v:string){this.attrs[k]=v},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,node(id));return nodes.get(id)}
+ const id='pn-6281234567890',profile={id,name:'Budi Santoso',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:false},updatedAt:1234};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
+  calls.push(opt.method+' '+path);if(path==='/health')return Response.json({ok:true,version:'0.9.5'});
+  if(path==='/api/v1/crm/customers/'+id)return Response.json(profile);
+  if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
+  return Response.json({error:'Not found'},{status:404});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({crmOpen,loadCrmRows,resetCrm})',ctx);
+ ui.resetCrm();assert.equal(get('crm-add-box').hidden,true);get('crm-add-toggle').listeners.click();assert.equal(get('crm-add-box').hidden,false);get('crm-add-cancel').listeners.click();assert.equal(get('crm-add-box').hidden,true);
+ await ui.loadCrmRows();const row=get('crm-feed').children[0];assert.equal(row.tag,'tr');assert.equal(row.children.length,5);
+ await ui.crmOpen(id);assert.equal(get('crm-profile-avatar').textContent,'BS');assert.equal(get('crm-pane-profile').hidden,false);assert.equal(get('crm-feed').children[0].attrs['data-selected'],'true');
+ get('crm-tab-history').listeners.click();assert.equal(get('crm-pane-profile').hidden,true);assert.equal(get('crm-pane-history').hidden,false);assert.equal(calls.some(c=>c.includes('/history/')),false);
+ get('crm-tab-orders').listeners.click();assert.equal(get('crm-pane-history').hidden,true);assert.equal(get('crm-pane-orders').hidden,false);
+ get('crm-close').listeners.click();assert.equal(get('crm-detail').hidden,true);assert.equal(get('crm-feed').children[0].attrs['data-selected'],'false');
+ assert.match(dashboardHtml,/<table class="crm-table">/);assert.match(dashboardHtml,/<details class="panel crm-settings"/);assert.match(dashboardHtml,/id="crm-danger-zone"/);
+});
