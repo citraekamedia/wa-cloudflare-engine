@@ -137,6 +137,22 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    if(!id&&method==='POST'){
     const v=await body(req),m=v.module??(await getBusiness(db)).activeModule;if(!isModule(m))return fail(400,'Modul tidak valid.');const product=validateProduct({...v,module:m},productIdFor(m));await db.put(key('product',product.id),product);return json(product,201);
    }
+   if(id&&action==='permanent'&&method==='DELETE'){
+    ensureId(id);
+    await db.transaction(async tx=>{
+     const k=key('product',id),p=await tx.get<Product>(k);if(!p)return fail(404,'Product not found');
+     if(p.active)return fail(409,'Arsipkan produk sebelum menghapus permanen.');
+     for(const prefix of ['ec:order:','ec:cart:','ec:quote:','ec:inquiry:']){
+      let cursor:string|undefined;
+      for(;;){
+       const rows=await tx.list<Order|Cart|Quote|Inquiry>({prefix,limit:100,...(cursor?{startAfter:cursor}:{})});
+       for(const [rowKey,row] of rows){cursor=rowKey;if(('items' in row&&row.items.some(line=>line.productId===id))||('productId' in row&&row.productId===id))return fail(409,'Produk memiliki riwayat pesanan, keranjang, penawaran atau konsultasi. Pertahankan sebagai arsip.');}
+       if(rows.size<100)break;
+      }
+     }
+     await tx.delete(key('image',id));await tx.delete(k);
+    });return json({deleted:true});
+   }
    if(id&&!action){ensureId(id);const k=key('product',id);
     if(method==='GET'){const p=await db.get<Product>(k);return p?json(p):json({error:'Product not found'},404)}
     if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');if(v.module!==undefined&&v.module!==productModule(old))return fail(409,'Modul produk tidak dapat dipindahkan. Buat produk baru pada modul tujuan.');const next={...validateProduct({...old,...v,module:productModule(old)},id),hasImage:old.hasImage??false};await tx.put(k,next);return next});return json(p)}
