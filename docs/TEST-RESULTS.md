@@ -277,3 +277,9 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 74 automated tests passed; TypeScript and Wrangler dry run passed (9116.71 KiB / 1452.58 KiB gzip).
 - Local workerd authenticated API smoke: both versions 0.6.1, unauthorized or incorrect confirmation rejected, reset accepted with stopped session, product/FAQ/bot storage unchanged, subsequent crypto/storage runtime probe passed. No live WhatsApp connection, QR scan, or production reset was performed.
 - Unit tests verify bounded batched removal of auth keys/derived LID cache, old generation invalidation, interruption fence, explicit confirmation and business data preservation. No billing, migrations, binding or dependency changes.
+
+## v0.6.2
+- 74 automated tests passed; TypeScript and Wrangler dry run passed (9119.50 KiB / 1453.23 KiB gzip). Root lock version only; dependency metadata unchanged.
+- Local full Worker/workerd: both versions 0.6.2, authenticated reset returns success immediately, fresh auth storage probe passes and test product/AI preferences preserved.
+- Separate local SQLite-backed workerd harness seeded 3000 legacy auth keys and a v0.6.1 pending marker. Reset instantly opened new namespace; retired key cleanup deleted exactly 128 keys, next immediate cron attempt was throttled, active auth keys, fresh credentials and business record preserved. Unit test also seeds 6000 keys and protects subsequent active namespaces.
+- Old Signal session keys remain isolated in storage until cleanup completes. No live WhatsApp QR scan, production reset, or actual production cleanup was performed.

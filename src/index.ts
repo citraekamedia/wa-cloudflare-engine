@@ -3,7 +3,7 @@ import pino from 'pino';
 import {dashboardResponse} from './dashboard.ts';
 import {qrSvg} from './qr.ts';
 import {authStore} from './auth.ts';
-import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession} from './session-reset.ts';
+import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,type Outgoing,type DeliveryState} from './stability.ts';
 import {commerceRequest,captureIncoming,type Bot,type Incoming as InboxMessage} from './commerce.ts';
@@ -24,7 +24,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.6.1',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.6.2',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -235,11 +235,11 @@ export class WhatsAppSession {
  private async saveLid(lid:string,phone:string,epoch=this.epoch){
   await this.ctx.storage.transaction(async tx=>{
    if(epoch!==this.epoch||await tx.get<boolean>(RESET_PENDING))return;
-   if(await tx.get('lid:'+lid)!==phone&&epoch===this.epoch)await tx.put('lid:'+lid,phone);
+   const key=lidPrefix(await authNamespace(tx))+lid;if(await tx.get(key)!==phone&&epoch===this.epoch)await tx.put(key,phone);
   });
  }
  private async lookupLid(lid:string,sock?:WASocket,epoch=this.epoch){
-  const cached=await this.ctx.storage.get<string>('lid:'+lid);if(cached)return cached;
+  const cached=await this.ctx.storage.transaction(async tx=>epoch===this.epoch?tx.get<string>(lidPrefix(await authNamespace(tx))+lid):undefined);if(epoch!==this.epoch)return;if(cached)return cached;
   if(sock)try{
    const phone=pnFromJid(await sock.signalRepository.lidMapping.getPNForLID(lid));
    if(phone&&epoch===this.epoch){await this.saveLid(lid,phone,epoch);return phone}
@@ -249,6 +249,8 @@ export class WhatsAppSession {
  private async watchdog(source:'cron'|'alarm'){
   return this.serial(async()=>{
    const now=Date.now();this.lastWatchdogAt=now;
+   if(source==='cron')try{const cleaned=await cleanupRetired(this.ctx.storage,{now});if(cleaned.worked&&!cleaned.cleanupPending)await this.log('session_cleanup_completed')}catch{await this.log('session_cleanup_deferred')}
+
    const enabled=!!await this.ctx.storage.get<boolean>('enabled');if(!enabled||await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return 'disabled';
    if(this.socket){
     // If the transport has vanished without the expected close event, recover
@@ -286,10 +288,10 @@ export class WhatsAppSession {
  }
  async alarm(){await this.watchdog('alarm')}
  private async readStatus(){
-  const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING)]);
+  const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.6.1',status,loginRequired,resetPending:!!resetPending,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.6.2',status,loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -355,10 +357,12 @@ export class WhatsAppSession {
     // Require deliberate disconnect to protect an active session.
     if(this.socket||this.starting||await this.ctx.storage.get<boolean>('enabled'))return json({error:'Disconnect terlebih dahulu sebelum reset sesi.'},409);
     try{
-     await this.disable();const result=await resetLocalSession(this.ctx.storage);
+     await this.disable();await resetLocalSession(this.ctx.storage);
      this.lastCloseCode=undefined;this.lastClosedAt=undefined;this.connectingSince=undefined;
-     await this.log(result.complete?'session_reset_completed':'session_reset_pending');
-     return json({ok:result.complete,resetPending:!result.complete,status:'offline',removed:result.removed,...(!result.complete?{error:'Reset belum selesai. Klik Reset Session kembali untuk melanjutkan.'}:{})},result.complete?200:409);
+     await this.log('session_reset_completed');
+     let cleanup=await cleanupStatus(this.ctx.storage);
+     try{cleanup=await cleanupRetired(this.ctx.storage,{force:true})}catch{await this.log('session_cleanup_deferred')}
+     return json({ok:true,resetPending:false,status:'offline',...cleanup});
     }catch{await this.log('session_reset_failed');return json({error:'Reset belum selesai. Ulangi Reset Session sebelum Connect.'},500)}
    });
   }
