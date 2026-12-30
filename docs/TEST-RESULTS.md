@@ -257,3 +257,9 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   WhatsApp client delivery/render verification; direct Node import of the
   Workers-patched Baileys WASM is not supported, hence runtime probe in workerd.
 - No storage migration, session, secret, billing or quota-limit changes.
+
+## v0.4.5
+- 66 automated tests passed; TypeScript typecheck and Wrangler dry run passed (9095.16 KiB / 1447.31 KiB gzip).
+- Local workerd authenticated API smoke test passed: health and Durable Object report 0.4.5, custom catalog replies round-trip through storage, single-product card probe returns one card/one mock upload/three buttons and a valid biz node.
+- These are local tests, not real WhatsApp rendering or live delivery verification.
+- Deferred Durable Object code update maximum delay set to 60 seconds; no change to existing storage migrations, secrets, billing or bindings.

@@ -32,7 +32,9 @@ export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
 }
 // Keep business facts and next steps renderable without any provider. Gemini
 // only selects the phrasing style; it never asserts that an item is available.
+function configuredCatalogMiss(bot:Bot,hasAlternatives:boolean){return (hasAlternatives?bot.catalogMissReply:bot.catalogEmptyReply)?.trim()||undefined}
 function catalogMiss(hasAlternatives:boolean,style:MissStyle,bot:Bot){
+ const custom=configuredCatalogMiss(bot,hasAlternatives);if(custom)return custom;
  const finding=hasAlternatives?'saya belum menemukan produk yang sesuai di katalog saat ini':'saya belum menemukan produk yang bisa ditawarkan di katalog saat ini';
  const reply=style==='professional'
   ?'Mohon maaf, '+finding+'. '+(hasAlternatives?'Silakan ketik KATALOG untuk melihat pilihan lainnya.':'Silakan ketik ADMIN jika Anda memerlukan bantuan.')
@@ -76,6 +78,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  let aiAttempted=false,missStyle:MissStyle|undefined;
  const renderCatalog=(query='',forcePhotos=false,forceText=false)=>catalog(db,id,bot,query,photos,forcePhotos,forceText,async available=>{
+  const custom=configuredCatalogMiss(bot,available);if(custom){await diagnostic?.('catalog_reply_custom');return custom}
   let style=missStyle;
   // Natural-language classification already carries a choice. Do not spend
   // another request or retry after failure. Direct commands may use one

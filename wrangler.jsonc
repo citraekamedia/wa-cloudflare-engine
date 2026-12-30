@@ -6,6 +6,7 @@
     "nodejs_compat"
   ],
   "durable_objects": {
+    "code_update_strategy": {"mode": "deferred", "max_delay": 60},
     "bindings": [
       {
         "name": "SESSION",

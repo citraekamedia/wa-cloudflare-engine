@@ -111,3 +111,6 @@ engine replies in the configured tone locally. Successful catalog replies,
 FAQ answers, prices, stock and transaction flows are unchanged.
 Diagnostic ai_catalog_polished means Gemini selected a style;
 catalog_polish_local means local wording was used with AI enabled.
+
+### Configurable catalog replies (v0.4.5)
+Under chatbot settings, configure the unmatched-product and empty-catalog replies separately. Nonempty custom replies are returned verbatim, without an AI rewrite; empty fields retain the existing fallback behavior. Older clients that omit these fields preserve previously stored values. Saving reloads the stored values for confirmation.

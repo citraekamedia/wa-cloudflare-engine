@@ -371,3 +371,24 @@ test('photo mode one product has a signed selection token, no manual TAMBAH in c
  assert.match((await salesReply(store,{...item,text:base+':1'}))??'',/Pilihan tidak tersedia/);
  const textOnly:CatalogPhoto[]=[];assert.match((await salesReply(store,{...item,text:'KATALOG TEKS'},{},textOnly))??'',/AI-Chatbot WA/);assert.equal(textOnly.length,0);
 });
+
+test('custom catalog replies persist and override stock-safe miss wording; old API clients preserve them',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const base={enabled:true,welcome:'Halo',aiEnabled:true,catalogUrl:'https://example.test/catalog'};
+ const custom='Maaf ya, Kak, saya belum menemukan produk yang sesuai di katalog saat ini. Boleh saya bantu carikan pilihan lainnya? Kakak bisa ketik KATALOG.';
+ const empty='Maaf, belum ada produk. Hubungi admin.';
+ assert.equal((await call(db,'chatbot','PUT',{...base,catalogMissReply:custom,catalogEmptyReply:empty})).status,200);
+ assert.equal((await call(db,'chatbot','PUT',{...base,catalogMissReply:'x'.repeat(1001)})).status,400);
+ assert.equal((await call(db,'chatbot','PUT',{...base,catalogEmptyReply:null})).status,400);
+ const saved=(await call(db,'chatbot','PUT',base)).data;assert.equal(saved.catalogMissReply,custom);assert.equal(saved.catalogEmptyReply,empty);
+ let requests=0;const logs:string[]=[];const mock=async()=>{requests++;throw Error('not needed for explicit custom response')};
+ const reply=(text:string)=>salesReply(store,{id:'1',jid:'123@lid',text,receivedAt:1},{GEMINI_API_KEY:'fake'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ assert.equal(await reply('KATALOG'),empty);
+ await call(db,'products','POST',{name:'Kopi',price:12000,stock:3});
+ assert.equal(await reply('CARI Teh'),custom);assert.equal(requests,0);assert.ok(logs.includes('catalog_reply_custom'));
+ assert.match((await reply('CARI Kopi'))??'',/12.000/);assert.equal(requests,0);
+ const natural=await salesReply(store,{id:'2',jid:'123@lid',text:'Ada teh?',receivedAt:1},{GEMINI_API_KEY:'fake'},[],undefined,(async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'search',query:'teh',reply:'',missStyle:'professional'})}]}}]})) as typeof fetch);
+ assert.equal(natural,custom);
+ await call(db,'chatbot','PUT',{...base,aiEnabled:false,catalogMissReply:'',catalogEmptyReply:''});
+ assert.match((await reply('CARI Teh'))??'',/Maaf ya, Kak/);assert.notEqual((await reply('CARI Teh')),custom);
+});

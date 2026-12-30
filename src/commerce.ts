@@ -10,7 +10,7 @@ export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
 type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
 export type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
-export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean};
+export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type Handoff={customerId:string;requestedAt:number};
 export type FAQ={id:string;question:string;answer:string};
@@ -119,7 +119,9 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
     const old=await db.get<Bot>('ec:bot')??defaultBot;
     const storeName=v.storeName??old.storeName??'',assistantName=v.assistantName??old.assistantName??'',aiTone=v.aiTone??old.aiTone??'friendly',aiMemory=v.aiMemory??old.aiMemory??false;
     if(!plain(storeName,0,80)||!plain(assistantName,0,40)||!['friendly','professional','casual'].includes(aiTone as string)||typeof aiMemory!=='boolean')return fail(400,'Invalid assistant settings');
-    const bot:Bot={storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
+    const catalogMissReply=v.catalogMissReply===undefined?old.catalogMissReply??'':v.catalogMissReply,catalogEmptyReply=v.catalogEmptyReply===undefined?old.catalogEmptyReply??'':v.catalogEmptyReply;
+    if(!plain(catalogMissReply,0,1000)||!plain(catalogEmptyReply,0,1000))return fail(400,'Balasan katalog maksimal 1000 karakter.');
+    const bot:Bot={catalogMissReply:(catalogMissReply as string).trim(),catalogEmptyReply:(catalogEmptyReply as string).trim(),storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
   }
   if(resource==='handoffs'&&!action){
    if(!id&&method==='GET')return json(await list<Handoff>(db,'handoff',url));

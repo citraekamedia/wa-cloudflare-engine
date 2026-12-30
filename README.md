@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.4.4 — experimental
+# WA Cloudflare Engine v0.4.5 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -201,3 +201,8 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - Existing selection tokens and stock/cart checks validate button quantities.
   Fallback text is sent only if media fails before any message attempt.
   Native button rendering and real delivery still need client testing.
+
+### v0.4.5
+- Dashboard exposes the actual WhatsApp Durable Object backend version separately from the Worker release.
+- Set independent exact replies for unmatched product searches and empty catalogs under chatbot settings; blank retains the existing default behavior.
+- Durable Object deferred code update maximum delay is 60 seconds to reduce mixed-version behavior after deployments. Updated code can briefly interrupt the socket; existing persisted sessions and recovery remain unchanged.
