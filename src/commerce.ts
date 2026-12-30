@@ -5,7 +5,7 @@ import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
 export type Product={id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
-type Customer={id:string;name:string;phone?:string;jid?:string;updatedAt:number};
+import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
@@ -100,6 +100,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
  const url=new URL(req.url),parts=url.pathname.slice(PREFIX.length+1).split('/'),method=req.method;
  const [resource,id,action]=parts;
  try{
+  if(resource==='crm')return await crmRequest(req,db,body);
   if(parts.length>3)return json({error:'Not found'},404);
   if(resource==='products'){
    if(!id&&method==='GET')return json(await list<Product>(db,'product',url));
@@ -183,7 +184,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
       }
       const order:Order={...old,status:v.status,updatedAt:Date.now()};
       if(old.invoice&&isNoticeStatus(v.status))order.notifications={...old.notifications,[v.status]:{state:'not_sent',at:Date.now()}};
-      await tx.put(k,order);return {order,changed:true};
+      await tx.put(k,order);if(v.status==='confirmed'||v.status==='fulfilled')await promoteCrmInTransaction(tx,order.customerId,'customer');return {order,changed:true};
      });
      // Status commit is independent of transport. A failed notification must
      // never roll back a real payment verification.
@@ -243,7 +244,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
      const v=await body(req);if(!plain(v.text,1,1000))return fail(400,'Balasan maksimal 1000 karakter.');
      const h=await db.get<Handoff>(key('handoff',id));if(!h||h.paused===false||h.status!=='handling')return fail(409,'Ambil alih chat dahulu.');
      const customer=await db.get<Customer>(key('customer',id)),jid=customerJid(id,customer);if(!jid)return fail(409,'Chat pelanggan tidak ditemukan.');
-     let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,(v.text as string).trim())}catch{sent={state:'unknown'}}return json(sent);
+     let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,(v.text as string).trim())}catch{sent={state:'unknown'}}if(sent.state!=='not_sent')await recordCrmOutgoing(db,id,'admin',(v.text as string).trim(),sent.state);return json(sent);
     }
    }
   }
@@ -278,9 +279,9 @@ export async function captureIncoming(db:DB,item:Incoming,onCapture:(stats:Captu
   const customerId=customerIdOf(item),ck=key('customer',customerId),old=await tx.get<Customer>(ck);
   // Preserve the exact inbox/event times. Customer last activity is at most
   // a minute coarser during a burst; identity changes are stored immediately.
-  const phone=item.phone??old?.phone;
-  const unchanged=!!old&&old.phone===phone&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
-  if(!unchanged)await tx.put(ck,{id:customerId,name:old?.name??'',phone,jid:item.jid,updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)});
+  const phone=item.phone??old?.phone,lid=normalizeLid(item.lid)??normalizeLid(item.jid)??old?.lid;
+  const unchanged=!!old&&old.phone===phone&&old.lid===lid&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
+  if(!unchanged)await tx.put(ck,{...old,id:customerId,name:old?.name??'',phone,jid:item.jid,lid,...(old?{}:{firstSeenAt:item.receivedAt}),updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)});
   const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
   const event:CommerceEvent={id,type:'message.incoming',at:item.receivedAt,data:item};
   await tx.put(key('event',id),event);return {duplicate:false,customerWriteAvoided:unchanged,event};
@@ -338,7 +339,7 @@ async function persistOrder(tx:DurableObjectTransaction,customerId:string,actual
   await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
  }
  const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now,...(invoice?{invoice}:{})};
- await tx.put(key('order',order.id),order);await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
+ await tx.put(key('order',order.id),order);await promoteCrmInTransaction(tx,customerId,'closing');await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
 }
 export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:string){
  const id=await tx.get<string>(key('latest-invoice',customerId));
@@ -400,13 +401,15 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
  let outcome:Awaited<ReturnType<NoticeSender>>;
  try{outcome=await send(claimed.jid,noticeText(claimed.order,status))}catch{outcome={state:'unknown'}}
  // No automatic retry of uncertain sends (including a runtime restart in 'sending').
- return db.transaction(async tx=>{
+ const saved=await db.transaction(async tx=>{
   const current=await tx.get<Order>(k);if(!current)return fail(404,'Order not found');
   if(current.notifications?.[status]?.state!=='sending')return current;
   const autoRetries=current.notifications[status]?.autoRetries;
    current.notifications={...current.notifications,[status]:{...outcome,at:Date.now(),...(autoRetries?{autoRetries}:{})}};
   await tx.put(k,current);return current;
  });
+ if(outcome.state!=='not_sent')await recordCrmOutgoing(db,saved.customerId,'order',noticeText(claimed.order,status),outcome.state);
+ return saved;
 }
 
 

@@ -21,10 +21,10 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.7.5');
+ assert.equal((await get('/health',{auth:false})).version,'0.8.0');
  await req('/status',{auth:false,status:401});
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.7.5');assert.equal(s.status,'offline');
+ const s=await get('/status');assert.equal(s.backendVersion,'0.8.0');assert.equal(s.status,'offline');
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/Efisiensi Cloudflare/);
@@ -38,5 +38,19 @@ try{
  await req('/api/v1/handoff-settings/test',{method:'POST',body:{},status:429});
  await req('/send',{method:'POST',body:{phone:'6281234567890',text:'local synthetic test'},status:409});
  assert.deepEqual((await get('/api/v1/handoffs')).items,[]);
- console.log('14 full-worker local assertions passed: versions, auth, runtime, savings, invoice/handoff routes, offline send guard. No external sends.');
+ // CRM uses the same authenticated SQLite Durable Object and existing records.
+ await req('/api/v1/crm/customers',{auth:false,status:401});
+ assert.match(await(await req('/',{auth:false})).text(),/Smart CRM/);
+ const crm='/api/v1/crm/',defaults=await get(crm+'settings');
+ assert.equal(defaults.askName,false);assert.equal(defaults.autoStage,true);assert.equal(defaults.saveOutgoing,false);
+ const updated={...defaults,askName:true};await get(crm+'settings',{method:'PUT',body:updated});assert.deepEqual(await get(crm+'settings'),updated);
+ const contact=await get(crm+'customers',{method:'POST',body:{phone:'6281234567890',name:'Uji CRM'},status:201});assert.equal(contact.crm.stage,'prospect');
+ const profile=crm+'customers/'+contact.id;await req(crm+'customers',{method:'POST',body:{phone:'6281234567890'},status:409});
+ const saved=await get(profile,{method:'PUT',body:{tags:['VIP'],notes:'Local only',stage:'negotiation',stageLocked:true}});assert.equal(saved.crm.stage,'negotiation');assert.deepEqual((await get(profile)).crm.tags,['VIP']);
+ assert.equal((await get(crm+'customers?stage=negotiation&tag=vip')).items.length,1);
+ assert.deepEqual((await get(crm+'history/'+contact.id)).items,[]);
+ assert.deepEqual((await get(crm+'history/'+contact.id+'?direction=out')).items,[]);
+ assert.deepEqual((await get(crm+'orders/'+contact.id)).items,[]);
+ await req(profile,{method:'PUT',body:{stage:'invalid'},status:400});
+ console.log('Full-worker local smoke passed: version, auth, runtime, savings, invoice/handoff, offline send, CRM settings, contact write/read, filters and history. No external sends.');
 }finally{await mf.dispose()}

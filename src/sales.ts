@@ -1,3 +1,4 @@
+import {crmNameCommand,crmWelcome,isNameCommand,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
@@ -159,6 +160,7 @@ async function prepareBuy(db:DB,id:string,bot:Bot,index?:number,token?:string){
   const quote=await cartQuote(tx,id),old=await tx.get<Quote>(key('quote',id));
   const code=old&&old.expiresAt>Date.now()&&old.total===quote.total&&JSON.stringify(old.items)===JSON.stringify(quote.items)?old.token:crypto.randomUUID().slice(0,8);
   if(code!==old?.token)await tx.put(key('quote',id),{token:code,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
+  await promoteCrmInTransaction(tx,id,'negotiation');
   return 'Baik, Kak. Berikut rincian pesanan:\n'+renderLines(quote.items)+'\nTotal: '+money(quote.total)+'\nKetik KONFIRMASI '+code+' untuk membuat pesanan (berlaku 10 menit). Belum ada pembayaran.';
  })}catch{return 'Pesanan belum dapat disiapkan. Periksa KERANJANG atau hubungi ADMIN.'}
 }
@@ -182,6 +184,7 @@ async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
    else cart.items.push({productId,quantity:total});
   }
   cart.updatedAt=Date.now();await tx.put(key('cart',id),cart);await tx.delete(key('quote',id));
+  if(qty>0)await promoteCrmInTransaction(tx,id,'negotiation');
   return qty===0?'Produk dihapus dari keranjang.':'Ditambahkan: '+p.name+' × '+qty+'. Ketik KERANJANG atau CHECKOUT.';
  });
 }
@@ -189,7 +192,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  let aiAttempted=false,missStyle:MissStyle|undefined;
- const renderCatalog=(query='',forcePhotos=false,forceText=false,category?:string,cursor?:string)=>catalog(db,id,bot,{query,forcePhotos,forceText,category,cursor},photos,async available=>{
+ const renderCatalog=async(query='',forcePhotos=false,forceText=false,category?:string,cursor?:string)=>{await promoteCrm(db,id,'interested');return catalog(db,id,bot,{query,forcePhotos,forceText,category,cursor},photos,async available=>{
   const custom=configuredCatalogMiss(bot,available);if(custom){await diagnostic?.('catalog_reply_custom');return custom}
   let style=missStyle;
   // Natural-language classification already carries a choice. Do not spend
@@ -201,7 +204,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   }
   if(bot.aiEnabled)await diagnostic?.(style?'ai_catalog_polished':'catalog_polish_local');
   return catalogMiss(available,style??(bot.aiTone==='professional'?'professional':bot.aiTone==='casual'?'concise':'warm'),bot);
- });
+ });};
  const hk=key('handoff',id);
  const escalate=async(fallback:string)=>{
   const h=await requestHandoff(db,id,'fallback');
@@ -233,13 +236,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){await forgetMemory(db,id);await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
  const handoff=await db.get<Handoff>(hk);if(handoff?.alerts?.some(a=>canAutoRetryHandoff(a)))onHandoff?.();if(handoff&&handoff.paused!==false)return;
+ if(isNameCommand(item.text)){const named=await crmNameCommand(db,id,item.text);if(named!==undefined)return named;}
  if(input==='ingat chat'){
   if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
   return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
  }
  if(input==='setuju ingat chat'&&bot.aiEnabled&&bot.aiMemory){await enableMemory(db,id);return 'Memori AI aktif selama 30 menit. Ketik LUPA CHAT kapan saja.'}
- if(bot.aiEnabled&&['halo','hai','hi'].includes(input))return bot.welcome;
- if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
+ if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome);return bot.aiEnabled?welcome:(welcome+'\n'+SALES_HELP).slice(0,2000)}
+ if(['menu','start','bantuan'].includes(input))return (await crmWelcome(db,id,bot.welcome,false)+'\n'+SALES_HELP).slice(0,2000);
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
  const buy=/^beli\s+([1-8])$/.exec(input);
@@ -248,7 +252,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(button?.action==='demo'||demo||/^(?:boleh |mau |saya mau )?(?:lihat|coba|minta) demo[.!?]?$/.test(input)){
   const chosen=await db.get<Selection>(key('selection',id)),number=button?.action==='demo'?button.number:demo?.[1]?Number(demo[1]):chosen?.ids.length===1?1:0;
   if(!chosen||chosen.expiresAt<Date.now()||(button?.action==='demo'&&chosen.token!==button.token)||!chosen.ids[number-1])return 'Pilih produk untuk melihat demo. Ketik KATALOG, lalu DEMO diikuti nomor produk.';
-  const p=await db.get<Product>(key('product',chosen.ids[number-1]));return p&&productAvailable(p)&&p.demoUrl?'Demo '+p.name+': '+p.demoUrl:'Demo belum tersedia. Ketik ADMIN untuk informasi.';
+  const p=await db.get<Product>(key('product',chosen.ids[number-1]));if(p&&productAvailable(p))await promoteCrm(db,id,'interested');return p&&productAvailable(p)&&p.demoUrl?'Demo '+p.name+': '+p.demoUrl:'Demo belum tersedia. Ketik ADMIN untuk informasi.';
  }
  const detail=/^detail(?:\s+([1-8]))?$/.exec(input),photo=/^foto\s+([1-8])$/.exec(input);
  if(detail||photo||button?.action==='detail'){
@@ -256,6 +260,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(!chosen||chosen.expiresAt<Date.now()||(button&&chosen.token!==button.token)||!chosen.ids[number-1])return 'Pilihan tidak tersedia. Ketik KATALOG, lalu DETAIL diikuti nomor produk.';
   const p=await db.get<Product>(key('product',chosen.ids[number-1]));
   if(!p||!productAvailable(p))return 'Produk tidak tersedia.';
+  await promoteCrm(db,id,'interested');
   // One full text response only after a detail action, without resending the photo.
   if(detail||button?.action==='detail'){await db.put(key('product-focus',id),{productId:p.id,expiresAt:Date.now()+PRODUCT_FOCUS_TTL} satisfies ProductFocus);return productDetails(p,number);}
   if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number});
@@ -275,6 +280,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    if(input==='keranjang')return ('Keranjang:\n'+summary+'\nKetik CHECKOUT untuk melanjutkan.').slice(0,2000);
    const token=crypto.randomUUID().slice(0,8);
    await tx.put(key('quote',id),{token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
+   await promoteCrmInTransaction(tx,id,'negotiation');
    // Keep the confirmation command even for long carts.
    return 'Konfirmasi pesanan:\n'+summary+'\nKetik KONFIRMASI '+token+' dalam 10 menit untuk membuat pesanan. Belum ada pembayaran.';
   });if(input==='checkout')onHandoff?.();return reply}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
@@ -319,6 +325,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    const fresh=await db.get<Product>(key('product',p.id));
    if(!fresh||!productAvailable(fresh))return 'Maaf, Kak. Produk tersebut tidak tersedia saat ini.';
    await db.put(key('product-focus',id),{productId:fresh.id,expiresAt:Date.now()+PRODUCT_FOCUS_TTL} satisfies ProductFocus);
+   await promoteCrm(db,id,'interested');
    await diagnostic?.('product_knowledge_reply');
    return productAnswer(fresh,f,bot,excerpt);
   };
