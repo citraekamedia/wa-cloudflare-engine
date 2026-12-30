@@ -1,0 +1,73 @@
+import {Buffer} from 'node:buffer';
+import {key,type DB,type Product} from './commerce.ts';
+export const MAX_IMAGE=512*1024,MAX_THUMB=24*1024;
+export type ProductImage={bytes:Uint8Array;thumbnail:Uint8Array;width:number;height:number};
+export type CatalogPhoto={productId:string;number:number};
+const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+export function jpegDimensions(bytes:Uint8Array):{width:number;height:number}|undefined{
+ if(bytes.length<12||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return;
+ for(let p=2;p+4<bytes.length;){
+  if(bytes[p++]!==255)return;
+  while(bytes[p]===255)p++;
+  const marker=bytes[p++];if(marker===218||marker===217)return;
+  if(marker===216||marker===1||(marker>=208&&marker<=215))continue;
+  const len=(bytes[p]<<8)|bytes[p+1];if(len<2||p+len>bytes.length)return;
+  if([192,193,194].includes(marker)&&len>=8){
+   const height=(bytes[p+3]<<8)|bytes[p+4],width=(bytes[p+5]<<8)|bytes[p+6];
+   return width&&height?{width,height}:undefined;
+  }
+  p+=len;
+ }
+}
+function decode(value:unknown,max:number,dimension:number){
+ if(typeof value!=='string'||value.length>Math.ceil(max/3)*4||value.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return;
+ const bytes=new Uint8Array(Buffer.from(value,'base64'));if(bytes.length>max)return;
+ const size=jpegDimensions(bytes);
+ if(!size||size.width>dimension||size.height>dimension)return;
+ return {bytes,...size};
+}
+export function validateImage(input:unknown):ProductImage|undefined{
+ if(!input||typeof input!=='object')return;
+ const v=input as Record<string,unknown>,image=decode(v.image,MAX_IMAGE,1200),thumb=decode(v.thumbnail,MAX_THUMB,160);
+ if(!image||!thumb)return;
+ return {bytes:image.bytes,thumbnail:thumb.bytes,width:image.width,height:image.height};
+}
+export async function requestImage(req:Request,db:DB,id:string):Promise<Response>{
+ if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id))return json({error:'Invalid product ID'},400);
+ if(req.method==='GET'){
+  const image=await db.get<ProductImage>(key('image',id));
+  if(!image)return json({error:'Image not found'},404);
+  return new Response(new Uint8Array(image.bytes),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+ }
+ if(req.method==='DELETE'){
+  const found=await db.transaction(async tx=>{
+   const p=await tx.get<Product>(key('product',id));if(!p)return false;
+   await tx.delete(key('image',id));await tx.put(key('product',id),{...p,hasImage:false,updatedAt:Date.now()});return true;
+  });return found?json({hasImage:false}):json({error:'Product not found'},404);
+ }
+ if(req.method!=='PUT')return json({error:'Not found'},404);
+ const max=760*1024;
+ if(Number(req.headers.get('Content-Length'))>max)return json({error:'Image request too large'},413);
+ const reader=req.body?.getReader();if(!reader)return json({error:'Image JSON required'},400);
+ let text='',total=0;const decoder=new TextDecoder();
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();return json({error:'Image request too large'},413)}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}finally{reader.releaseLock()}
+ let parsed:unknown;try{parsed=JSON.parse(text)}catch{return json({error:'Invalid JSON'},400)}
+ const image=validateImage(parsed);if(!image)return json({error:'JPEG required: image max 512 KiB/1200px, thumbnail max 24 KiB/160px'},400);
+ const saved=await db.transaction(async tx=>{
+  const p=await tx.get<Product>(key('product',id));if(!p)return false;
+  await tx.put(key('image',id),image);await tx.put(key('product',id),{...p,hasImage:true,updatedAt:Date.now()});return true;
+ });
+ return saved?json({hasImage:true,width:image.width,height:image.height}):json({error:'Product not found'},404);
+}
+export async function nextCatalogImage(db:DB,choice:CatalogPhoto){
+ const [p,image]=await Promise.all([db.get<Product>(key('product',choice.productId)),db.get<ProductImage>(key('image',choice.productId))]);
+ if(!p?.active||p.stock<=0||!p.hasImage||!image)return;
+ return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:(choice.number+'. '+p.name+' — Rp'+p.price.toLocaleString('id-ID')+'\nStok: '+p.stock+(p.description?'\n'+p.description.slice(0,300):'')+'\nKetik TAMBAH '+choice.number+' jumlah.').slice(0,650)};
+}
+export async function reserveMediaQuota(db:DB){
+ return db.transaction(async tx=>{
+  const day=new Date().toISOString().slice(0,10),k='ec:media-budget',usage=await tx.get<{day:string;count:number}>(k),count=usage?.day===day?usage.count:0;
+  if(count>=100)return false;
+  await tx.put(k,{day,count:count+1});return true;
+ });
+}

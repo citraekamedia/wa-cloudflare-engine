@@ -1,10 +1,11 @@
 import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
 import {classifyIntent,type GeminiConfig} from './gemini.ts';
+import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 const norm=(s:string)=>s.toLocaleLowerCase('id-ID').normalize('NFKC').trim();
 const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));
 type Selection={ids:string[];expiresAt:number};
-export const SALES_HELP='Perintah: KATALOG, CARI nama produk, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
+export const SALES_HELP='Perintah: KATALOG, CARI nama produk, FOTO nomor, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
 const renderLines=(lines:OrderLine[])=>lines.map((p,i)=>(i+1)+'. '+p.name+' × '+p.quantity+' — '+money(p.subtotal)).join('\n');
 export function searchProducts(products:Product[],query:string){
  const terms=tokenize(query);
@@ -14,13 +15,14 @@ export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
  return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
 }
-async function catalog(db:DB,id:string,bot:Bot,query=''){
+async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[]){
  // Bounded scan: prevents unrestricted Free tier storage work.
  const rows=await db.list<Product>({prefix:'ec:product:',limit:100});
  const matches=searchProducts([...rows.values()],query);
  await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000} satisfies Selection);
+ if(bot.catalogImages)photos.push(...matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,2).map(({p,number})=>({productId:p.id,number})));
  if(!matches.length)return 'Belum ada produk tersedia yang cocok.'+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
- return ('Katalog'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' (stok '+p.stock+')').join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
+ return ('Katalog'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' (stok '+p.stock+')').join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogImages?'\nKetik FOTO nomor untuk meminta foto produk.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
 }
 async function editCart(db:DB,id:string,index:number,qty:number){
  return db.transaction(async tx=>{
@@ -42,10 +44,19 @@ async function editCart(db:DB,id:string,index:number,qty:number){
   return qty===0?'Produk dihapus dari keranjang.':'Ditambahkan: '+p.name+' × '+qty+'. Ketik KERANJANG atau CHECKOUT.';
  });
 }
-export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={}):Promise<string|undefined>{
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[]):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
+ const photo=/^(?:foto|detail)\s+([1-8])$/.exec(input);
+ if(photo){
+  const number=Number(photo[1]),chosen=await db.get<Selection>(key('selection',id));
+  if(!chosen||chosen.expiresAt<Date.now()||!chosen.ids[number-1])return 'Pilihan tidak tersedia. Ketik KATALOG lagi.';
+  const p=await db.get<Product>(key('product',chosen.ids[number-1]));
+  if(!p?.active||p.stock<=0)return 'Produk tidak tersedia.';
+  if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number});
+  return (number+'. '+p.name+' — '+money(p.price)+'\nStok: '+p.stock+(p.description?'\n'+p.description:'')+'\nKetik TAMBAH '+number+' jumlah.'+(bot.catalogImages&&p.hasImage?'\nFoto akan dicoba dikirim.':'\nFoto belum tersedia.')).slice(0,1400);
+ }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
  const remove=/^hapus\s+([1-8])$/.exec(input);if(remove)return editCart(db,id,Number(remove[1]),0);
@@ -67,8 +78,8 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={}):Pro
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
- if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot);
- const search=/^(?:cari|produk|harga|ada)\s+(.{1,120})$/.exec(input);if(search)return catalog(db,id,bot,search[1]);
+ if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot,'',photos);
+ const search=/^(?:cari|produk|harga|ada)\s+(.{1,120})$/.exec(input);if(search)return catalog(db,id,bot,search[1],photos);
  const answer=findFaq(await faq(),input);if(answer)return answer.answer;
  if(bot.aiEnabled){
   // Optional external classification, never granted mutation capabilities.
@@ -78,8 +89,8 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={}):Pro
    await tx.put(k,{day,count:count+1});return true;
   });
   const intent=allowed?await classifyIntent(item.text,config):undefined;
-  if(intent?.kind==='catalog')return catalog(db,id,bot);
-  if(intent?.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query);
+  if(intent?.kind==='catalog')return catalog(db,id,bot,'',photos);
+  if(intent?.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query,photos);
   if(intent?.kind==='faq'&&intent.query){const match=findFaq(await faq(),intent.query);if(match)return match.answer}
  }
  return bot.fallback||undefined;

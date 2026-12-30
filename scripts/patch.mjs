@@ -18,3 +18,13 @@ const original=fs.readFileSync(client,'utf8');
 if(!original.includes('/* WA_CF_SOCKET */')&&!original.includes("import WebSocket from 'ws'"))throw Error('Socket patch anchor missing');
 fs.writeFileSync(client,fs.readFileSync('scripts/websocket-adapter.js','utf8'));
 console.log('Pinned patches applied');
+const media=base+'/lib/Utils/messages-media.js';
+let mediaSource=fs.readFileSync(media,'utf8');
+if(!mediaSource.includes('/* WA_CF_MEDIA */')){
+ const detector="const hasNodeHttpClient = () => typeof process !== 'undefined' && !!process.versions?.node && typeof globalThis.Deno === 'undefined';";
+ const stream="body: Readable.toWeb(createReadStream(filePath)),";
+ if(!mediaSource.includes(detector)||!mediaSource.includes(stream))throw Error('Media patch anchor missing');
+ mediaSource=mediaSource.replace(detector,'/* WA_CF_MEDIA */ const hasNodeHttpClient = () => false;');
+ mediaSource=mediaSource.replace(stream,'body: await (async()=>{const stat=await fs.stat(filePath);if(stat.size>1024*1024)throw Error("Cloudflare media size limit");return fs.readFile(filePath)})(),');
+ fs.writeFileSync(media,mediaSource);
+}

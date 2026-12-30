@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.3 — experimental
+# WA Cloudflare Engine v0.3.4 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -130,3 +130,11 @@ shutdowns or WhatsApp session revocation can occur. Test after deployment, close
 dashboard without Disconnect, send from a consenting test account after 30–60
 minutes, and monitor quota during a 24-hour soak. No credentials are deleted
 by the watchdog; QR is needed if the linked session is no longer valid.
+
+## v0.3.4 — Photo catalog preview
+See [Product Media](docs/PRODUCT-MEDIA.md). Upload a product photo in the
+technical dashboard, load bot settings, opt in to catalog photos, and send
+KATALOG or FOTO 1 from a consenting test number. Private JPEG storage in existing
+SQLite DO, bounded image size, local media encryption/protobuf probe, Workers
+fetch upload adapter and conservative media rate cap. Real WhatsApp media
+upload and recipient display require live testing. No paid resources created.

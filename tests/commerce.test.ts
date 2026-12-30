@@ -109,3 +109,36 @@ test('FAQ storage and exact knowledge retrieval, Gemini cannot create transactio
  assert.deepEqual(await classifyIntent('ingin kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),{kind:'search',query:'kopi'});
  assert.equal(await classifyIntent('OTP 123456',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),undefined);
 });
+
+const MEDIA_FIXTURE='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDnKKKK5j5M/9k=';
+import {validateImage,requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from '../src/product-media.ts';
+test('product photo upload validates JPEG, stores with metadata, stays private and survives product edit',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const p=(await call(db,'products','POST',{name:'Kopi',stock:4,price:20000})).data;
+ const valid={image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE};
+ assert.equal(validateImage(valid)?.width,16);
+ assert.equal(validateImage({image:'aaaa',thumbnail:MEDIA_FIXTURE}),undefined);
+ const req=new Request('https://example.test/api/v1/products/'+p.id+'/image',{method:'PUT',body:JSON.stringify(valid)});
+ assert.equal((await requestImage(req,store,p.id)).status,200);
+ assert.equal((await call(db,'products/'+p.id)).data.hasImage,true);
+ await call(db,'products/'+p.id,'PUT',{price:21000,hasImage:false});
+ assert.equal((await call(db,'products/'+p.id)).data.hasImage,true);
+ const media=await nextCatalogImage(store,{productId:p.id,number:1});
+ assert.equal(media?.width,16);assert.match(media?.caption??'',/21.000/);
+ assert.equal((await requestImage(new Request('https://example.test/image'),store,p.id)).headers.get('content-type'),'image/jpeg');
+ assert.equal((await requestImage(new Request('https://example.test/image',{method:'DELETE'}),store,p.id)).status,200);
+ assert.equal(await nextCatalogImage(store,{productId:p.id,number:1}),undefined);
+});
+test('catalog photo plan is opt-in, bounded to 2 and explicit detail uses prior selection',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const item={id:'i1',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};await captureIncoming(store,item);
+ for(let i=0;i<3;i++){const p=(await call(db,'products','POST',{name:'P'+i,price:10000,stock:4})).data;
+  await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,p.id)}
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ const photos:CatalogPhoto[]=[];await salesReply(store,item,{},photos);assert.equal(photos.length,0);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
+ await salesReply(store,item,{},photos);assert.equal(photos.length,2);
+ const detail:CatalogPhoto[]=[];await salesReply(store,{...item,text:'FOTO 3'},{},detail);assert.equal(detail.length,1);assert.equal(detail[0].number,3);
+ for(let i=0;i<100;i++)assert.equal(await reserveMediaQuota(store),true);
+ assert.equal(await reserveMediaQuota(store),false);
+});

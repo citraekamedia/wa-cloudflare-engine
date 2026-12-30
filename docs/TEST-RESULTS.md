@@ -64,3 +64,15 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 34 unit tests passed (4 new recovery decision tests), typecheck passed, Wrangler dry-run 9031.40 KiB upload / 1430.38 KiB gzip.
 - 10 local workerd HTTP checks passed including actual simulated scheduled event using --test-scheduled, disabled session remains offline/non-recovered, internal route rejected both with/without token, runtime probe storage passes.
 - No live WhatsApp pairing or reconnect invoked, production Cron propagation and 24-hour duration/usage remain unverified. Existing SQLite migration and API_TOKEN retained. One Free cron slot requested in config; no paid plan or new paid service configured.
+
+## v0.3.4 — Product Photo Catalog Preview (2026-12-30)
+- User confirmed receiving automatic text reply, but no image; v0.3.3 only sent text.
+- Unit tests 37 passed, including JPEG validation, metadata preservation,
+  photo plan opt-in and bound, daily cap and isolated patched fetch uploader.
+- TypeScript passed; Wrangler dry-run 9044.29 KiB upload / 1434.25 KiB gzip.
+- Local workerd 18 HTTP checks passed including actual Baileys encrypted media
+  preparation and protobuf encoding with mock upload, token protection,
+  invalid image rejection, valid image upload/read/delete, product update
+  preservation, catalogImages setting, health and existing storage probe.
+- No real WhatsApp upload in local tests, no actual recipient photo verified.
+  No session/token/migration/cron changes, no paid services/new external storage.
