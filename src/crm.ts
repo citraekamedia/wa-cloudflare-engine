@@ -8,7 +8,7 @@ export type CrmStage=typeof CRM_STAGES[number];
 export type CrmMeta={stage:CrmStage;tags:string[];notes:string;stageLocked:boolean;nameState?:'requested'|'skipped'|'provided';updatedAt?:number};
 export type Customer={id:string;name:string;phone?:string;jid?:string;lid?:string;updatedAt:number;firstSeenAt?:number;crm?:CrmMeta;crmHidden?:boolean};
 export type CrmSettings={askName:boolean;autoStage:boolean;saveOutgoing:boolean;namePrompt:string};
-export const defaultCrmSettings:CrmSettings={askName:false,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama Kakak agar kami dapat menyapa dengan lebih baik?'};
+export const defaultCrmSettings:CrmSettings={askName:true,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama Kakak agar kami dapat menyapa dengan lebih baik?'};
 type Store=DurableObjectStorage|DurableObjectTransaction;
 const CK='ec:customer:',SK='ec:crm-settings',OP='ec:crm-out:';
 const key=(id:string)=>CK+id;
@@ -94,9 +94,11 @@ export async function crmWelcome(db:DB,id:string,welcome:string,ask=true){
   const greeting=welcome.replace(/\{nama\}/gi,()=>row?.name||'Kak');
   if(!row||row.crmHidden||row.name)return greeting;
   const meta=crmMeta(row);
-  if(meta.nameState==='requested'||meta.nameState==='skipped'||meta.nameState==='provided')return greeting;
+  if(meta.nameState==='skipped'||meta.nameState==='provided')return greeting;
   const settings=await crmSettings(tx);if(!settings.askName)return greeting;
-  await tx.put(key(id),{...row,crm:{...meta,nameState:'requested',updatedAt:Date.now()}});
+  // A prior prompt may have been marked requested before transport succeeded.
+  // Repeat the question on a greeting until named/skipped, without another write.
+  if(meta.nameState!=='requested')await tx.put(key(id),{...row,crm:{...meta,nameState:'requested',updatedAt:Date.now()}});
   return greeting+'\n\n'+settings.namePrompt+'\n\nBalas dengan format:\n*NAMA Budi*\n(ganti Budi dengan nama Kakak)\n\nAtau ketik *LEWATI*.';
  });
 }

@@ -51,11 +51,11 @@ test('existing contact upgraded lazily, fresh activity preserves CRM metadata an
  const c=await s.profile();assert.equal(c.name,'Lama');assert.equal(c.crm.notes,'Hubungi nanti');assert.equal(c.crm.stage,'negotiation');assert.deepEqual(c.crm.tags,['VIP']);assert.equal(c.updatedAt,65000);assert.equal(c.firstSeenAt,null);
  await captureIncoming(s.db,msg('alias','x3',phone,66000,'1234567890123@lid'));assert.equal((await s.profile()).lid,'1234567890123@lid');
 });
-test('onboarding is opt-in, greeting prompts once, explicit name and skip stay independent',async()=>{
- const s=await setup();assert.match(await chat(s,'Halo')??'',/^Halo Kak/);assert.equal((await s.profile()).crm.nameState,undefined);
+test('onboarding honors opt-out, retries unanswered greeting and stops after name or skip',async()=>{
+ const s=await setup();await s.crm('settings','PUT',{...defaultCrmSettings,askName:false});assert.match(await chat(s,'Halo')??'',/^Halo Kak/);assert.equal((await s.profile()).crm.nameState,undefined);
  await s.crm('settings','PUT',{...defaultCrmSettings,askName:true});
  assert.match(await chat(s,'Assalamualaikum')??'',/NAMA Budi[\s\S]*LEWATI/);assert.equal((await s.profile()).crm.nameState,'requested');
- assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
+ const writes=s.writes;assert.match(await chat(s,'Halo')??'',/NAMA Budi/);assert.equal(s.writes,writes);
  await s.call('products','POST',{name:'Produk Uji',price:1000,stock:10});
  assert.match(await chat(s,'KATALOG')??'',/Produk Uji/);assert.equal((await s.profile()).name,'');
  await chat(s,'nama produk ini');assert.equal((await s.profile()).name,'');
@@ -172,4 +172,16 @@ test('name onboarding uses separated WhatsApp paragraphs and personalized Kak sa
  assert.equal(await chat(s,'NAMA Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
  assert.equal((await s.profile()).name,'Eko');
  assert.equal(await chat(s,'NAMA Kak Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
+});
+
+test('initial greeting asks by default, including a restored or reset contact',async()=>{
+ const s=await setup();
+ assert.equal(defaultCrmSettings.askName,true);
+ assert.match(await chat(s,'Halo')??'',/Balas dengan format:\n\*NAMA Budi\*/);
+ const writes=s.writes;assert.match(await chat(s,'Halo')??'',/NAMA Budi/);assert.equal(s.writes,writes);
+ await chat(s,'NAMA Eko');assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
+ await s.crm('reset-contact/'+customerId,'POST',{confirm:'RESET_CRM_CONTACT'});
+ assert.match(await chat(s,'Halo')??'',/NAMA Budi/);
+ await chat(s,'LEWATI');assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
+ await captureIncoming(s.db,msg('menu','first-menu',other));assert.match(await chat(s,'MENU',other)??'',/NAMA Budi/);
 });
