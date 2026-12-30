@@ -50,3 +50,10 @@ export async function buildCatalogCard(item:CarouselItem,upload:MessageContentGe
  if(!bizNode)throw Error('Card business node missing');
  return {content,bizNode};
 }
+
+export async function buildShoppingButtons(text:string,buttons:{id:string;text:string}[]){
+ const interactiveMessage=await buildInteractiveMessage({body:text,nativeFlow:{messageVersion:1,buttons:buttons.map(b=>({type:'quick_reply' as const,...b}))}},async()=>{throw Error('Shopping buttons do not require media');});
+ const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
+ if(!bizNode)throw Error('Shopping business node missing');
+ return {content,bizNode};
+}
