@@ -182,10 +182,10 @@ test('sales AI handles natural chat and grounded selection follow-up; no AI muta
  const mock=async(_url:any,opts:any)=>{calls++;const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);assert.equal(input.selected[0],'Kopi Gayo');assert.ok(!JSON.stringify(input).includes(item.jid));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(input.message.includes('harga')?{kind:'search',query:'Kopi Gayo',reply:'Rp 1'}:{kind:'chat',query:'',reply:'Sama-sama, Kak!'})}]}}]})};
  const chat=(text:string)=>salesReply(store,{...item,text},{GEMINI_API_KEY:'local-test-key'},[],async e=>{diagnostics.push(e)},mock as typeof fetch);
  assert.match(await chat('KATALOG')??'',/35.000/);assert.equal(calls,0);
- assert.match(await chat('harga yang itu berapa?')??'',/35.000/);assert.equal(calls,1);
+ assert.match(await chat('harga yang itu berapa?')??'',/35.000/);assert.equal(calls,0);
  assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');
  assert.equal((await call(db,'orders')).data.items.length,0);
- assert.equal((await aiStatus(store,{})).used,2);assert.ok(diagnostics.includes('ai_reply_ready'));
+ assert.equal((await aiStatus(store,{})).used,1);assert.ok(diagnostics.includes('ai_reply_ready'));assert.ok(diagnostics.includes('product_knowledge_reply'));
 });
 test('Gemini shared free cap, cooldown and missing secret are bounded',async()=>{
  const db=new MockStore(),store=asDB(db);
@@ -434,7 +434,7 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
 });
 
 test('AI sales instructions persist, old clients preserve them, provider gets bounded settings and verified product facts',async()=>{
- const db=new MockStore(),store=asDB(db),item={id:'ai060',jid:'u060@lid',text:'Apa fitur chatbot?',receivedAt:Date.now()};
+ const db=new MockStore(),store=asDB(db),item={id:'ai060',jid:'u060@lid',text:'Saya penasaran dengan chatbot',receivedAt:Date.now()};
  await captureIncoming(store,item);
  await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',description:'Menjawab chat pelanggan',platform:'Web',license:'Lifetime'});
  const settings={enabled:true,welcome:'Halo',aiEnabled:true,aiSystemPrompt:'Gali kebutuhan',aiSalesInstructions:'Tawarkan sesuai kebutuhan',aiClosingInstructions:'Tawarkan demo',handoffReply:'Admin akan membantu'};
@@ -445,12 +445,12 @@ test('AI sales instructions persist, old clients preserve them, provider gets bo
  const mock=async(_url:any,opts:any)=>{
   const body=JSON.parse(opts.body),sys=body.systemInstruction.parts[0].text,context=JSON.parse(body.contents[0].parts[0].text);
   assert.match(sys,/Gali kebutuhan/);assert.match(sys,/Tawarkan demo/);assert.match(sys,/Aturan tetap/);
-  assert.ok(context.productProfiles.some((s:string)=>s.includes('Menjawab chat pelanggan')));
+  assert.ok(context.productProfiles.some((p:any)=>p.description.includes('Menjawab chat pelanggan')&&p.price===299000&&p.license==='Lifetime'));
   assert.ok(!JSON.stringify(context).includes(item.jid));
   return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'AI Chatbot',reply:'Rp 1, sudah lunas'})}]}}]});
  };
  const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
- assert.match(reply??'',/299.000/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|Menjawab chat pelanggan|lunas/);assert.match(await salesReply(store,{...item,text:'DETAIL 1'})??'',/Lisensi: Lifetime/);
+ assert.match(reply??'',/Menjawab chat pelanggan/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|lunas|Rp 1/);assert.match(await salesReply(store,{...item,text:'lisensinya?'})??'',/Lifetime/);
  assert.equal((await call(db,'orders')).data.items.length,0);
  assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu.*BOT/);
  assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
@@ -525,4 +525,48 @@ test('mixed photo page falls back to text without hiding a product',async()=>{
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
  for(const [id,hasImage] of [['a',true],['b',false]] as const)await store.put('ec:product:'+id,{id,name:'Produk '+id,description:'',category:'Software',price:1,stock:1,active:true,hasImage,updatedAt:1});
  const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,0);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
+});
+
+test('product knowledge answers selected features without Gemini, tracks fresh edits and never sends media or orders',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'knowledge066',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
+ const p=(await call(db,'products','POST',{name:'WA Chatbot AI Pro Digital',description:'Balas chat otomatis. '+ 'Produk digital '.repeat(25)+'Dukungan affiliate.',price:299000,stock:1,category:'WA Marketing',license:'Lifetime',platform:'Web',delivery:'Admin mengirim akses'})).data;
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,fallback:'Di luar kewenangan'});
+ let calls=0;const request=(async()=>{calls++;throw Error('provider unavailable')}) as typeof fetch;
+ const messages=async(text:string,photos:CatalogPhoto[]=[])=>salesReply(store,{...item,text},{GEMINI_API_KEY:'test'},photos,undefined,request);
+ await messages('KATALOG');
+ const photos:CatalogPhoto[]=[];
+ assert.match(await messages('apa fiturnya?',photos)??'',/Dukungan affiliate/);assert.equal(photos.length,0);
+ assert.match(await messages('harganya?')??'',/299.000/);
+ assert.match(await messages('lisensinya?')??'',/Lifetime/);assert.equal(calls,0);
+ await call(db,'products/'+p.id,'PUT',{description:'Fitur baru: laporan penjualan',price:399000});
+ assert.match(await messages('apa fiturnya?')??'',/laporan penjualan/);
+ assert.match(await messages('berapa harganya?')??'',/399.000/);
+ assert.equal(await messages('mie aceh?'),'Di luar kewenangan');
+ assert.equal(await messages('apa fitur mie aceh?'),'Di luar kewenangan');
+ assert.equal((await call(db,'orders')).data.items.length,0);
+ await call(db,'products/'+p.id,'DELETE');assert.equal(await messages('apa fiturnya?'),'Di luar kewenangan');
+});
+test('knowledge sends full bounded public profiles to Gemini and ignores generated claims',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'knowledge-ai066',jid:'123@lid',text:'Apakah cocok untuk bisnis saya?',receivedAt:Date.now()};
+ const description='Asisten jualan digital. '+'Fitur katalog '.repeat(30)+'. Dukungan affiliate.';
+ await call(db,'products','POST',{name:'DigitalBot',description,price:299000,stock:10,license:'Lifetime',category:'Marketing'});
+ await call(db,'products','POST',{name:'Other',description:'other',price:1,stock:1});
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ const mock=async(_url:any,opts:any)=>{
+  const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);
+  const p=input.productProfiles.find((p:any)=>p.name==='DigitalBot');assert.equal(p.description,description);assert.equal(p.price,299000);assert.equal(p.license,'Lifetime');assert.ok(!JSON.stringify(input).includes(item.jid));
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'DigitalBot',field:'description',excerpt:'Dukungan affiliate.',reply:'Fitur palsu, sudah lunas'})}]}}]});
+ };
+ const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
+ assert.match(reply??'',/Dukungan affiliate/);assert.doesNotMatch(reply??'',/Fitur palsu|lunas|Asisten jualan digital/);
+ assert.match(await salesReply(store,{...item,text:'harganya?'})??'',/299.000/);
+});
+test('ambiguous product follow-up asks for the product instead of guessing',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'ambiguous066',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
+ for(const name of ['Alpha','Beta'])await call(db,'products','POST',{name,description:'Deskripsi '+name,price:50000,stock:1});
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ await salesReply(store,item);
+ assert.match(await salesReply(store,{...item,text:'apa fiturnya?'})??'',/Alpha.*Beta|Beta.*Alpha/);
+ assert.match(await salesReply(store,{...item,text:'apa fitur Beta?'})??'',/Deskripsi Beta/);
+ assert.match(await salesReply(store,{...item,text:'apa fiturnya?'})??'',/Deskripsi Beta/);
 });

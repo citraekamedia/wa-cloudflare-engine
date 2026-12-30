@@ -298,3 +298,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 78 tests pass, including 110-product storage traversal with category filtering, page-token invalidation, 24-hour selection expiry and mixed-photo text fallback. TypeScript and Wrangler dry run passed (9132.13 KiB / 1456.50 KiB gzip).
 - No new dependencies, storage migrations, or paid plans. Real WhatsApp rendering and delivery await production testing.
 - Local workerd card and carousel protocol probes passed with mock uploads, including absence of the serialized technical footer.
+
+## v0.6.6
+- 81 automated tests pass: selected product follow-up, ambiguous selection clarification, fresh edits, unknown products, archive safety, AI profile context, verified extractive descriptions, no media or order side effects.
+- TypeScript and Wrangler dry run passed. Local workerd health/status, AI status and card/carousel mock-upload protocol probes also passed before the final excerpt-validation tightening; real Gemini requests and WhatsApp replies in production remain unverified.
+- No new dependencies, storage migrations, paid services, or changes to API_TOKEN or WhatsApp auth.

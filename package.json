@@ -1,6 +1,6 @@
 {
   "name": "wa-cloudflare-engine",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "Experimental Baileys adapter for Cloudflare Workers Free",
   "scripts": {
     "patch": "node scripts/patch.mjs",
