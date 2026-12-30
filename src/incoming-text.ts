@@ -9,15 +9,28 @@ function unwrap(content:WAMessageContent|null|undefined){
  }
  return content;
 }
+function commerceButtonText(id:unknown):string|undefined{
+ if(typeof id!=='string')return;
+ const confirm=/^waec:confirm:([a-f0-9]{8})$/.exec(id);
+ if(confirm)return 'KONFIRMASI '+confirm[1];
+ if(id==='waec:cart')return 'KERANJANG';
+ if(id==='waec:continue')return 'BELANJA LAGI';
+ if(id==='waec:checkout')return 'CHECKOUT';
+ const nav=/^waec:(back|cancel):([a-f0-9]{8})$/.exec(id);
+ if(nav)return (nav[1]==='back'?'KEMBALI KE KERANJANG ':'BATALKAN CHECKOUT ')+nav[2];
+ // Cancellation/back from an old interactive message must not cancel a new quote.
+}
 export function catalogButtonText(message:WAMessageContent|null|undefined){
  const content=unwrap(message);
  const legacy=content?.buttonsResponseMessage?.selectedButtonId??content?.templateButtonReplyMessage?.selectedId??content?.listResponseMessage?.singleSelectReply?.selectedRowId;
  if(typeof legacy==='string'&&parseCatalogAction(legacy))return legacy;
+ const command=commerceButtonText(legacy);if(command)return command;
  const params=content?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
  if(typeof params!=='string'||params.length>2048)return;
  try{
   const {id}=JSON.parse(params)??{};
   if(typeof id==='string'&&parseCatalogAction(id))return id;
+  return commerceButtonText(id);
  }catch{/* malformed interactive response is ignored */}
 }
 export function incomingText(message:WAMessageContent|null|undefined){
@@ -35,5 +48,5 @@ export function incomingMediaCaption(message:WAMessageContent|null|undefined){
  const c=unwrap(message);return c?.imageMessage?.caption??c?.videoMessage?.caption??c?.documentMessage?.caption;
 }
 export function isCatalogRequest(text:string){
- return /^(?:katalog(?:\s+(?:foto|teks))?|catalog|kategori(?:\s+.+)?|lanjut|lihat lainnya|produk berikutnya|produk|lihat\s+katalog|(?:foto|detail|cari)\s+.+|waec:.*)$/i.test(text.trim());
+ return /^(?:katalog(?:\s+(?:foto|teks))?|catalog|kategori(?:\s+.+)?|lanjut|belanja lagi|lihat lainnya|produk berikutnya|produk|lihat\s+katalog|(?:foto|detail|cari)\s+.+|waec:.*)$/i.test(text.trim());
 }

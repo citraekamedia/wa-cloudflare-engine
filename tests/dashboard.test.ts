@@ -78,7 +78,7 @@ test('photo upload does not report success when server readback differs or is mi
 
 test('product manager edits existing product, archives/restores and removes photo through correct routes',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
- function makeNode(){return {value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function makeNode(){return {querySelectorAll(selector:string){return this.children.filter((n:any)=>String(n.className??'').split(' ').includes(selector.slice(1)))},value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
  function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
  let item={id:'test-product',name:'Kopi',category:'Minuman',description:'Kopi Aceh',price:12000,stock:5,active:true,hasImage:true};
  const path='/api/v1/products/test-product';
@@ -108,7 +108,8 @@ test('product manager edits existing product, archives/restores and removes phot
  await get('product-form').listeners.submit({preventDefault(){}});
  assert.deepEqual(requests.filter(r=>r.method==='PUT').at(-1).body,{digitalType:'Software',license:'Lifetime',platform:'Windows',unlimitedStock:true});
  await find('Edit').listeners.click();assert.equal(get('product-license').value,'Lifetime');assert.equal(get('product-unlimited').checked,true);get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
- await find('Hapus').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
+ await find('Hapus').listeners.click();assert.equal(item.active,true);assert.ok(!requests.some(r=>r.method==='DELETE'&&r.url===path+'/permanent'));
+ await find('Arsipkan').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
  await find('Aktifkan kembali').listeners.click();assert.equal(item.active,true);
  await find('Hapus Foto').listeners.click();assert.equal(item.hasImage,false);
  assert.ok(requests.some(r=>r.method==='DELETE'&&r.url===path));
@@ -296,7 +297,7 @@ test('follow-up dashboard loads rules, saves/readbacks, schedules one consenting
 
 test('business module dashboard loads and activates separate catalog, sets module-specific editor and inquiry controls',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
- function node(){return {value:'',checked:false,disabled:false,textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},removeAttribute(){},reset(){},focus(){},addEventListener(t:string,cb:Function){this.listeners[t]=cb}}}
+ function node(){return {querySelectorAll(selector:string){return this.children.filter((n:any)=>String(n.className??'').split(' ').includes(selector.slice(1)))},value:'',checked:false,disabled:false,textContent:'',hidden:false,dataset:{},children:[] as any[],listeners:{} as Record<string,Function>,append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},removeAttribute(){},reset(){},focus(){},addEventListener(t:string,cb:Function){this.listeners[t]=cb}}}
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
  let state={activeModule:'digital',revision:0},status='new',allow=false;
  const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string,opt:any)=>{

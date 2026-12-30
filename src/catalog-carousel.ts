@@ -4,7 +4,7 @@ type Photo=NonNullable<Awaited<ReturnType<typeof nextCatalogImage>>>;
 export type CarouselItem={choice:CatalogPhoto;media:Photo};
 function salesButtons(choice:CatalogPhoto){
  const suffix=choice.selectionToken+':'+choice.number;
- return [{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'Beli Sekarang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[],{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'}];
+ return [{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'+ Keranjang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[],{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'}];
 }
 
 // Sequential encryption/upload, preserving the precomputed JPEG thumbnail and
@@ -48,5 +48,12 @@ export async function buildCatalogCard(item:CarouselItem,upload:MessageContentGe
  },async()=>prepared);
  const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
  if(!bizNode)throw Error('Card business node missing');
+ return {content,bizNode};
+}
+
+export async function buildShoppingButtons(text:string,buttons:{id:string;text:string}[]){
+ const interactiveMessage=await buildInteractiveMessage({body:text,nativeFlow:{messageVersion:1,buttons:buttons.map(b=>({type:'quick_reply' as const,...b}))}},async()=>{throw Error('Shopping buttons do not require media');});
+ const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
+ if(!bizNode)throw Error('Shopping business node missing');
  return {content,bizNode};
 }

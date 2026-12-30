@@ -16,7 +16,7 @@ import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
 import {incomingText,incomingMediaActivity,incomingMediaCaption,isCatalogRequest} from './incoming-text.ts';
-import {buildCatalogCarousel,buildCatalogCard,type CarouselItem} from './catalog-carousel.ts';
+import {buildCatalogCarousel,buildCatalogCard,buildShoppingButtons,type CarouselItem} from './catalog-carousel.ts';
 import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
@@ -157,7 +157,7 @@ export class WhatsAppSession {
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
-       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true});
+       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
        // Final reply guard: catalog misses and FAQ replies can also contain the configured fallback.
        if(reply&&!follow.handled&&!handoff){
         const bot=await this.ctx.storage.get<Bot>('ec:bot');
@@ -177,7 +177,15 @@ export class WhatsAppSession {
        if(reply&&moduleChanged&&!allowedDuringTakeover(item.text)){await this.log('chatbot_reply_suppressed_module_change')}
        else if(reply&&takeover){await this.log('chatbot_reply_suppressed_takeover')}
        else if(reply&&epoch===this.epoch&&this.status==='online'){
-        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
+        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');if(shoppingButtons.length){
+ let prepared:Awaited<ReturnType<typeof buildShoppingButtons>>|undefined;
+ try{prepared=await buildShoppingButtons(text,shoppingButtons)}catch{await this.log('shopping_buttons_prepare_failed')}
+ if(prepared){
+  if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');
+  await sock.relayMessage(jid,prepared.content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[prepared.bizNode]});return;
+ }
+}
+await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
        if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}

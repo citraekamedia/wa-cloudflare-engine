@@ -77,12 +77,13 @@ test('sales chat searches and adds selected item, quote requires exact confirmat
  assert.match((await chat('CARI kopi'))??'',/Kopi Arabika/);
  assert.match((await chat('TAMBAH 1 2'))??'',/Ditambahkan/);
  assert.equal((await call(db,'products/'+p.id)).data.stock,4);
+ await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000001',holder:'Uji'}]});
  const quote=await chat('CHECKOUT');assert.match(quote??'',/40.000/);
- const token=/KONFIRMASI ([a-f0-9]{8})/.exec(quote??'')?.[1];assert.ok(token);
+ assert.match(quote??'',/KONFIRMASI PESANAN/);assert.doesNotMatch(quote??'',/KONFIRMASI [a-f0-9]{8}/);
  assert.match((await chat('KONFIRMASI 00000000'))??'',/tidak berlaku/);
  assert.equal((await call(db,'orders')).data.items.length,0);
- const result=await chat('KONFIRMASI '+token);assert.match(result??'',/Pesanan tercatat/);
- assert.equal(await chat('KONFIRMASI '+token),result);
+ const result=await chat('KONFIRMASI PESANAN');assert.match(result??'',/INVOICE/);
+ assert.equal(await chat('KONFIRMASI PESANAN'),result);
  assert.equal((await call(db,'products/'+p.id)).data.stock,2);
  assert.equal((await call(db,'orders')).data.items.length,1);
 });
@@ -93,9 +94,10 @@ test('quote invalidates if administrator changes pricing before confirmation',as
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
  const chat=(text:string)=>salesReply(store,{...item,text});
  await chat('KATALOG');await chat('TAMBAH 1 1');
- const q=await chat('CHECKOUT'),code=/KONFIRMASI ([a-f0-9]{8})/.exec(q??'')?.[1];assert.ok(code);
+ await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000001',holder:'Uji'}]});
+ const q=await chat('CHECKOUT');assert.match(q??'',/KONFIRMASI PESANAN/);
  await call(db,'products/'+p.id,'PUT',{price:15000});
- assert.match((await chat('KONFIRMASI '+code))??'',/tidak berlaku/);
+ assert.match((await chat('KONFIRMASI PESANAN'))??'',/tidak berlaku/);
  assert.equal((await call(db,'products/'+p.id)).data.stock,5);assert.equal((await call(db,'orders')).data.items.length,0);
 });
 test('FAQ storage and exact knowledge retrieval, Gemini cannot create transaction intent',async()=>{
@@ -429,6 +431,7 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  assert.match(await salesReply(store,{...item,text:'DETAIL 1'})??'',/Lisensi: Lifetime/);
  assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/https:\/\/example.com\/demo/);
  assert.match(await salesReply(store,{...item,text:'TAMBAH 1 2'})??'',/Ditambahkan/);
+ await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000001',holder:'Uji'}]});
  const quote=await salesReply(store,{...item,text:'CHECKOUT'});assert.match(quote??'',/598.000/);assert.doesNotMatch(quote??'',/ongkir/);
  await call(db,'products/'+p.id,'DELETE');assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/Demo belum tersedia/);
 });
@@ -468,10 +471,12 @@ test('digital sales buttons and natural purchase prepare a single quote, never o
  assert.match(await salesReply(store,{...item,jid:'other@lid',text:'waec:buy:'+token+':1'})??'',/Pilih produk/);
  const source='waec:buy:'+token+':1';
  const quote=await salesReply(store,{...item,text:source});
- assert.match(quote??'',/299.000/);const code=quote?.match(/KONFIRMASI ([a-f0-9]{8})/)?.[1];assert.ok(code);
- assert.match(await salesReply(store,{...item,text:'Saya mau beli'})??'',new RegExp(code!));
+ assert.match(quote??'',/keranjang/i);
+ await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000001',holder:'Uji'}]});
+ assert.match(await salesReply(store,{...item,text:'Saya mau beli'})??'',/sudah ada di keranjang/);
+ assert.match(await salesReply(store,{...item,text:'CHECKOUT'})??'',/299.000/);
  assert.equal((await call(db,'orders')).data.items.length,0);
- assert.match(await salesReply(store,{...item,text:'KONFIRMASI '+code})??'',/Pesanan tercatat/);
+ assert.match(await salesReply(store,{...item,text:'KONFIRMASI PESANAN'})??'',/INVOICE/);
  const orders=(await call(db,'orders')).data.items;assert.equal(orders.length,1);assert.equal(orders[0].items[0].quantity,1);
  assert.equal(orders[0].status,'pending');
 });
@@ -541,10 +546,10 @@ test('product knowledge answers selected features without Gemini, tracks fresh e
  await call(db,'products/'+p.id,'PUT',{description:'Fitur baru: laporan penjualan',price:399000});
  assert.match(await messages('apa fiturnya?')??'',/laporan penjualan/);
  assert.match(await messages('berapa harganya?')??'',/399.000/);
- assert.equal(await messages('mie aceh?'),'Di luar kewenangan');
- assert.equal(await messages('apa fitur mie aceh?'),'Di luar kewenangan');
+ assert.match(await messages('mie aceh?')??'',/^Di luar kewenangan/);await messages('BOT');
+ assert.match(await messages('apa fitur mie aceh?')??'',/^Di luar kewenangan/);await messages('BOT');
  assert.equal((await call(db,'orders')).data.items.length,0);
- await call(db,'products/'+p.id,'DELETE');assert.equal(await messages('apa fiturnya?'),'Di luar kewenangan');
+ await call(db,'products/'+p.id,'DELETE');assert.match(await messages('apa fiturnya?')??'',/^Di luar kewenangan/);
 });
 test('knowledge sends full bounded public profiles to Gemini and ignores generated claims',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'knowledge-ai066',jid:'123@lid',text:'Apakah cocok untuk bisnis saya?',receivedAt:Date.now()};
@@ -582,7 +587,8 @@ test('bank and wallet settings validate, and BELI creates one pending invoice wi
  assert.equal((await call(db,'payment','PUT',{methods,instructions:'Transfer sesuai total.'})).status,200);
  assert.deepEqual((await call(db,'payment')).data.methods,methods);
  let aiCalls=0;const reply=(text:string,jid=item.jid)=>salesReply(store,{...item,text,jid},{GEMINI_API_KEY:'test'},[],undefined,(async()=>{aiCalls++;throw Error('not needed')}) as typeof fetch);
- const first=await reply('BELI');const code=first?.match(/INV-[A-F0-9]{16}/)?.[0];assert.ok(code);
+ assert.match(await reply('BELI')??'',/keranjang/i);assert.equal((await call(db,'invoices')).data.items.length,0);assert.match(await reply('CHECKOUT')??'',/KONFIRMASI PESANAN/);assert.equal((await call(db,'invoices')).data.items.length,0);
+ const first=await reply('KONFIRMASI PESANAN');const code=first?.match(/INV-[0-9]{8}/)?.[0];assert.ok(code);
  assert.match(first??'',/299.000/);assert.match(first??'',/000000001/);assert.match(first??'',/000000002/);assert.match(first??'',/SUDAH BAYAR/);
  assert.equal((await call(db,'products/'+product.id)).data.stock,2);
  assert.match(await reply('BELI')??'',new RegExp(code!));
@@ -591,7 +597,7 @@ test('bank and wallet settings validate, and BELI creates one pending invoice wi
  assert.match(await reply('INVOICE')??'',/000000001/);assert.doesNotMatch(await reply('INVOICE')??'',/000000003/);
  assert.match(await reply('SUDAH BAYAR '+code,'456@lid')??'',/tidak ditemukan/);
  assert.equal((await call(db,'orders/'+order.id)).data.invoice.claimedAt,undefined);
- assert.match(await reply('SUDAH BAYAR '+code)??'',/menunggu verifikasi/);
+ assert.match(await reply('SUDAH BAYAR '+code)??'',/teruskan ke Admin/);
  const claimed=(await call(db,'orders/'+order.id)).data;assert.equal(claimed.status,'pending');assert.ok(claimed.invoice.claimedAt);
  await reply('SUDAH BAYAR '+code);assert.equal((await call(db,'orders/'+order.id)).data.invoice.claimedAt,claimed.invoice.claimedAt);
  assert.equal(aiCalls,0);
@@ -606,14 +612,14 @@ test('invoice from card and checkout is customer-bound, cancelling releases stoc
  await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Uji',number:'000001',holder:'Uji'}]});
  await salesReply(store,item);const selection=await store.get<any>('ec:selection:lid-123');
  const button='waec:buy:'+selection.token+':1';
- const first=await salesReply(store,{...item,text:button});assert.match(first??'',/INVOICE/);
+ assert.match(await salesReply(store,{...item,text:button})??'',/keranjang/i);await salesReply(store,{...item,text:'CHECKOUT'});const first=await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});assert.match(first??'',/INVOICE/);
  const order=(await call(db,'invoices')).data.items[0];
  assert.equal((await call(db,'products/'+p.id)).data.stock,1);
  await call(db,'orders/'+order.id+'/status','PUT',{status:'cancelled'});await call(db,'orders/'+order.id+'/status','PUT',{status:'cancelled'});
  assert.equal((await call(db,'products/'+p.id)).data.stock,2);
  await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji Wallet',number:'000002',holder:'Uji'}]});
  await salesReply(store,item);await salesReply(store,{...item,text:'TAMBAH 1 2'});
- const second=await salesReply(store,{...item,text:'CHECKOUT'});assert.match(second??'',/000002/);assert.match(second??'',/× 2/);
+ await salesReply(store,{...item,text:'CHECKOUT'});const second=await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});assert.match(second??'',/000002/);assert.match(second??'',/× 2/);
  assert.equal((await call(db,'invoices')).data.items.length,2);assert.equal((await call(db,'products/'+p.id)).data.stock,0);
  assert.match(await salesReply(store,{...item,text:'SUDAH BAYAR '+order.invoice.code})??'',/dibatalkan/);
 });
@@ -624,7 +630,7 @@ test('invoice order stages notify only the recorded customer once per status and
  await call(db,'products','POST',{name:'Produk Digital',price:299000,stock:2});
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
  await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000.000.001',holder:'Uji'}]});
- await salesReply(store,item);
+ await salesReply(store,item);await salesReply(store,{...item,text:'CHECKOUT'});await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});
  const order=(await call(db,'invoices')).data.items[0];assert.ok(order.invoice);
  const sent:{jid:string;text:string}[]=[];
  const send=async(jid:string,text:string)=>{sent.push({jid,text});return {state:'submitted' as const,messageId:'msg-'+sent.length}};
@@ -643,7 +649,7 @@ test('invoice order stages notify only the recorded customer once per status and
 });
 test('offline notice can be explicitly sent later; uncertain notice never retried; payment stays verified',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'offline071',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
- await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:100,stock:2});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Wallet Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:100,stock:2});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Wallet Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);await salesReply(store,{...item,text:'CHECKOUT'});await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});
  const order=(await call(db,'invoices')).data.items[0];let calls=0;let mode='offline';
  const send=async()=>{calls++;if(mode==='offline')return {state:'not_sent' as const,reason:'offline' as const};if(mode==='unknown')throw Error('uncertain');return {state:'submitted' as const,messageId:'fake'}};
  const op=async(action:string,status:string)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/orders/'+order.id+'/'+action,{method:action==='notify'?'POST':'PUT',body:JSON.stringify({status})}),store,send);return {status:r.status,data:await r.json() as any}};
@@ -681,13 +687,13 @@ test('new invoice creates notification without pause, payment report pauses and 
  await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
  await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});
  await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
- await salesReply(store,item);let h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,false);assert.equal(h.alerts.length,1);
+ await salesReply(store,item);await salesReply(store,{...item,text:'CHECKOUT'});await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});let h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,false);assert.equal(h.alerts.length,1);
  await salesReply(store,item);assert.equal((await call(db,'handoffs')).data.items[0].alerts.length,1);
  assert.match(await salesReply(store,{...item,text:'halo'})??'',/Halo/);
  let count=0;const off=async()=>{count++;return {state:'not_sent' as const,reason:'offline' as const}};
  await notifyHandoff(store,h.customerId,off);await notifyHandoff(store,h.customerId,off);assert.equal(count,1);
  const sent:string[]=[];const send=async(_jid:string,text:string)=>{sent.push(text);return {state:'submitted' as const,messageId:'msg'}};
- await notifyHandoff(store,h.customerId,send,true);assert.equal(sent.length,1);assert.match(sent[0],/INV-/);assert.ok(!sent[0].includes('000001'));
+ await notifyHandoff(store,h.customerId,send,true);assert.equal(sent.length,1);assert.match(sent[0],/INV-/);assert.ok(!sent[0].replace(/INV-[0-9]{8}/g,'').includes('000001'));
  await salesReply(store,{...item,text:'SUDAH BAYAR'});await salesReply(store,{...item,text:'SUDAH BAYAR'});
  h=(await call(db,'handoffs')).data.items[0];assert.equal(h.reason,'payment');assert.equal(h.paused,true);assert.equal(h.alerts.length,2);
  const uncertain=async()=>{count++;throw Error('uncertain')};await notifyHandoff(store,h.customerId,uncertain);await notifyHandoff(store,h.customerId,uncertain,true);assert.equal(count,2);
@@ -702,7 +708,7 @@ test('admin can take over an existing private inbox chat without a prior request
 
 test('payment verification message must be submitted before processing; missing legacy records recover deliberately',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'gate073',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
- await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);await salesReply(store,{...item,text:'CHECKOUT'});await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});
  const order=(await call(db,'invoices')).data.items[0],path='orders/'+order.id;
  const sent:string[]=[];let online=false;
  const send=async(jid:string,text:string)=>{assert.equal(jid,item.jid);if(!online)return {state:'not_sent' as const,reason:'offline' as const};sent.push(text);return {state:'submitted' as const,messageId:'test'+sent.length}};
@@ -721,7 +727,7 @@ test('payment verification message must be submitted before processing; missing 
 });
 test('uncertain verification cannot be blindly retried; admin may record actual manual notice',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'manual073',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
- await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);await salesReply(store,{...item,text:'CHECKOUT'});await salesReply(store,{...item,text:'KONFIRMASI PESANAN'});
  const order=(await call(db,'invoices')).data.items[0],path='orders/'+order.id;
  let attempts=0;const send=async()=>{attempts++;if(attempts===1)throw Error('uncertain');return {state:'submitted' as const,messageId:'processed'}};
  const op=async(action:string,body:unknown)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/'+path+'/'+action,{method:action==='status'?'PUT':'POST',body:JSON.stringify(body)}),store,send);return {status:r.status,data:await r.json() as any}};
