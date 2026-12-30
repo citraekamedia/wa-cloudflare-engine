@@ -402,3 +402,25 @@ test('CRM workspace has compact directory, tabs and collapsible add/contact sett
  get('crm-close').listeners.click();assert.equal(get('crm-detail').hidden,true);assert.equal(get('crm-feed').children[0].attrs['data-selected'],'false');
  assert.match(dashboardHtml,/<table class="crm-table">/);assert.match(dashboardHtml,/<details class="panel crm-settings"/);assert.match(dashboardHtml,/id="crm-danger-zone"/);
 });
+
+test('manual follow-up composer sends now or schedules exact WIB date with confirmation',async()=>{
+ const nodes=new Map<string,any>(),requests:any[]=[];let allow=true;
+ function makeNode(){return {value:'',checked:false,textContent:'',disabled:false,hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,append(...items:any[]){this.children.push(...items)},replaceChildren(...items:any[]){this.children=items},setAttribute(){},reset(){},addEventListener(t:string,cb:Function){this.listeners[t]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
+ const id='pn-6281234567890',now=Date.now();
+ const profile={id,name:'Budi',phone:'6281234567890',consentActive:true,consent:{source:'admin',status:'granted'},eligibleRecipient:true,consentExpiresAt:now+86400000,manualReason:null,pending:null,reason:'disabled'};
+ const context={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},fetch:async(path:string,o:any)=>{
+  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/api/v1/followup/contacts/'+id)return Response.json(profile);
+  if(path==='/api/v1/followup/manual/'+id){const body=JSON.parse(o.body);requests.push(body);return Response.json({state:body.mode==='now'?'submitted':'scheduled',job:{dueAt:body.dueAt}})}
+  if(path==='/api/v1/followup/queue')return Response.json({items:[],enabled:false,queued:0,capacity:100,dailyAttempted:0,dailyLimit:10});
+  if(path.startsWith('/api/v1/followup/history'))return Response.json({items:[],nextCursor:null});
+  return Response.json({error:'Not found'},{status:404});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();notice=()=>{};({fuOpen})',context);
+ await ui.fuOpen(id);assert.equal(get('fu-manual-send').disabled,false);
+ get('fu-manual-mode').value='now';get('fu-manual-text').value='Halo Budi';allow=false;await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests.length,0);
+ allow=true;await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests[0].mode,'now');assert.equal(requests[0].text,'Halo Budi');assert.match(get('fu-manual-result').textContent,/diserahkan/);
+ get('fu-manual-text').value='Jadwal';get('fu-manual-mode').value='schedule';get('fu-manual-mode').listeners.change();assert.equal(get('fu-manual-date-wrap').hidden,false);const date=new Date(now+86400000+7*3600000).toISOString().slice(0,16);get('fu-manual-date').value=date;
+ await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests[1].mode,'schedule');assert.equal(requests[1].dueAt,new Date(date+'+07:00').getTime());assert.match(get('fu-manual-result').textContent,/Dijadwalkan/);
+});

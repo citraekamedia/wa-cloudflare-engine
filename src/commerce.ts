@@ -110,7 +110,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
  const [resource,id,action]=parts;
  try{
   if(resource==='crm')return await crmRequest(req,db,body);
-  if(resource==='followup')return await followupRequest(req,db,body);
+  if(resource==='followup')return await followupRequest(req,db,body,sendNotice);
   if(parts.length>3)return json({error:'Not found'},404);
   if(resource==='business-module'&&!id){
    if(method==='GET')return json(await getBusiness(db));

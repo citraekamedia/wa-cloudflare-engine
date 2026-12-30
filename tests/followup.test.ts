@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {captureIncoming,commerceRequest,claimInvoice,defaultBot,type Incoming,type NoticeSender,type Order} from '../src/commerce.ts';
-import {cancelFollowupMediaActivity,defaultFollowSettings,followCommand,followDay,isFollowWindow,nextFollowWindow,followupIncoming,followupOrderChanged,runFollowupTick,scheduleFollowup,FOLLOWUP_MAX_QUEUE,type FollowSettings} from '../src/followup.ts';
+import {cancelFollowupMediaActivity,defaultFollowSettings,followCommand,followDay,isFollowWindow,nextFollowWindow,followupIncoming,followupOrderChanged,runFollowupTick,scheduleFollowup,manualFollowup,FOLLOWUP_MAX_QUEUE,type FollowSettings} from '../src/followup.ts';
 import {incomingMediaActivity,incomingMediaCaption,incomingText} from '../src/incoming-text.ts';
 import {allowedDuringTakeover} from '../src/sales.ts';
 const BASE=Date.parse('2026-12-30T02:00:00Z'),HOUR=3600000,DAY=24*HOUR;
@@ -162,4 +162,44 @@ test('history pagination cursor validated and not-sent attempt is not repeated',
  const s=await setup();await grant(s);const j=await schedule(s);const log:any[]=[];await tick(s,log,j.dueAt,'not_sent');
  assert.equal((await s.history())[0].state,'not_sent');assert.equal(await scheduleFollowup(s.db,id,j.dueAt+DAY).then(x=>x.reason),'already_attempted');
  assert.equal((await s.fu('history?cursor=ec:order:bad')).status,400);
+});
+
+test('manual direct follow-up works with automation disabled and uses shared consent, cooldown and quota',async()=>{
+ const s=await setup({enabled:false}),log:any[]=[];const v={mode:'now',text:'Halo {nama}, dari {toko}',requestId:crypto.randomUUID()};
+ await assert.rejects(manualFollowup(s.db,id,v,sender(log),BASE),/Persetujuan/);
+ const r=await incoming(s,'SETUJU FOLLOWUP');assert.equal(r.handled,true);assert.equal(r.canSchedule,false);
+ const res=await manualFollowup(s.db,id,v,sender(log),BASE);assert.equal(res.state,'submitted');assert.equal(log.length,1);assert.match(log[0].text,/Halo Kak, dari Toko Uji[\s\S]*STOP FOLLOWUP/);
+ assert.equal((await s.queue()).length,0);assert.equal((await s.history())[0].rule,'manual');assert.equal((await s.get<any>('ec:fu-quota')).attempted,1);
+ assert.deepEqual((await s.get<any>('ec:fu-contact:'+id)).attempted,{});
+ await assert.rejects(manualFollowup(s.db,id,v,sender(log),BASE),/sudah diproses/);await assert.rejects(manualFollowup(s.db,id,{...v,requestId:crypto.randomUUID()},sender(log),BASE+HOUR),/24 jam/);assert.equal(log.length,1);
+});
+test('manual future schedule runs on watchdog with automation disabled and is cancelled on reply or opt-out',async()=>{
+ const s=await setup({enabled:false}),log:any[]=[];await incoming(s,'SETUJU FOLLOWUP');
+ const v={mode:'schedule',text:'Pengingat pribadi',dueAt:BASE+HOUR,requestId:crypto.randomUUID()};
+ const r=await manualFollowup(s.db,id,v,undefined,BASE);assert.equal(r.state,'scheduled');assert.equal((await s.queue()).length,1);
+ await assert.rejects(manualFollowup(s.db,id,{...v,requestId:crypto.randomUUID()},undefined,BASE),/jadwal aktif/);
+ assert.equal((await tick(s,log,BASE)).attempted,0);assert.equal((await tick(s,log,BASE+HOUR)).attempted,1);assert.equal(log.length,1);assert.match(log[0].text,/Pengingat pribadi/);assert.equal((await s.queue()).length,0);
+ const next=BASE+DAY+2*HOUR;await manualFollowup(s.db,id,{...v,dueAt:next,requestId:crypto.randomUUID()},undefined,BASE+HOUR);
+ await incoming(s,'Sudah dibantu',phone,BASE+2*HOUR);assert.equal((await s.queue()).length,0);assert.equal((await tick(s,log,next)).attempted,0);
+ await manualFollowup(s.db,id,{...v,dueAt:next,requestId:crypto.randomUUID()},undefined,BASE+3*HOUR);await incoming(s,'STOP FOLLOWUP',phone,BASE+4*HOUR);assert.equal((await s.queue()).length,0);
+ await assert.rejects(manualFollowup(s.db,id,{...v,dueAt:next,requestId:crypto.randomUUID()},undefined,BASE+4*HOUR),/Persetujuan/);
+});
+test('manual direct claims uncertain result once, rejects outside window and never enqueues a direct retry',async()=>{
+ const s=await setup(),log:any[]=[];await grant(s);
+ const v={mode:'now',text:'Follow up',requestId:crypto.randomUUID()};
+ await assert.rejects(manualFollowup(s.db,id,v,undefined,BASE),/Koneksi/);
+ await assert.rejects(manualFollowup(s.db,id,v,sender(log),BASE+14*HOUR),/jam pengiriman/);
+ const result=await manualFollowup(s.db,id,v,sender(log,'unknown'),BASE);assert.equal(result.state,'unknown');assert.equal((await s.queue()).length,0);assert.equal((await s.history())[0].state,'unknown');
+ await assert.rejects(manualFollowup(s.db,id,v,sender(log),BASE),/sudah diproses/);assert.equal(log.length,1);
+});
+
+test('manual authenticated route schedules or sends via provided transport and validates consent',async()=>{
+ const s=new Store();await s.put('ec:bot',{...defaultBot,enabled:true});const now=Date.now();
+ await captureIncoming(s.db,msg('Halo',phone,now));await s.fu('contacts/'+id,'PUT',{status:'granted',confirm:true,note:'Persetujuan uji'});
+ const d=new Date(now+7*HOUR);d.setUTCHours(9,0,0,0);if(d.getTime()-7*HOUR<=now)d.setUTCDate(d.getUTCDate()+1);const dueAt=d.getTime()-7*HOUR;
+ const r=await s.call('followup/manual/'+id,'POST',{mode:'schedule',text:'Uji jadwal',dueAt,requestId:crypto.randomUUID()});
+ assert.equal(r.status,201);assert.equal(r.data.state,'scheduled');assert.equal((await s.queue())[0].rule,'manual');
+ await s.fu('cancel/'+id,'POST',{});const cfg={...defaultFollowSettings,startHour:0,endHour:24};await s.fu('settings','PUT',cfg);
+ const log:any[]=[];const result=await s.call('followup/manual/'+id,'POST',{mode:'now',text:'Uji langsung',requestId:crypto.randomUUID()},sender(log));
+ assert.equal(result.status,201);assert.equal(result.data.state,'submitted');assert.equal(log.length,1);
 });

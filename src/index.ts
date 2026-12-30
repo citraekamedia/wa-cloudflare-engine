@@ -398,8 +398,8 @@ export class WhatsAppSession {
    }catch{await this.log('product_image_storage_failed');return json({error:'Penyimpanan foto gagal. Periksa log diagnostik dan kuota.'},500)}
   }
   if(path.startsWith('/api/v1/followup/')&&['POST','PUT'].includes(req.method)){
-   const customer=/^\/api\/v1\/followup\/(?:contacts|schedule|cancel)\/([^/]+)$/.exec(path)?.[1];
-   if(customer)return this.conversations.run(customer,()=>this.serial(()=>commerceRequest(req,this.ctx.storage)));
+   const customer=/^\/api\/v1\/followup\/(?:contacts|schedule|cancel|manual)\/([^/]+)$/.exec(path)?.[1];
+   if(customer)return this.conversations.run(customer,()=>this.serial(()=>commerceRequest(req,this.ctx.storage,path.startsWith('/api/v1/followup/manual/')&&this.status==='online'&&this.socket?.ws.isOpen?((jid,text)=>this.sendBusinessNotice(jid,text,'followup_notice')):undefined)));
    return this.serial(()=>commerceRequest(req,this.ctx.storage));
   }
   if(path==='/api/v1/business-module'&&req.method==='PUT')return this.serial(()=>commerceRequest(req,this.ctx.storage));
