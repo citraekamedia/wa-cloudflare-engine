@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.11 — experimental
+# WA Cloudflare Engine v0.4.0 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -159,3 +159,10 @@ Gemini metadata and generation requests use redirect: manual and reject all non-
 
 ## v0.3.11 — Grounded recommendation fallback
 AI handles natural queries first. If it returns unknown, fails or uses an unmatched product search, the engine can show existing active products for recognized shopping/recommendation questions. General unrelated or sensitive messages retain normal fallback. Price and stock remain deterministic, no order mutations from AI.
+
+## v0.4.0 — AI Sales Assistant Pro
+- Configure assistant identity, store name and tone; edit official FAQ in the dashboard.
+- Optional per-customer short AI memory: INGAT CHAT, SETUJU INGAT CHAT, LUPA CHAT.
+- Human handoff: ADMIN pauses chatbot for that customer, BOT or dashboard resumes.
+- Existing product/stock/order commands, credential storage, Free-tier watchdog,
+  and Gemini model/budget remain unchanged. See docs/SALES-ASSISTANT.md.

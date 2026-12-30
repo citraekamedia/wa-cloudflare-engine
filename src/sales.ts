@@ -1,5 +1,6 @@
-import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
+import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,type GeminiConfig} from './gemini.ts';
+import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
 import {parseCatalogAction} from './catalog-action.ts';
 import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
@@ -62,6 +63,20 @@ async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
 export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
+ const hk=key('handoff',id);
+ if(['admin','hubungi admin','bicara dengan admin','minta admin'].includes(input)){
+  if(!await db.get<Handoff>(hk))await db.put(hk,{customerId:id,requestedAt:Date.now()} satisfies Handoff);
+  return 'Permintaan admin tercatat. Chatbot dijeda untuk chat ini. Ketik BOT untuk kembali ke chatbot.';
+ }
+ if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
+ if(input==='lupa chat'){await forgetMemory(db,id);return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
+ if(await db.get<Handoff>(hk))return;
+ if(input==='ingat chat'){
+  if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
+  return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
+ }
+ if(input==='setuju ingat chat'&&bot.aiEnabled&&bot.aiMemory){await enableMemory(db,id);return 'Memori AI aktif selama 30 menit. Ketik LUPA CHAT kapan saja.'}
+ if(bot.aiEnabled&&['halo','hai','hi'].includes(input))return bot.welcome;
  if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,1,button.token);
@@ -110,8 +125,10 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const selection=await db.get<Selection>(key('selection',id));
   const selected=selection&&selection.expiresAt>Date.now()?selection.ids.map(id=>products.find(p=>p.id===id)?.name).filter((name):name is string=>!!name):[];
   const faqs=await faq();
-  const result=await converse(item.text,config,{products:products.map(p=>p.name+(p.category?' / '+p.category:'')),faq:faqs.map(f=>f.question),selected},request);
+  const history=bot.aiMemory?await readMemory(db,id):[];
+  const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,products:products.map(p=>p.name+(p.category?' / '+p.category:'')),faq:faqs.map(f=>f.question),selected},request);
   if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
+  if(bot.aiMemory)await rememberTurn(db,id,item.text);
   await diagnostic?.('ai_reply_ready');
   const intent=result.intent;
   if(intent.kind==='catalog')return catalog(db,id,bot,localQuery??'',photos);

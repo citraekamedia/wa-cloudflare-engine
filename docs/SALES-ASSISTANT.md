@@ -72,3 +72,28 @@ Official references:
 - https://ai.google.dev/gemini-api/docs
 - https://ai.google.dev/gemini-api/terms
 - https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
+
+## v0.4.0 — AI Sales Assistant Pro
+The dashboard adds store/assistant names, friendly/professional/casual tone,
+FAQ editing, and a human handoff list. Existing bot settings remain compatible.
+The persona is bounded data, not an arbitrary system prompt. FAQ answers are
+stored and served locally; only question labels go to Gemini. Plain greetings
+use the configured welcome when AI is enabled; MENU/BANTUAN show commands.
+
+Memory is off by default. Admin enables the option, and each customer opts in
+with INGAT CHAT then SETUJU INGAT CHAT. Up to three previous AI-processed
+question snippets (120 chars each) are retained for a fixed 30-minute window
+per existing customer identity. Expired records are not used and are removed
+on next memory access, not by a background cleanup job. LUPA CHAT deletes
+memory and disables that customer's opt-in; it does not erase inbox/order
+records. Ordinary AI still requires informed consent for Google processing.
+Filtering is best effort, not reliable PII redaction. Avoid sensitive data.
+
+ADMIN (also HUBUNGI ADMIN / BICARA DENGAN ADMIN / MINTA ADMIN) records a
+handoff and pauses automatic replies for that customer; messages still enter
+the inbox. The human replies from linked WhatsApp. BOT or the dashboard
+resumes automatic replies. No new outbound admin notification or full agent
+inbox is introduced. GET /api/v1/handoffs and DELETE /api/v1/handoffs/:customerId
+are authenticated management endpoints; list pagination uses the existing
+limit/cursor convention. Dashboard presents up to 50 requests per load.
+No new paid services, storage bindings, migrations, or AI quota increase.

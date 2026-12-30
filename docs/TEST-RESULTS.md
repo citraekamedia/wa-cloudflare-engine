@@ -197,3 +197,16 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - All 127 non-root npm lock entries verified identical to original metadata.
   Root release versions changed only. Live Gemini/WhatsApp retest pending;
   local fallback is deterministic and not claimed as generated AI prose.
+
+## v0.4.0 — AI Sales Assistant Pro (2026-12-30)
+- 54 tests passed: previous regressions plus persona validation/compatibility,
+  memory consent/expiry/isolation, handoff/resume, and mock Gemini context.
+- TypeScript passed; Wrangler dry run 9076.47 KiB upload / 1443.17 KiB gzip.
+- Four local workerd compatibility checks passed with simulated Gemini:
+  redirect mode, metadata, generation, reject redirect without following.
+- Lockfile root versions only; dependencies and Wrangler config unchanged.
+- No real WhatsApp session, Gemini key/request, or production deployment
+  checked during development. No new bindings, migrations or paid features.
+- Eight local full-worker checks with SQLite Durable Objects passed: health,
+  dashboard, unauthenticated handoff rejection, persona write/read,
+  FAQ write/read and empty handoff list, using a temporary test token.

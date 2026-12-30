@@ -231,3 +231,49 @@ test('broad recommendation survives unknown intent or provider error and uses re
  const d=await chat('Bagaimana cuaca hari ini?',unknown);assert.match(d??'',/Maaf Kak/);
  assert.equal((await call(db,'orders')).data.items.length,0);
 });
+
+import {enableMemory,readMemory,rememberTurn,forgetMemory} from '../src/assistant-memory.ts';
+test('assistant persona validates and older clients preserve new settings',async()=>{
+ const db=new MockStore(),base={enabled:true,welcome:'Halo',aiEnabled:true};
+ const v=await call(db,'chatbot','PUT',{...base,storeName:'Toko Aceh',assistantName:'Ayu',aiTone:'casual',aiMemory:true});
+ assert.equal(v.status,200);assert.equal(v.data.aiMemory,true);
+ assert.equal((await call(db,'chatbot','PUT',{...base,aiTone:'bad'})).status,400);
+ assert.equal((await call(db,'chatbot','PUT',{...base,aiMemory:'yes'})).status,400);
+ assert.equal((await call(db,'chatbot','PUT',{...base,storeName:'x'.repeat(81)})).status,400);
+ const saved=await call(db,'chatbot','PUT',base);
+ assert.equal(saved.data.storeName,'Toko Aceh');assert.equal(saved.data.assistantName,'Ayu');assert.equal(saved.data.aiTone,'casual');assert.equal(saved.data.aiMemory,true);
+});
+test('memory requires opt-in, is bounded, isolated, expires and can be forgotten',async()=>{
+ const db=asDB(new MockStore()),id='lid-one',other='lid-two',now=1000;
+ await rememberTurn(db,id,'Kopi',now);assert.deepEqual(await readMemory(db,id,now),[]);
+ await enableMemory(db,id,now);
+ for(const s of ['Kopi','Teh','Susu','Makanan','OTP 123456','a'.repeat(121)])await rememberTurn(db,id,s,now);
+ assert.deepEqual(await readMemory(db,id,now),['Teh','Susu','Makanan']);
+ assert.deepEqual(await readMemory(db,other,now),[]);
+ await forgetMemory(db,id);assert.deepEqual(await readMemory(db,id,now),[]);
+ await enableMemory(db,id,now);await rememberTurn(db,id,'Teh',now);
+ assert.deepEqual(await readMemory(db,id,now+30*60_000),[]);assert.equal(await db.get('ec:ai-memory:'+id),undefined);
+});
+test('admin handoff pauses only this customer and can resume through API or BOT',async()=>{
+ const db=new MockStore();await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ const msg={id:'1',jid:'one@lid',receivedAt:100,text:'ADMIN'};
+ const reply=(text:string,jid=msg.jid)=>salesReply(asDB(db),{...msg,text,jid});
+ assert.match((await reply('ADMIN'))??'',/dijeda/);
+ assert.equal(await reply('KATALOG'),undefined);
+ assert.match((await reply('KATALOG','two@lid'))??'',/Belum ada/);
+ const list=await call(db,'handoffs');assert.equal(list.data.items.length,1);
+ assert.equal(list.data.items[0].customerId,'lid-one');
+ assert.equal((await call(db,'handoffs/lid-one','DELETE')).status,200);
+ assert.match((await reply('KATALOG'))??'',/Belum ada/);
+ await reply('ADMIN');assert.match((await reply('BOT'))??'',/kembali/);assert.equal((await call(db,'handoffs')).data.items.length,0);
+});
+test('Gemini receives opted-in bounded history and persona, but not another customer history',async()=>{
+ const db=new MockStore();await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiMemory:true,storeName:'Toko Aceh',assistantName:'Ayu',aiTone:'casual'});
+ const seen:any[]=[];
+ const mock=async(_url:any,opts:any)=>{seen.push(JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'chat',query:'',reply:'Senang bisa membantu!'})}]}}]})};
+ const reply=(text:string,jid='one@lid')=>salesReply(asDB(db),{id:'1',jid,text,receivedAt:100},{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
+ await reply('INGAT CHAT');await reply('SETUJU INGAT CHAT');await reply('Saya suka teh');await reply('Pilihan lain dong');
+ assert.deepEqual(seen[1].memory,['Saya suka teh']);assert.deepEqual(seen[1].persona,{store:'Toko Aceh',name:'Ayu',tone:'casual'});
+ await reply('Apa kabar','two@lid');assert.deepEqual(seen[2].memory,[]);
+ await reply('LUPA CHAT');await reply('Terima kasih');assert.deepEqual(seen[3].memory,[]);
+});
