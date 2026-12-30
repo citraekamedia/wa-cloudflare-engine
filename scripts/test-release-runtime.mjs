@@ -21,10 +21,10 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.9.5');
+ assert.equal((await get('/health',{auth:false})).version,'0.9.6');
  await req('/status',{auth:false,status:401});
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.9.5');assert.equal(s.status,'offline');
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.6');assert.equal(s.status,'offline');
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/Efisiensi Cloudflare/);
