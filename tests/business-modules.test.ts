@@ -116,3 +116,39 @@ for(const [module,name,details] of [['property','Rumah uji',{location:'Aceh',cer
   assert.deepEqual((await call(s,'inquiries')).data.items,[]);assert.equal((await call(s,'inquiries?module='+module)).data.items.length,1);
  });
 }
+
+test('unified catalog shows mixed products, migrates carts and checks out direct items only',async()=>{
+ const {s,db,chat}=await setup();
+ const d=(await call(s,'products','POST',{name:'Ebook Uji',module:'digital',price:50000,stock:0,unlimitedStock:true})).data;
+ await call(s,'carts/'+customer,'PUT',{items:[{productId:d.id,quantity:1}]});
+ await changeBusiness(db,'retail');
+ const p=(await call(s,'products','POST',{name:'Kaos Uji',module:'retail',price:80000,stock:3})).data;
+ await call(s,'carts/'+customer,'PUT',{items:[{productId:p.id,quantity:1}]});
+ const food=(await call(s,'products','POST',{name:'Nasi Goreng',module:'restaurant',price:25000,stock:5})).data;
+ const house=(await call(s,'products','POST',{name:'Rumah Uji',module:'property',priceMode:'ask'})).data;
+ await changeBusiness(db,'retail',true);
+ assert.equal((await call(s,'products')).data.items.length,4);
+ const catalog=await chat('KATALOG TEKS');for(const name of ['Ebook Uji','Kaos Uji','Nasi Goreng','Rumah Uji'])assert.ok(catalog?.includes(name));
+ const cart=(await call(s,'carts/'+customer)).data;assert.equal(cart.items.length,2);
+ assert.equal(await s.get(catalogKey('cart',customer,'retail')),undefined);
+ assert.equal((await call(s,'carts/'+customer,'PUT',{items:[{productId:house.id,quantity:1}]})).status,409);
+ await call(s,'payment','PUT',{methods:[{kind:'bank',provider:'Test Bank',number:'123456789',holder:'Test'}]});
+ await chat('CARI Nasi Goreng');assert.match(await chat('BELI 1')??'',/masuk keranjang/);
+ assert.match(await chat('CHECKOUT')??'',/155.000/);assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
+ assert.equal((await call(s,'invoices')).data.items[0].total,155000);
+ assert.equal((await call(s,'products/'+food.id)).data.stock,4);
+ assert.equal((await call(s,'products/'+p.id)).data.stock,2);
+ assert.equal((await call(s,'products/'+d.id)).data.stock,0);
+ assert.equal((await call(s,'carts/'+customer)).data.items.length,0);
+});
+test('unified consultation uses selected product type and creates no invoice',async()=>{
+ const {s,db,chat}=await setup();
+ const p=(await call(s,'products','POST',{name:'Konsultasi Klinik',module:'clinic',priceMode:'ask'})).data;
+ await changeBusiness(db,'digital',true);
+ await call(s,'handoff-settings','PUT',{enabled:true,adminPhone:'6281111111111',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true});
+ assert.match(await chat('KATALOG')??'',/Konsultasi Klinik/);
+ assert.match(await chat('BELI 1')??'',/Minat.*tercatat/);
+ const rows=(await call(s,'inquiries?module=clinic')).data.items;
+ assert.equal(rows.length,1);assert.equal(rows[0].productId,p.id);
+ assert.equal((await call(s,'invoices')).data.items.length,0);
+});

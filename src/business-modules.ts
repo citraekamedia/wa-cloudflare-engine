@@ -9,11 +9,17 @@ export const MODULES={
  dealer:{label:'Dealer / Otomotif',item:'kendaraan',checkout:false,fields:[['brand','Merek'],['model','Model / tipe'],['year','Tahun'],['condition','Baru / bekas'],['transmission','Transmisi'],['mileage','Kilometer'],['location','Lokasi unit']]},
  finance:{label:'Finance / Pembiayaan',item:'layanan pembiayaan',checkout:false,fields:[['provider','Penyedia resmi'],['financeType','Jenis layanan'],['tenor','Informasi tenor'],['requirements','Syarat umum'],['terms','Informasi biaya / ketentuan']]},
  services:{label:'Jasa / Service',item:'layanan jasa',checkout:false,fields:[['package','Paket layanan'],['serviceArea','Area layanan'],['duration','Durasi / estimasi'],['booking','Cara membuat janji']]},
+ restaurant:{label:'Restoran / Kuliner',item:'menu makanan dan minuman',checkout:true,fields:[['menuType','Jenis menu'],['portion','Porsi / ukuran'],['ingredients','Komposisi'],['allergens','Informasi alergen'],['serving','Makan di tempat / bawa pulang'],['preparation','Estimasi penyajian']]},
+ clinic:{label:'Klinik / Kesehatan',item:'layanan klinik',checkout:false,fields:[['serviceType','Jenis layanan'],['specialty','Spesialisasi'],['location','Lokasi klinik'],['schedule','Jadwal layanan'],['booking','Cara pendaftaran']]},
+ pharmacy:{label:'Apotek',item:'produk apotek',checkout:false,fields:[['productType','Jenis produk'],['dosageForm','Bentuk sediaan'],['package','Kemasan'],['registration','Nomor izin edar'],['prescription','Ketentuan resep'],['pharmacist','Informasi konsultasi apoteker']]},
+ beauty:{label:'Salon / Kecantikan',item:'layanan kecantikan',checkout:false,fields:[['serviceType','Jenis perawatan'],['duration','Durasi'],['location','Lokasi'],['booking','Cara reservasi']]},
+ education:{label:'Pendidikan / Pelatihan',item:'program pendidikan',checkout:false,fields:[['program','Program'],['level','Tingkat'],['schedule','Jadwal'],['duration','Durasi'],['registration','Cara pendaftaran']]},
+ travel:{label:'Travel / Pariwisata',item:'paket perjalanan',checkout:false,fields:[['destination','Tujuan'],['duration','Durasi'],['schedule','Jadwal'],['includes','Fasilitas'],['booking','Cara reservasi']]},
  general:{label:'Lainnya / Umum',item:'penawaran',checkout:false,fields:[['specification','Spesifikasi'],['location','Lokasi / jangkauan'],['terms','Ketentuan']]}
 } as const;
 export type ModuleId=keyof typeof MODULES;
 export type PriceMode='fixed'|'from'|'ask';
-export type BusinessSettings={activeModule:ModuleId;revision:number};
+export type BusinessSettings={activeModule:ModuleId;revision:number;unified?:boolean};
 type Store=DurableObjectStorage|DurableObjectTransaction;
 const KEY='ec:business-module';
 export const defaultBusiness:BusinessSettings={activeModule:'digital',revision:0};
@@ -28,7 +34,16 @@ export const faqKey=(module:ModuleId)=>module==='digital'?'ec:faq':'ec:faq:'+mod
 export const memoryCustomer=(id:string,module:ModuleId)=>module==='digital'?id:id+':'+module;
 export const getBusiness=async(db:Store)=>await db.get<BusinessSettings>(KEY)??defaultBusiness;
 export const correctRevision=(value:{moduleRevision?:number}|undefined,cfg:BusinessSettings)=>!!value&&(value.moduleRevision??0)===cfg.revision;
-export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision;
+export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision&&!!a.unified===!!b.unified;
+export const visibleProduct=(p:Product,cfg:BusinessSettings)=>!!cfg.unified||productModule(p)===cfg.activeModule;
+export const checkoutEnabled=(cfg:BusinessSettings)=>!!cfg.unified||isDirectModule(cfg.activeModule);
+export const cartModule=(cfg:BusinessSettings):ModuleId=>cfg.unified?'digital':cfg.activeModule;
+export const purchasable=(p:Product,cfg:BusinessSettings)=>visibleProduct(p,cfg)&&isDirectModule(productModule(p));
+export async function visibleProductPage(db:Store,cfg:BusinessSettings,limit:number,cursor?:string){
+ if(!cfg.unified)return productPage(db,cfg.activeModule,limit,cursor);
+ const prefix='ec:product:';if(cursor&&!cursor.startsWith(prefix))throw Error('Invalid product cursor');
+ return db.list<Product>({prefix,limit,...(cursor?{startAfter:cursor}:{})});
+}
 export function productPrice(p:Product){
  if(p.priceMode==='ask')return productModule(p)==='finance'?'Info biaya: hubungi admin':'Harga: hubungi admin';
  const amount='Rp'+p.price.toLocaleString('id-ID');
@@ -53,10 +68,10 @@ export async function productPage(db:Store,module:ModuleId,limit:number,cursor?:
  if(cursor&&(!cursor.startsWith(prefix)||(module==='digital'&&cursor.startsWith('ec:product:zmod-'))))throw Error('Invalid product cursor');
  return db.list<Product>({prefix,limit,...(module==='digital'?{end:'ec:product:zmod-'}:{}),...(cursor?{startAfter:cursor}:{})});
 }
-export async function changeBusiness(db:DB,module:ModuleId){
+export async function changeBusiness(db:DB,module:ModuleId,unified?:boolean){
  return db.transaction(async tx=>{
-  const old=await getBusiness(tx);if(old.activeModule===module)return {settings:old,clearedFollowups:0,followupDisabled:false};
-  const next={activeModule:module,revision:old.revision+1};
+  const old=await getBusiness(tx);if(old.activeModule===module&&(unified===undefined||!!old.unified===unified))return {settings:old,clearedFollowups:0,followupDisabled:false};
+  const next:BusinessSettings={activeModule:module,revision:old.revision+1,...(unified??old.unified?{unified:true}:{})};
   const queue=await tx.get<unknown[]>('ec:fu-queue')??[],fu=await tx.get<FollowSettings>('ec:fu-settings');
   await tx.put(KEY,next);
   // Old scheduled messages may refer to the previous business. Stop them

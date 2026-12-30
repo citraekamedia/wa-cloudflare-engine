@@ -1,7 +1,7 @@
 name: Commerce verification
 on:
   push:
-    branches: ['feature/standard-commerce-checkout']
+    branches: ['feature/standard-commerce-checkout', 'feature/admin-cart-dashboard']
   pull_request:
     branches: [main]
 permissions:
