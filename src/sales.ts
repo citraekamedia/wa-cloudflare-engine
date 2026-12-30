@@ -396,6 +396,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    // Gemini may generate a referral without classifying the intent as unknown.
    // Route an actual referral through the same durable handoff mechanism.
    if(/(?:hubungi|menghubungi|hubungin|sambungkan|mengalihkan|teruskan|meneruskan|menunggu|menunggu bantuan|meminta bantuan)\s+(?:(?:tim|ke|dengan|bantuan)\s+)*(?:admin|cs|customer service|operator)|(?:admin|tim kami|customer service)\s+(?:kami\s+)?akan\s+(?:segera\s+)?(?:membantu|menghubungi|menjawab|menindaklanjuti)|(?:belum|tidak)\s+(?:bisa|dapat|mampu)\s+(?:menjawab|memahami)/i.test(intent.reply))return escalate(fallback);
+   if((bot.fallback?.trim()&&norm(intent.reply)===norm(bot.fallback))||/(?:belum|tidak)\s+(?:diberi|diberikan|memiliki|mempunyai)\s+(?:kewenangan|wewenang|otoritas)|(?:mohon|harap|silakan)\s+tunggu\s+(?:untuk\s+)?(?:dibalas|dijawab|dihubungi)\s+(?:oleh\s+)?(?:admin|cs|customer service)/i.test(intent.reply))return escalate(fallback);
    return intent.reply;
   }
   if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
