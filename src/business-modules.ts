@@ -19,7 +19,7 @@ export const MODULES={
 } as const;
 export type ModuleId=keyof typeof MODULES;
 export type PriceMode='fixed'|'from'|'ask';
-export type BusinessSettings={activeModule:ModuleId;revision:number};
+export type BusinessSettings={activeModule:ModuleId;revision:number;unified?:boolean};
 type Store=DurableObjectStorage|DurableObjectTransaction;
 const KEY='ec:business-module';
 export const defaultBusiness:BusinessSettings={activeModule:'digital',revision:0};
@@ -34,7 +34,13 @@ export const faqKey=(module:ModuleId)=>module==='digital'?'ec:faq':'ec:faq:'+mod
 export const memoryCustomer=(id:string,module:ModuleId)=>module==='digital'?id:id+':'+module;
 export const getBusiness=async(db:Store)=>await db.get<BusinessSettings>(KEY)??defaultBusiness;
 export const correctRevision=(value:{moduleRevision?:number}|undefined,cfg:BusinessSettings)=>!!value&&(value.moduleRevision??0)===cfg.revision;
-export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision;
+export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision&&!!a.unified===!!b.unified;
+export const visibleProduct=(p:Product,cfg:BusinessSettings)=>!!cfg.unified||productModule(p)===cfg.activeModule;
+export async function visibleProductPage(db:Store,cfg:BusinessSettings,limit:number,cursor?:string){
+ if(!cfg.unified)return productPage(db,cfg.activeModule,limit,cursor);
+ const prefix='ec:product:';if(cursor&&!cursor.startsWith(prefix))throw Error('Invalid product cursor');
+ return db.list<Product>({prefix,limit,...(cursor?{startAfter:cursor}:{})});
+}
 export function productPrice(p:Product){
  if(p.priceMode==='ask')return productModule(p)==='finance'?'Info biaya: hubungi admin':'Harga: hubungi admin';
  const amount='Rp'+p.price.toLocaleString('id-ID');
