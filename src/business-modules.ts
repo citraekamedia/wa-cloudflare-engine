@@ -1,3 +1,4 @@
+import {promotionPrice} from './promotion.ts';
 // Dedicated installation: exactly one active catalog mode. Old products
 // without a module are digital. No migration or destructive data rewrite.
 import type {DB,Product} from './commerce.ts';
@@ -31,7 +32,9 @@ export const correctRevision=(value:{moduleRevision?:number}|undefined,cfg:Busin
 export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision;
 export function productPrice(p:Product){
  if(p.priceMode==='ask')return productModule(p)==='finance'?'Info biaya: hubungi admin':'Harga: hubungi admin';
- const amount='Rp'+p.price.toLocaleString('id-ID');
+ const pricing=promotionPrice(p);
+ const amount='Rp'+pricing.unitPrice.toLocaleString('id-ID');
+ if(pricing.discount>0)return '~Rp'+p.price.toLocaleString('id-ID')+'~ → '+amount+' (Promo)';
  return productModule(p)==='finance'?'Info biaya '+(p.priceMode==='from'?'mulai ':'')+amount:p.priceMode==='from'?'Mulai '+amount:amount;
 }
 export function moduleDetails(p:Product){
