@@ -9,7 +9,7 @@ import {authStore} from './auth.ts';
 import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,type Outgoing,type DeliveryState} from './stability.ts';
-import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type NoticeSender,type Bot,type Incoming as InboxMessage} from './commerce.ts';
+import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
@@ -156,6 +156,16 @@ export class WhatsAppSession {
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true});
+       // Final reply guard: catalog misses and FAQ replies can also contain the configured fallback.
+       if(reply&&!follow.handled&&!handoff){
+        const bot=await this.ctx.storage.get<Bot>('ec:bot');
+        const normalize=(v:string)=>v.trim().replace(/\s+/g,' ').toLowerCase();
+        const configured=bot?.fallback?.trim();
+        if((configured&&normalize(reply)===normalize(configured))||/(?:belum|tidak)\s+(?:diberi|diberikan|memiliki|mempunyai)\s+(?:kewenangan|wewenang|otoritas)|(?:mohon|harap|silakan)\s+tunggu\s+(?:untuk\s+)?(?:dibalas|dijawab|dihubungi)\s+(?:oleh\s+)?(?:admin|cs|customer service)/i.test(reply)){
+         const h=await requestHandoff(this.ctx.storage,customerIdOf(item),'fallback');
+         handoff=!!h;await this.log(handoff?'handoff_final_reply_opened':'handoff_final_reply_skipped');
+        }
+       }
        if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),'auto').catch(()=>this.log('handoff_notice_failed')));
        // A human may have taken over during Gemini generation. Recheck before
        // transport; never interrupt explicit invoice/payment/opt-out commands.
