@@ -35,5 +35,5 @@ export function incomingMediaCaption(message:WAMessageContent|null|undefined){
  const c=unwrap(message);return c?.imageMessage?.caption??c?.videoMessage?.caption??c?.documentMessage?.caption;
 }
 export function isCatalogRequest(text:string){
- return /^(?:katalog(?:\s+(?:foto|teks))?|catalog|kategori(?:\s+.+)?|lanjut|lihat lainnya|produk berikutnya|produk|lihat\s+katalog|(?:foto|detail|cari)\s+.+|waec:.*)$/i.test(text.trim());
+ return /^(?:katalog(?:\s+(?:foto|teks))?|catalog|kategori(?:\s+.+)?|lanjut|belanja lagi|lihat lainnya|produk berikutnya|produk|lihat\s+katalog|(?:foto|detail|cari)\s+.+|waec:.*)$/i.test(text.trim());
 }
