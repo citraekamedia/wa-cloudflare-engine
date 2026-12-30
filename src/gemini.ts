@@ -32,7 +32,9 @@ async function geminiRequest(url:string,secret:string,method:'GET'|'POST',payloa
  const timer=setTimeout(()=>controller.abort(),timeoutMs);
  const elapsed=()=>Math.max(0,Date.now()-start);
  try{
-  const r=await request(url,{method,headers:{'Content-Type':'application/json','x-goog-api-key':secret.trim()},...(method==='POST'?{body:JSON.stringify(payload)}:{}),redirect:'error',signal:controller.signal});
+  // Older Workers compatibility dates reject redirect:error before sending.
+  // Never follow redirects: a 3xx response fails the explicit !r.ok check.
+  const r=await request(url,{method,headers:{'Content-Type':'application/json','x-goog-api-key':secret.trim()},...(method==='POST'?{body:JSON.stringify(payload)}:{}),redirect:'manual',signal:controller.signal});
   if(!r.ok){try{await r.body?.cancel()}catch{}return {ok:false,reason:'http',code:r.status,elapsedMs:elapsed()} as AIFailure}
   const raw=await r.text();
   if(raw.length>65536)return {ok:false,reason:'invalid_response',elapsedMs:elapsed()} as AIFailure;

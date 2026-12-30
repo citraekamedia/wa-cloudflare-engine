@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.9 — experimental
+# WA Cloudflare Engine v0.3.10 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -153,3 +153,6 @@ Default and pinned model: gemini-3.5-flash-lite. Configure GEMINI_API_KEY as a r
 
 ## v0.3.9 — Gemini connectivity diagnostics
 The generation timeout is 25 seconds; model metadata connectivity test uses GET with a 12-second timeout, no generation. Both share the existing request cap. Timeout, network and HTTP errors are distinguished without exposing credentials.
+
+## v0.3.10 — Workers fetch redirect compatibility
+Gemini metadata and generation requests use redirect: manual and reject all non-2xx responses; webhook follows the same rule. Workers compatibility date 2026-12-01 predates default redirect:error support (2026-12-22). No credential, migration or runtime date changes.

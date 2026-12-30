@@ -11,7 +11,7 @@ export async function emitWebhook(event:CommerceEvent,url?:string,secret?:string
  const mac=await crypto.subtle.sign('HMAC',key,encoder.encode(timestamp+'.'+body));
  const signature=[...new Uint8Array(mac)].map(x=>x.toString(16).padStart(2,'0')).join('');
  try{
-  const response=await request(dest,{method:'POST',headers:{'Content-Type':'application/json','X-WA-Event-ID':event.id,'X-WA-Timestamp':timestamp,'X-WA-Signature':'sha256='+signature},body,redirect:'error',signal:AbortSignal.timeout(5000)});
+  const response=await request(dest,{method:'POST',headers:{'Content-Type':'application/json','X-WA-Event-ID':event.id,'X-WA-Timestamp':timestamp,'X-WA-Signature':'sha256='+signature},body,redirect:'manual',signal:AbortSignal.timeout(5000)});
   await response.body?.cancel();return response.ok?'accepted':'failed';
  }catch{return 'failed'}
 }

@@ -58,7 +58,7 @@ test('incoming capture deduplicates, LID never treated as telephone, chatbot opt
 test('webhook disabled until configured, rejects insecure URL and authenticates body',async()=>{
  const event={id:'e1',type:'message.incoming' as const,at:1234,data:{id:'m1',jid:'test@lid',text:'test',receivedAt:1234}};
  let called=0;
- const mock=async(_url:any,opts:any)=>{called++;assert.equal(opts.redirect,'error');assert.match(opts.headers['X-WA-Signature'],/^sha256=[0-9a-f]{64}$/);assert.equal(JSON.parse(opts.body).id,'e1');return new Response(null,{status:204})};
+ const mock=async(_url:any,opts:any)=>{called++;assert.equal(opts.redirect,'manual');assert.match(opts.headers['X-WA-Signature'],/^sha256=[0-9a-f]{64}$/);assert.equal(JSON.parse(opts.body).id,'e1');return new Response(null,{status:204})};
  assert.equal(await emitWebhook(event,undefined,undefined,mock as typeof fetch),'disabled');
  assert.equal(await emitWebhook(event,'http://example.test','x'.repeat(32),mock as typeof fetch),'invalid');
  assert.equal(await emitWebhook(event,'https://example.test','x'.repeat(32),mock as typeof fetch),'accepted');
@@ -198,10 +198,20 @@ test('Gemini shared free cap, cooldown and missing secret are bounded',async()=>
 
 test('Gemini connectivity tests GET metadata, detects HTTP, network and timeout independently',async()=>{
  const config={GEMINI_API_KEY:' local-test-key '};
- const getMock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL);assert.equal(opts.method,'GET');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');assert.equal(opts.body,undefined);return Response.json({name:'models/'+GEMINI_MODEL,supportedGenerationMethods:['generateContent']})};
+ const getMock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL);assert.equal(opts.method,'GET');assert.equal(opts.redirect,'manual');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');assert.equal(opts.body,undefined);return Response.json({name:'models/'+GEMINI_MODEL,supportedGenerationMethods:['generateContent']})};
  const success=await probeGeminiModel(config,getMock as typeof fetch);assert.equal(success.ok,true);
  const http=await converse('Halo',config,{},async()=>new Response(null,{status:403}));assert.equal(http.ok,false);if(!http.ok){assert.equal(http.reason,'http');assert.equal(http.code,403)}
  const network=await converse('Halo',config,{},async()=>{throw new TypeError('DNS lookup failed')});assert.equal(network.ok,false);if(!network.ok){assert.equal(network.reason,'network');assert.equal(network.networkKind,'dns')}
  const timeout=await converse('Halo',config,{},async(_url,opts)=>new Promise((_resolve,reject)=>opts?.signal?.addEventListener('abort',()=>reject(new Error('aborted')))),5);
  assert.equal(timeout.ok,false);if(!timeout.ok)assert.equal(timeout.reason,'timeout');
+});
+
+test('Gemini and webhook do not follow redirect responses or forward credentials',async()=>{
+ let calls=0;
+ const fake=async(_url:any,opts:any)=>{calls++;assert.equal(opts.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/redirect'}})};
+ const config={GEMINI_API_KEY:'local-test-key'};
+ const meta=await probeGeminiModel(config,fake as typeof fetch);assert.equal(meta.ok,false);if(!meta.ok){assert.equal(meta.reason,'http');assert.equal(meta.code,302)}
+ const gen=await converse('Halo',config,{},fake as typeof fetch);assert.equal(gen.ok,false);if(!gen.ok)assert.equal(gen.code,302);
+ assert.equal(await emitWebhook({id:'e',type:'message.incoming',at:1,data:{id:'m',jid:'test@lid',text:'test',receivedAt:1}},'https://example.invalid','x'.repeat(32),fake as typeof fetch),'failed');
+ assert.equal(calls,3);
 });

@@ -150,3 +150,21 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   connectivity route, missing-key path with no quota use, media and carousel
   probes. No real Google request, no live API response or deployed production
   verification; the original network failure cause remains unconfirmed.
+
+## v0.3.10 — Workers fetch redirect compatibility (2026-12-30)
+- User reports both Gemini metadata and generation "network other · 0.0
+  detik". Runtime compatibility date 2026-12-01 predates the default
+  fetch_redirect_error flag (2026-12-22). Cloudflare docs describe immediate
+  rejection before network I/O with redirect:error on the earlier date.
+- Reproduced in actual local workerd: constructing Request with redirect:error
+  throws TypeError, redirect:manual succeeds. Changed Gemini and webhook to
+  manual with explicit non-2xx rejection (no credential forwarding).
+- 48 unit tests passed; TypeScript passed; Wrangler dry-run
+  9066.80 KiB upload / 1440.62 KiB gzip.
+- Four extra workerd regression checks passed using the pinned Miniflare and
+  local outbound service simulation: reproduce old option, metadata GET,
+  generation POST, and reject 302 without following it. Reproduce locally
+  with node scripts/test-gemini-runtime.mjs (no real network or key).
+- No real provider key/request, deployed worker, or WhatsApp AI reply verified.
+  Production may have additional issues after this fix. Existing compatibility
+  date, sessions, credentials, migration, watchdog and Free plan unchanged.
