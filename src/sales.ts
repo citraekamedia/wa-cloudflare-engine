@@ -238,7 +238,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return (fallback||bot.handoffReply?.trim()||'Maaf, Kak. Admin kami akan membantu.')+'\nChatbot dijeda sementara. Ketik BOT untuk kembali.';
  };
  // Explicit payment reports are recorded even during handoff, never sent to AI.
- const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-[a-f0-9]{16}))?[.!]?$/.exec(input);
+ const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-(?:[0-9]{8}|[a-f0-9]{16})))?[.!]?$/.exec(input);
  if(paid){
   const order=await claimInvoice(db,id,paid[1]);
   if(!order?.invoice)return 'Invoice tidak ditemukan untuk chat ini, Kak. Silakan hubungi ADMIN.';
