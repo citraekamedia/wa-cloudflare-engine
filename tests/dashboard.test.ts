@@ -49,3 +49,29 @@ test('combined overview is used when available',async()=>{
  const {read,calls}=harness({'/health':()=>Response.json({ok:true,version:'0.3.1'}),'/api/v1/overview':()=>Response.json({status:{status:'online'},events:[],messages:[]})});
  assert.equal((await read()).status.status,'online');assert.equal(calls.includes('/status'),false);
 });
+
+function photoHarness(responses:Record<string,(method:string)=>Response>){
+ const calls:string[]=[];
+ const el:any={addEventListener(){},textContent:'',className:''};
+ class LocalFileReader{
+  result='';onload?:()=>void;onerror?:()=>void;
+  readAsDataURL(blob:Blob){blob.arrayBuffer().then(bytes=>{this.result='data:image/jpeg;base64,'+Buffer.from(bytes).toString('base64');this.onload?.()},()=>this.onerror?.())}
+ }
+ const context={document:{getElementById:()=>el,addEventListener(){}},window:{addEventListener(){}},FileReader:LocalFileReader,fetch:async(path:string,opt:{method?:string})=>{calls.push((opt?.method??'GET')+' '+path);return responses[path]?.(opt?.method??'GET')??Response.json({error:'Not found'},{status:404})}};
+ const save=runInNewContext(dashboardJs+'\n;savePhoto',context) as (id:string,photo:{image:string;thumbnail:string})=>Promise<Blob>;
+ return {calls,save};
+}
+test('photo upload success requires reading bytes back plus product metadata',async()=>{
+ const bytes=Buffer.from([255,216,1,2,3,4,5,6,7,8,255,217]);
+ const path='/api/v1/products/test/image';
+ const {calls,save}=photoHarness({'/health':()=>Response.json({ok:true,version:'0.3.5'}),[path]:(method)=>method==='PUT'?Response.json({hasImage:true}):new Response(bytes,{headers:{'Content-Type':'image/jpeg'}}),'/api/v1/products/test':()=>Response.json({hasImage:true})});
+ const blob=await save('test',{image:bytes.toString('base64'),thumbnail:'test'});assert.equal(blob.size,12);
+ assert.ok(calls.includes('PUT '+path));assert.ok(calls.includes('GET '+path));assert.ok(calls.includes('GET /api/v1/products/test'));
+});
+test('photo upload does not report success when server readback differs or is missing',async()=>{
+ const bytes=Buffer.from([255,216,1,2,3,4,5,6,7,8,255,217]),path='/api/v1/products/test/image';
+ const h=photoHarness({'/health':()=>Response.json({ok:true,version:'0.3.5'}),[path]:(method)=>method==='PUT'?Response.json({hasImage:true}):new Response(bytes,{headers:{'Content-Type':'image/jpeg'}})});
+ await assert.rejects(h.save('test',{image:'different',thumbnail:'test'}),/verifikasi ulang gagal/);
+ const missing=photoHarness({'/health':()=>Response.json({ok:true,version:'0.3.5'}),[path]:(method)=>method==='PUT'?Response.json({hasImage:true}):Response.json({error:'Not found'},{status:404})});
+ await assert.rejects(missing.save('test',{image:bytes.toString('base64'),thumbnail:'test'}),/HTTP 404/);
+});

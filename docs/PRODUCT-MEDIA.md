@@ -1,13 +1,15 @@
-# v0.3.4 — Product Photo Catalog Preview
+# v0.3.5 — Product Photo Catalog Preview
 User confirmed text chatbot reply received. This release adds opt-in photo
 catalog sending as individual WhatsApp image messages with captions, not the
 native WhatsApp Business product/carousel card UI.
 
 ## Test on a linked test account
-1. Wait for v0.3.4 deployment and use existing API_TOKEN. In Uji katalog
+1. Wait for v0.3.5 deployment and use existing API_TOKEN. In Uji katalog
    ecommerce create a test product, select JPG/PNG/WebP file (up to 10 MB)
    or use Muat produk and the file input next to an existing product.
-2. The browser converts to JPEG up to 1200 px and 512 KiB, with a small
+2. For an existing product, click Simpan Foto after selecting a file. Wait for
+   the verified save confirmation and preview; Lihat Foto reads saved bytes.
+   The browser converts to JPEG up to 1200 px and 512 KiB, with a small
    JPEG thumbnail up to 160 px and 24 KiB. Original file is not uploaded.
 3. Under Uji chatbot penjualan click Muat pengaturan, enable chatbot and
    Kirim foto katalog, then save. Both features are opt-in. Use test account.

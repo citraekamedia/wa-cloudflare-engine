@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.4 — experimental
+# WA Cloudflare Engine v0.3.5 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -138,3 +138,6 @@ KATALOG or FOTO 1 from a consenting test number. Private JPEG storage in existin
 SQLite DO, bounded image size, local media encryption/protobuf probe, Workers
 fetch upload adapter and conservative media rate cap. Real WhatsApp media
 upload and recipient display require live testing. No paid resources created.
+
+## v0.3.5 — Photo save verification
+Pilih foto untuk produk, klik **Simpan Foto**, lalu tunggu konfirmasi tersimpan dan terverifikasi. Foto dibaca kembali dari Durable Object dan diperiksa sebelum preview ditampilkan. Gunakan **Lihat Foto** untuk memeriksa produk yang sudah tersimpan. Lihat [panduan foto](docs/PRODUCT-MEDIA.md).

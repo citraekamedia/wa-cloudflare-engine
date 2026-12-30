@@ -76,3 +76,14 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   preservation, catalogImages setting, health and existing storage probe.
 - No real WhatsApp upload in local tests, no actual recipient photo verified.
   No session/token/migration/cron changes, no paid services/new external storage.
+
+## v0.3.5 — Photo save verification (2026-12-30)
+- User reported photo not saved; production root cause not confirmed. Explicit
+  save, readback byte comparison, metadata verification, authenticated preview,
+  and storage diagnostics added.
+- 39 unit tests passed; TypeScript passed; Wrangler dry-run 9048.62 KiB upload /
+  1435.48 KiB gzip.
+- 13 local workerd HTTP checks passed, including 492261-byte JPEG upload and
+  exact readback, metadata, logs, unauthorized access, deletion and media probe.
+- Live deployment, user image and actual WhatsApp delivery remain unverified.
+  Existing session, API_TOKEN, SQLite migration, and Free-only configuration retained.
