@@ -597,7 +597,7 @@ test('bank and wallet settings validate, and BELI creates one pending invoice wi
  assert.match(await reply('INVOICE')??'',/000000001/);assert.doesNotMatch(await reply('INVOICE')??'',/000000003/);
  assert.match(await reply('SUDAH BAYAR '+code,'456@lid')??'',/tidak ditemukan/);
  assert.equal((await call(db,'orders/'+order.id)).data.invoice.claimedAt,undefined);
- assert.match(await reply('SUDAH BAYAR '+code)??'',/menunggu verifikasi/);
+ assert.match(await reply('SUDAH BAYAR '+code)??'',/teruskan ke Admin/);
  const claimed=(await call(db,'orders/'+order.id)).data;assert.equal(claimed.status,'pending');assert.ok(claimed.invoice.claimedAt);
  await reply('SUDAH BAYAR '+code);assert.equal((await call(db,'orders/'+order.id)).data.invoice.claimedAt,claimed.invoice.claimedAt);
  assert.equal(aiCalls,0);
