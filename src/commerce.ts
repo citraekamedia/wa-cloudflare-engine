@@ -168,6 +168,18 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    }
    if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
   }
+  if(resource==='carts'&&!id&&method==='GET'){
+   const cfg=await getBusiness(db);if(!isDirectModule(cfg.activeModule))return json({items:[],nextCursor:null,module:cfg.activeModule});
+   const prefix='ec:cart:',limit=Math.min(20,limitFrom(url)),cursor=url.searchParams.get('cursor');
+   if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');
+   const pairs=[...await db.list<Cart>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})})];
+   const items=await Promise.all(pairs.slice(0,limit).filter(([k,c])=>c.items?.length&&k===catalogKey('cart',c.customerId,cfg.activeModule)).map(async([,c])=>{
+    const customer=await db.get<Customer>(key('customer',c.customerId));
+    const lines=await Promise.all(c.items.map(async line=>{const p=await db.get<Product>(key('product',line.productId));const available=!!p&&productModule(p)===cfg.activeModule&&productAvailable(p,line.quantity);return {productId:line.productId,name:p?.name??'Produk tidak ditemukan',quantity:line.quantity,price:p?.price??0,available}}));
+    return {customerId:c.customerId,name:customer?.name??'',phone:customer?.phone??'',updatedAt:c.updatedAt,items:lines,total:lines.reduce((n,l)=>n+l.price*l.quantity,0)};
+   }));
+   return json({items,nextCursor:pairs.length>limit?pairs[limit-1][0]:null,module:cfg.activeModule});
+  }
   if(resource==='carts'&&id&&!action){
    ensureId(id);await requireCustomer(db,id);
    if(method==='GET'){const cfg=await getBusiness(db);if(!isDirectModule(cfg.activeModule))return json({customerId:id,items:[],updatedAt:0});return json(await db.get<Cart>(catalogKey('cart',id,cfg.activeModule))??{customerId:id,items:[],updatedAt:0})}
