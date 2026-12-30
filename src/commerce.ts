@@ -182,11 +182,11 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
   }
   if(resource==='carts'&&id&&!action){
    ensureId(id);await requireCustomer(db,id);
-   if(method==='GET'){const cfg=await getBusiness(db);if(!checkoutEnabled(cfg))return json({customerId:id,items:[],updatedAt:0});return json(await db.get<Cart>(catalogKey('cart',id,cartModule(cfg)))??{customerId:id,items:[],updatedAt:0})}
+   if(method==='GET'){const cfg=await getBusiness(db);if(!checkoutEnabled(cfg))return json({customerId:id,items:[],updatedAt:0});return json(await db.transaction(tx=>readShoppingCart(tx,id,cfg))??{customerId:id,items:[],updatedAt:0})}
    if(method==='PUT'){const v=await body(req),items=validateItems(v.items);const cart=await db.transaction(async tx=>{
     const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan keranjang.');
     for(const line of items){const p=await tx.get<Product>(key('product',line.productId));if(!p||!purchasable(p,cfg)||!productAvailable(p,line.quantity))return fail(409,'Produk tidak tersedia pada modul aktif.')}
-    const row={customerId:id,items,updatedAt:Date.now()};await tx.put(catalogKey('cart',id,cartModule(cfg)),row);return row;
+    await readShoppingCart(tx,id,cfg);const row={customerId:id,items,updatedAt:Date.now()};await tx.put(catalogKey('cart',id,cartModule(cfg)),row);await tx.delete(catalogKey('quote',id,cartModule(cfg)));return row;
    });return json(cart)}
   }
   if(resource==='payment'&&!id){
@@ -366,9 +366,26 @@ export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
 }
 
 export const customerIdOf=(item:Incoming)=>item.phone?'pn-'+item.phone:'lid-'+item.jid.split('@')[0].split(':')[0];
+// Merge legacy per-type carts lazily, in the same transaction as checkout.
+export async function readShoppingCart(tx:DurableObjectTransaction,customerId:string,cfg:BusinessSettings):Promise<Cart|undefined>{
+ const k=catalogKey('cart',customerId,cartModule(cfg)),base=await tx.get<Cart>(k);
+ if(!cfg.unified)return base;
+ const legacyKeys=(Object.keys(MODULES) as ModuleId[]).filter(m=>m!=='digital'&&isDirectModule(m)).map(m=>catalogKey('cart',customerId,m));
+ const legacy=await Promise.all(legacyKeys.map(async key=>({key,cart:await tx.get<Cart>(key)})));
+ const existing=legacy.filter(row=>row.cart);
+ if(!existing.length)return base;
+ const items=new Map<string,number>();
+ for(const cart of [base,...existing.map(row=>row.cart)])for(const line of cart?.items??[])items.set(line.productId,(items.get(line.productId)??0)+line.quantity);
+ if(items.size>20||[...items.values()].some(q=>q>100))return fail(409,'Keranjang lama melebihi batas gabungan. Hubungi admin; data keranjang tetap tersimpan.');
+ const merged:Cart={customerId,items:[...items].map(([productId,quantity])=>({productId,quantity})),updatedAt:Math.max(base?.updatedAt??0,...existing.map(row=>row.cart!.updatedAt))};
+ await tx.put(k,merged);
+ await tx.delete(catalogKey('quote',customerId,cartModule(cfg)));
+ for(const row of existing)await tx.delete(row.key);
+ return merged;
+}
 export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cfg?:BusinessSettings):Promise<{items:OrderLine[];total:number}>{
  cfg??=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
- const cart=await tx.get<Cart>(catalogKey('cart',customerId,cartModule(cfg)));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
+ const cart=await readShoppingCart(tx,customerId,cfg);if(!cart||cart.items.length===0)return fail(409,'Cart empty');
  const lines:OrderLine[]=[];let total=0;
  for(const line of cart.items){
   const p=await tx.get<Product>(key('product',line.productId));
