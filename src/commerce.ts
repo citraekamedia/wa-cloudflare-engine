@@ -408,8 +408,15 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  if(!payment.methods.length)return fail(409,'Payment methods not configured');
  const actual=await cartQuote(tx,customerId,cfg);
  if(actual.items.reduce((n,line)=>n+line.name.length+60,0)>950)return fail(409,'Invoice too long');
- const code='INV-'+crypto.randomUUID().replaceAll('-','').slice(0,16).toUpperCase();
- if(await tx.get(key('invoice-code',code)))return fail(409,'Invoice code collision');
+ const sequenceKey='ec:invoice-sequence';
+ const last=await tx.get<number>(sequenceKey)??0;
+ if(!Number.isSafeInteger(last)||last<0||last>=99_999_999)return fail(409,'Nomor urut invoice tidak tersedia');
+ let next=last+1,code='INV-'+String(next).padStart(8,'0');
+ while(await tx.get(key('invoice-code',code))){
+  if(next>=99_999_999)return fail(409,'Nomor urut invoice habis');
+  code='INV-'+String(++next).padStart(8,'0');
+ }
+ await tx.put(sequenceKey,next);
  const invoice:Invoice={code,payment,storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const order=await persistOrder(tx,customerId,actual,invoice,cfg);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
