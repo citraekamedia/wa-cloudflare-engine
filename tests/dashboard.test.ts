@@ -84,7 +84,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.6.4'});
+  if(url==='/status')return Response.json({backendVersion:'0.6.5'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -151,7 +151,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
-  if(path==='/status')return Response.json({backendVersion:'0.6.4'});
+  if(path==='/status')return Response.json({backendVersion:'0.6.5'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -166,7 +166,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
 test('reset session requires an explicit dashboard confirmation and the matching disconnected backend',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,removeAttribute(){},listeners:{} as Record<string,Function>,addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- let approved=false,enabled=false,version='0.6.4';
+ let approved=false,enabled=false,version='0.6.5';
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>approved,fetch:async(path:string,opt:any)=>{requests.push({path,method:opt?.method??'GET',body:opt?.body?JSON.parse(opt.body):undefined});
  if(path==='/health')return Response.json({ok:true,version});
  if(path==='/status')return Response.json({backendVersion:version,enabled});
@@ -176,8 +176,8 @@ test('reset session requires an explicit dashboard confirmation and the matching
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('reset-session').listeners.click();assert.equal(requests.filter(r=>r.path==='/session/reset').length,0);
  approved=true;enabled=true;await assert.rejects(get('reset-session').listeners.click(),/Disconnect/);
- enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.6.4/);
- version='0.6.4';await get('reset-session').listeners.click();
+ enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.6.5/);
+ version='0.6.5';await get('reset-session').listeners.click();
  assert.deepEqual(requests.filter(r=>r.path==='/session/reset'),[{path:'/session/reset',method:'POST',body:{confirm:'RESET_SESSION'}}]);
  assert.match(get('notice').textContent,/Klik Connect/);
  assert.ok(!requests.some(r=>r.path==='/start')); // never auto connect
@@ -191,7 +191,7 @@ test('sidebar pages and AI subtabs preserve existing forms, IDs, and draft state
  for(const id of ['product-form','bot-form','send-form','faq-save','probe','card-probe','reset-session','logs','delivery'])assert.ok(ids.includes(id));
  const nodes=new Map<string,any>(),calls:string[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,attrs:{} as Record<string,string>,listeners:{} as Record<string,Function>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.6.4'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.6.5'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
  const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({showPage,selectAiTab})',ctx);
  ui.showPage('dashboard',false);
  assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['dashboard']);

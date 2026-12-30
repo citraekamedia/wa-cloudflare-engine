@@ -138,7 +138,7 @@ test('catalog photo plan is opt-in, bounded to 2 and explicit detail uses prior 
  const photos:CatalogPhoto[]=[];await salesReply(store,item,{},photos);assert.equal(photos.length,0);
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
  await salesReply(store,item,{},photos);assert.equal(photos.length,2);
- const detail:CatalogPhoto[]=[];await salesReply(store,{...item,text:'FOTO 3'},{},detail);assert.equal(detail.length,1);assert.equal(detail[0].number,3);
+ const detail:CatalogPhoto[]=[];await salesReply(store,{...item,text:'FOTO 2'},{},detail);assert.equal(detail.length,1);assert.equal(detail[0].number,2);
  for(let i=0;i<100;i++)assert.equal(await reserveMediaQuota(store),true);
  assert.equal(await reserveMediaQuota(store),false);
 });
@@ -494,4 +494,35 @@ test('full description is shown only in selected detail, not in text, photo or c
  const detail=await salesReply(store,{...item,text:'waec:detail:'+choices[1].selectionToken+':2'},{},detailMedia);
  assert.match(detail??'',/AKHIR DESKRIPSI/);assert.match(detail??'',/BELI 2/);assert.equal(detailMedia.length,0);
  assert.match(await salesReply(store,{...item,jid:'different@lid',text:'waec:detail:'+choices[1].selectionToken+':2'})??'',/Pilihan tidak tersedia/);
+});
+
+test('category carousel pagination spans all matching records, keeps each page bounded and invalidates previous card tokens',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'page065',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
+ const image={bytes:new Uint8Array([1]),thumbnail:new Uint8Array([1]),width:16,height:16};
+ for(let i=0;i<110;i++){
+  const id=String(i).padStart(3,'0');
+  await store.put('ec:product:'+id,{id,name:'Product '+id,category:i<103?'Software':'Ebook',description:'long description',price:299000,stock:1,active:true,hasImage:true,updatedAt:1});
+  await store.put('ec:image:'+id,image);
+ }
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
+ assert.match(await salesReply(store,{...item,text:'KATEGORI'})??'',/Software/);
+ const seen=new Set<string>();let oldToken:string|undefined;
+ for(let page=0;page<35;page++){
+  const choices:CatalogPhoto[]=[];
+  const reply=await salesReply(store,{...item,text:page===0?'KATEGORI Software':'LANJUT'},{},choices);
+  assert.ok(choices.length<=3);assert.doesNotMatch(reply??'',/15 menit|Ebook|long description/);
+  for(const choice of choices){assert.ok(!seen.has(choice.productId));seen.add(choice.productId);assert.match((await nextCatalogImage(store,choice))?.caption??'',/Kategori: Software/)}
+  if(page===0){oldToken=choices[0].selectionToken;const selection=await store.get<any>('ec:selection:lid-123');assert.ok(selection.expiresAt>Date.now()+23*60*60_000)}
+  if(page===1)assert.match(await salesReply(store,{...item,text:'waec:detail:'+oldToken+':1'})??'',/Pilihan tidak tersedia/);
+ }
+ assert.equal(seen.size,103);
+ assert.match(await salesReply(store,{...item,text:'LANJUT'})??'',/semua pilihan/);
+ const next:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATEGORI Ebook'},{},next);assert.equal(next.length,0); // first scan has no Ebook
+ const ebooks:CatalogPhoto[]=[];await salesReply(store,{...item,text:'LANJUT'},{},ebooks);assert.equal(ebooks.length,3);assert.ok(ebooks.every(p=>Number(p.productId)>=103));
+});
+test('mixed photo page falls back to text without hiding a product',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'mixed',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
+ for(const [id,hasImage] of [['a',true],['b',false]] as const)await store.put('ec:product:'+id,{id,name:'Produk '+id,description:'',category:'Software',price:1,stock:1,active:true,hasImage,updatedAt:1});
+ const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,0);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
 });

@@ -20,7 +20,6 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
  }
  const interactiveMessage=await buildInteractiveMessage({
   body:'Geser untuk melihat produk.',
-  footer:'15 menit · Ketik KATALOG FOTO jika slider tidak tampil.',
   carousel:{cards:items.map(({choice,media})=>({
    header:{image:media.image},body:media.caption.slice(0,650),
    buttons:choice.salesCard?salesButtons(choice):[{type:'quick_reply',id:'waec:detail:'+choice.selectionToken+':'+choice.number,text:'Lihat Detail'},
@@ -45,7 +44,6 @@ export async function buildCatalogCard(item:CarouselItem,upload:MessageContentGe
  if(!stillOnline())throw Error('Card connection unavailable');
  const interactiveMessage=await buildInteractiveMessage({
   header:{image:media.image},body:media.caption.slice(0,650),
-  footer:'15 menit · Jika tombol tidak tampil: DETAIL '+choice.number,
   nativeFlow:{messageVersion:1,buttons:choice.salesCard?salesButtons(choice):[1,2,3].map(quantity=>({type:'quick_reply' as const,id:'waec:add:'+choice.selectionToken+':'+choice.number+':'+quantity,text:'Tambah '+quantity}))}
  },async()=>prepared);
  const content={interactiveMessage},bizNode=getBizNodeForMessage(content);

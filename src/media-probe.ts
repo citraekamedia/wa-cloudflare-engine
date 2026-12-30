@@ -31,7 +31,7 @@ export async function probeCarousel(){
  const cards=decoded.interactiveMessage?.carouselMessage?.cards??[];
  const id='waec:add:'+token+':2';
  const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id}),version:1}}});
- if(uploads!==3||cards.length!==3||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
+ if(decoded.interactiveMessage?.footer?.text||cards.some(c=>c.footer?.text)||uploads!==3||cards.length!==3||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
  return {cards:cards.length,uploads,encoding:true,buttons:true,bizNode:true,mockUpload:true,liveUpload:false};
 }
 
@@ -49,12 +49,13 @@ export async function probeCard(){
  const buttons=decoded?.nativeFlowMessage?.buttons??[];
  const expected='waec:add:'+token+':1:2';
  const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id:expected}),version:1}}});
- if(uploads!==1||!decoded?.header?.imageMessage?.mediaKey||!decoded.header.imageMessage.jpegThumbnail||buttons.length!==3||!buttons.some(b=>b.buttonParamsJson?.includes(expected))||bizNode.tag!=='biz'||response!==expected)throw Error('Single card probe failed');
+ if(decoded?.footer?.text||uploads!==1||!decoded?.header?.imageMessage?.mediaKey||!decoded.header.imageMessage.jpegThumbnail||buttons.length!==3||!buttons.some(b=>b.buttonParamsJson?.includes(expected))||bizNode.tag!=='biz'||response!==expected)throw Error('Single card probe failed');
  const digital=await buildCatalogCard({choice:{number:1,productId:'test-digital',selectionToken:token,salesCard:true,hasDemo:true},media:{image:Buffer.from(image),jpegThumbnail:image,width:16,height:16,mimetype:'image/jpeg',caption:'Digital product'}},async path=>{
   const bytes=await fs.readFile(path);if(bytes.length<=image.length||bytes.equals(image))throw Error('Encryption missing');
   return {mediaUrl:'https://example.invalid/digital',directPath:'/test-digital'};
  });
- const digitalButtons=proto.Message.decode(proto.Message.encode(digital.content).finish()).interactiveMessage?.nativeFlowMessage?.buttons??[];
- if(digitalButtons.length!==3||!['buy','demo','detail'].every(action=>digitalButtons.some(b=>b.buttonParamsJson?.includes('waec:'+action+':'+token+':1'))))throw Error('Digital sales card probe failed');
+ const digitalDecoded=proto.Message.decode(proto.Message.encode(digital.content).finish()).interactiveMessage;
+ const digitalButtons=digitalDecoded?.nativeFlowMessage?.buttons??[];
+ if(digitalDecoded?.footer?.text||digitalButtons.length!==3||!['buy','demo','detail'].every(action=>digitalButtons.some(b=>b.buttonParamsJson?.includes('waec:'+action+':'+token+':1'))))throw Error('Digital sales card probe failed');
  return {cards:1,uploads,encoding:true,buttons:buttons.length,salesButtons:true,bizNode:true,mockUpload:true,liveUpload:false};
 }

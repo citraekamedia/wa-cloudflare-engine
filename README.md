@@ -236,3 +236,9 @@ A confirmed reset now rotates the Signal key and LID cache namespace atomically,
 ### v0.6.4 — Compact Product Cards
 - Every new interactive catalog card displays the product photo, name and price, with Beli Sekarang, Lihat Detail and Lihat Demo when a demo exists. Existing quantity-button action IDs remain supported.
 - Product descriptions, license, platform, stock/availability and delivery details are omitted from card, carousel, photo-only and text previews. A validated Lihat Detail button or the explicit DETAIL number command sends a single complete text response, without re-uploading the photo. AI product intents now show the preview rather than bypassing the detail action.
+
+### v0.6.5 — Clean cards and category browsing
+- Interactive cards and carousels omit the technical footer. Product category is shown when configured.
+- KATEGORI lists categories from a bounded initial scan; KATEGORI followed by a category name filters products using exact normalized category labels (uncategorized items use Lainnya).
+- LANJUT traverses products by storage cursor, with no fixed total card count. Each page sends at most three carousel cards, two individual photos/cards, or eight text entries. Sparse filter pages may need another LANJUT. A page containing products without photos uses text so every item remains visible.
+- New selections expire after 24 hours, and opening another page replaces the prior selection. Older existing selections retain their original expiry. Daily image quota, stock checks and checkout confirmation remain unchanged.

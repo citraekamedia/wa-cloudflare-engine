@@ -293,3 +293,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 76 automated tests passed; TypeScript and Wrangler dry run passed (9129.29 KiB / 1455.79 KiB gzip).
 - Verified text/photo/carousel previews omit long descriptions and metadata; detail action returns full description and exact metadata with no media plan; customer-bound selection and legacy quantity IDs still work.
 - Local full workerd card and carousel protocol probes passed with mock uploads. Actual WhatsApp rendering and delivery in production remain unverified for this release. No new dependencies or billing changes.
+
+## v0.6.5
+- 78 tests pass, including 110-product storage traversal with category filtering, page-token invalidation, 24-hour selection expiry and mixed-photo text fallback. TypeScript and Wrangler dry run passed (9132.13 KiB / 1456.50 KiB gzip).
+- No new dependencies, storage migrations, or paid plans. Real WhatsApp rendering and delivery await production testing.
+- Local workerd card and carousel protocol probes passed with mock uploads, including absence of the serialized technical footer.

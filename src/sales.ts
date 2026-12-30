@@ -6,12 +6,18 @@ import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 const norm=(s:string)=>s.toLocaleLowerCase('id-ID').normalize('NFKC').trim();
 const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));
-type Selection={ids:string[];expiresAt:number;token?:string};
-export const SALES_HELP='Perintah: KATALOG, CARI nama produk, FOTO nomor, DETAIL nomor, DEMO nomor, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
+type CatalogPage={query:string;category?:string;forcePhotos:boolean;forceText:boolean;cursor?:string};
+type Selection={ids:string[];expiresAt:number;token?:string;page?:CatalogPage;nextCursor?:string};
+const SELECTION_TTL=24*60*60_000;
+const productCategory=(p:Product)=>p.category?.trim()||"Lainnya";
+export const SALES_HELP='Perintah: KATALOG, KATEGORI, LANJUT, CARI nama produk, FOTO nomor, DETAIL nomor, DEMO nomor, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
 const renderLines=(lines:OrderLine[])=>lines.map((p,i)=>(i+1)+'. '+p.name+' × '+p.quantity+' — '+money(p.subtotal)).join('\n');
-export function searchProducts(products:Product[],query:string){
+function matchingProducts(products:Product[],query:string){
  const terms=tokenize(query);
- return products.filter(p=>productAvailable(p)&&(!terms.length||terms.every(t=>norm(p.name+' '+(p.category??'')+' '+p.description+' '+(p.digitalType??'')+' '+(p.platform??'')+' '+(p.license??'')).includes(t)))).slice(0,8);
+ return products.filter(p=>productAvailable(p)&&(!terms.length||terms.every(t=>norm(p.name+' '+(p.category??'')+' '+p.description+' '+(p.digitalType??'')+' '+(p.platform??'')+' '+(p.license??'')).includes(t))));
+}
+export function searchProducts(products:Product[],query:string){
+ return matchingProducts(products,query).slice(0,8);
 }
 // Recover common shopping questions without inventing product facts.
 export function localShoppingQuery(products:Product[],text:string):string|undefined{
@@ -43,15 +49,36 @@ function catalogMiss(hasAlternatives:boolean,style:MissStyle,bot:Bot){
   :'Maaf ya, Kak, '+finding+'. '+(hasAlternatives?'Boleh saya bantu carikan pilihan lainnya? Kakak bisa ketik KATALOG.':'Kalau Kakak berkenan, ketik ADMIN supaya bisa bertanya langsung.');
  return reply+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
 }
-async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[],forcePhotos=false,forceText=false,onMiss?:(hasAlternatives:boolean)=>Promise<string>){
- // Bounded scan: prevents unrestricted Free tier storage work.
- const rows=await db.list<Product>({prefix:'ec:product:',limit:100});
- const products=[...rows.values()],matches=searchProducts(products,query);
- const token=crypto.randomUUID().replaceAll('-',''),carousel=!!bot.catalogCarousel&&!forcePhotos;
- await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000,token} satisfies Selection);
- if(bot.catalogImages&&!forceText){const selected=matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2);photos.push(...selected.map(({p,number})=>({productId:p.id,number,...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:selected.length<matches.length})));}
- if(!matches.length){const available=products.some(p=>productAvailable(p));return onMiss?onMiss(available):catalogMiss(available,'warm',bot)}
- return ('Katalog produk digital'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)).join('\n')+'\n\nDetail: ketik DETAIL nomor. Beli: BELI nomor, atau TAMBAH nomor jumlah. Nomor berlaku 15 menit.'+(bot.catalogImages?'\nKetik FOTO nomor untuk meminta foto produk. Ketik KATALOG FOTO untuk format foto biasa.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
+async function catalog(db:DB,id:string,bot:Bot,page:CatalogPage,photos:CatalogPhoto[]=[],onMiss?:(hasAlternatives:boolean)=>Promise<string>){
+ const {query,category,forcePhotos,forceText,cursor}=page;
+ // Cursor traversal has no fixed total product count. Each request scans at
+ // most 101 records and plans up to three images, never an unlimited upload.
+ const rows=await db.list<Product>({prefix:'ec:product:',limit:101,...(cursor?{startAfter:cursor}:{})});
+ const pairs=[...rows],batch=pairs.slice(0,100),products=batch.map(([,p])=>p);
+ const matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
+ const carousel=!!bot.catalogCarousel&&!forcePhotos;
+ const images=!!bot.catalogImages&&!forceText,limit=images?(carousel?3:2):8;
+ const shown=matches.slice(0,limit),last=shown.at(-1);
+ const nextCursor=matches.length>limit&&last?batch.find(([,p])=>p.id===last.id)?.[0]:pairs.length>100?batch.at(-1)?.[0]:undefined;
+ const token=crypto.randomUUID().replaceAll('-','');
+ await db.put(key('selection',id),{ids:shown.map(p=>p.id),expiresAt:Date.now()+SELECTION_TTL,token,page,nextCursor} satisfies Selection);
+ // A mixed page falls back to text rather than hiding products without images.
+ if(images&&shown.length&&shown.every(p=>p.hasImage))photos.push(...shown.map((p,i)=>({productId:p.id,number:i+1,...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:!!nextCursor&&i===shown.length-1})));
+ if(!shown.length){
+  if(nextCursor)return 'Belum menemukan pilihan di bagian ini, Kak. Ketik LANJUT untuk melihat produk lainnya.';
+  if(cursor)return 'Itu semua pilihan yang tersedia, Kak. Ketik KATEGORI atau KATALOG untuk melihat pilihan lain.';
+  const available=products.some(p=>productAvailable(p));return onMiss?onMiss(available):catalogMiss(available,'warm',bot);
+ }
+ return ('Katalog produk digital'+(category?' — '+category:query?' — '+query.slice(0,80):'')+':\n'+shown.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+(p.category?.trim()?' · '+p.category.trim():'')).join('\n')+'\n\nDetail: ketik DETAIL nomor. Beli: BELI nomor, atau TAMBAH nomor jumlah.'+(nextCursor?'\nKetik LANJUT untuk melihat produk lainnya.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
+}
+async function listCategories(db:DB){
+ const rows=await db.list<Product>({prefix:'ec:product:',limit:101}),products=[...rows.values()].slice(0,100).filter(p=>productAvailable(p));
+ const categories=new Map<string,string>();
+ for(const p of products){const label=productCategory(p);categories.set(norm(label),label)}
+ const labels=[...categories.values()].sort((a,b)=>a.localeCompare(b,'id'));
+ if(!labels.length)return 'Belum ada kategori produk yang tersedia, Kak. Ketik KATALOG atau ADMIN.';
+ const listed=labels.slice(0,15);
+ return 'Kategori produk:\n'+listed.map(label=>'• '+label).join('\n')+'\n\nKetik KATEGORI diikuti nama kategori, misalnya KATEGORI '+listed[0]+'.'+(labels.length>15||rows.size>100?'\nKategori lainnya bisa dicari langsung dengan nama kategori.':'');
 }
 // An explicit purchase choice prepares a quote only. No order until the
 // existing customer confirmation command verifies price, stock and expiry.
@@ -98,7 +125,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  let aiAttempted=false,missStyle:MissStyle|undefined;
- const renderCatalog=(query='',forcePhotos=false,forceText=false)=>catalog(db,id,bot,query,photos,forcePhotos,forceText,async available=>{
+ const renderCatalog=(query='',forcePhotos=false,forceText=false,category?:string,cursor?:string)=>catalog(db,id,bot,{query,forcePhotos,forceText,category,cursor},photos,async available=>{
   const custom=configuredCatalogMiss(bot,available);if(custom){await diagnostic?.('catalog_reply_custom');return custom}
   let style=missStyle;
   // Natural-language classification already carries a choice. Do not spend
@@ -168,6 +195,15 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
+ if(input==='kategori'||input==='lihat kategori')return listCategories(db);
+ const categoryCommand=/^kategori\s+(.{1,80})$/.exec(input);
+ if(categoryCommand)return renderCatalog('',false,false,categoryCommand[1]);
+ if(/^(?:lanjut|lihat lainnya|produk berikutnya)$/.test(input)){
+  const selected=await db.get<Selection>(key('selection',id));
+  if(!selected?.page||selected.expiresAt<Date.now())return 'Silakan buka KATALOG kembali, Kak, untuk melihat pilihan produk.';
+  if(!selected.nextCursor)return 'Itu semua pilihan yang tersedia, Kak. Ketik KATEGORI untuk melihat pilihan lain.';
+  const p=selected.page;return renderCatalog(p.query,p.forcePhotos,p.forceText,p.category,selected.nextCursor);
+ }
  if(input==='katalog teks')return renderCatalog('',false,true);
  if(/^katalog\s+foto$/.test(input))return renderCatalog('',true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return renderCatalog();
