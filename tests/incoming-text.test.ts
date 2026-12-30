@@ -16,3 +16,12 @@ test('only our bounded catalog actions are read from native responses',()=>{
  assert.equal(catalogButtonText(msg(' '.repeat(2049))),undefined);
  assert.equal(incomingText({ephemeralMessage:{message:msg(JSON.stringify({id}))}}),id);
 });
+
+test('quantity buttons parse bounded IDs, wrapped or legacy responses remain supported',()=>{
+ const base='waec:add:'+'a'.repeat(32)+':1',id=base+':3';
+ const native={interactiveResponseMessage:{nativeFlowResponseMessage:{paramsJson:JSON.stringify({id})}}};
+ assert.equal(incomingText({viewOnceMessage:{message:native}}),id);
+ assert.equal(incomingText({buttonsResponseMessage:{selectedButtonId:id}}),id);
+ assert.equal(catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{paramsJson:JSON.stringify({id:base+':4'})}}}),undefined);
+ assert.equal(isCatalogRequest('KATALOG TEKS'),true);
+});

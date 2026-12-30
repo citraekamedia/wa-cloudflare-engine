@@ -342,3 +342,32 @@ test('empty catalog fallback is polite, not a repeated catalog loop, respects AI
  assert.match((await reply())??'',/ADMIN/);assert.equal(calls,1);
  await call(db,'chatbot','PUT',{...base,aiEnabled:false});assert.match((await reply())??'',/ADMIN/);assert.equal(calls,1);
 });
+
+import {deliverCatalogReply} from '../src/catalog-delivery.ts';
+test('successful single media reply never sends duplicate text; safe pre-send failure falls back; uncertain relay not retried',async()=>{
+ let text=0,media=0;
+ const send=async(_s:string)=>{text++};
+ assert.equal(await deliverCatalogReply('summary',true,async()=>{media++;return 'submitted'},send),'submitted');assert.equal(text,0);assert.equal(media,1);
+ assert.equal(await deliverCatalogReply('summary',true,async()=>{media++;return 'not_sent'},send),'text');assert.equal(text,1);
+ assert.equal(await deliverCatalogReply('summary',true,async()=>{media++;return 'uncertain'},send),'uncertain');assert.equal(text,1);
+ assert.equal(await deliverCatalogReply('summary',false,async()=>{media++;return 'submitted'},send),'text');assert.equal(text,2);assert.equal(media,3);
+});
+test('photo mode one product has a signed selection token, no manual TAMBAH in card, quantity buttons honor stock',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const item={id:'m1',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};await captureIncoming(store,item);
+ const product=(await call(db,'products','POST',{name:'AI-Chatbot WA',price:299000,stock:3})).data;
+ await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,product.id);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
+ const photos:CatalogPhoto[]=[];const fallback=await salesReply(store,item,{},photos);
+ assert.equal(photos.length,1);assert.match(photos[0].selectionToken??'',/^[a-f0-9]{32}$/);assert.equal(photos[0].carousel,false);
+ const photo=await nextCatalogImage(store,photos[0]);assert.match(photo?.caption??'',/299.000/);assert.doesNotMatch(photo?.caption??'',/Ketik TAMBAH/);assert.match(fallback??'',/TAMBAH/);
+ const base='waec:add:'+photos[0].selectionToken+':1';
+ assert.match((await salesReply(store,{...item,text:base+':2'}))??'',/× 2/);
+ assert.match((await salesReply(store,{...item,text:base+':2'}))??'',/melebihi stok/);
+ assert.match((await salesReply(store,{...item,text:base+':1'}))??'',/× 1/);
+ assert.match((await salesReply(store,{...item,text:'KERANJANG'}))??'',/× 3/);
+ const plain:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATALOG FOTO'},{},plain);assert.equal(plain[0].selectionToken,undefined);
+ assert.match((await nextCatalogImage(store,plain[0]))?.caption??'',/Ketik TAMBAH/);
+ assert.match((await salesReply(store,{...item,text:base+':1'}))??'',/Pilihan tidak tersedia/);
+ const textOnly:CatalogPhoto[]=[];assert.match((await salesReply(store,{...item,text:'KATALOG TEKS'},{},textOnly))??'',/AI-Chatbot WA/);assert.equal(textOnly.length,0);
+});

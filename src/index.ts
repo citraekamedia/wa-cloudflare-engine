@@ -10,8 +10,9 @@ import {emitWebhook} from './webhook.ts';
 import {salesReply} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
 import {incomingText,isCatalogRequest} from './incoming-text.ts';
-import {buildCatalogCarousel,type CarouselItem} from './catalog-carousel.ts';
-import {probeMedia,probeCarousel} from './media-probe.ts';
+import {buildCatalogCarousel,buildCatalogCard,type CarouselItem} from './catalog-carousel.ts';
+import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
+import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
 import {recoveryDecision} from './recovery.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
@@ -22,7 +23,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.4.3',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.4.4',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -132,7 +133,7 @@ export class WhatsAppSession {
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        const photos:CatalogPhoto[]=[];const reply=await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code));
        if(reply&&epoch===this.epoch&&this.status==='online'){
-        try{await sock.sendMessage(jid,{text:reply});await this.log('chatbot_reply_submitted');if(photos.length)await this.sendCatalogMedia(sock,jid,photos,epoch)}
+        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online')throw Error('offline');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted')}
         catch{await this.log('chatbot_reply_unknown')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
       }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
@@ -165,37 +166,47 @@ export class WhatsAppSession {
    await this.scheduleRetry();
   }
  }
- private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number){
-  // No concurrent media encryption bursts; catalog text has already been submitted.
-  if(this.mediaBusy){await this.log('catalog_photo_busy');return}
-  this.mediaBusy=true;
+ private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number):Promise<MediaOutcome>{
+  if(this.mediaBusy){await this.log('catalog_photo_busy');return 'not_sent'}
+  this.mediaBusy=true;let attempted=false,submitted=false;
+  const online=()=>epoch===this.epoch&&this.status==='online';
   try{
-   if(photos.length>=2&&photos.every(p=>p.selectionToken)){
-    const items:CarouselItem[]=[];
-    for(const choice of photos.slice(0,3)){
-     if(epoch!==this.epoch||this.status!=='online')return;
-     const media=await nextCatalogImage(this.ctx.storage,choice);if(media)items.push({choice,media});
-    }
-    if(items.length>=2){
-     if(!(await reserveMediaQuota(this.ctx.storage,items.length))){await this.log('catalog_photo_daily_limit');return}
-     try{
-      const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,()=>epoch===this.epoch&&this.status==='online');
-      if(epoch!==this.epoch||this.status!=='online')return;
-      await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
-      await this.log('catalog_carousel_submitted');
-     }catch{await this.log('catalog_carousel_failed')}
-     return; // No automatic resend after an uncertain relay. Text already explains KATALOG FOTO.
+   const items:CarouselItem[]=[];
+   for(const choice of photos.slice(0,3)){
+    if(!online())return 'not_sent';
+    const media=await nextCatalogImage(this.ctx.storage,choice);if(media)items.push({choice,media});
+   }
+   if(!items.length)return 'not_sent';
+   // An image might have been removed after planning. Preserve the full text
+   // rather than silently losing a planned item's offer.
+   if(items.length!==photos.length)return 'not_sent';
+   if(!(await reserveMediaQuota(this.ctx.storage,items.length))){await this.log('catalog_photo_daily_limit');return 'not_sent'}
+   if(items.length>=2&&items.every(p=>p.choice.carousel&&p.choice.selectionToken)){
+    const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,online);
+    if(!online())return 'not_sent';
+    attempted=true;
+    await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+    await this.log('catalog_carousel_submitted');return 'submitted';
+   }
+   for(const item of items){
+    if(!online())return submitted?'submitted':'not_sent';
+    if(item.choice.selectionToken){
+     const {content,bizNode}=await buildCatalogCard(item,sock.waUploadToServer,online);
+     if(!online())return submitted?'submitted':'not_sent';
+     attempted=true;
+     await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+     submitted=true;await this.log('catalog_card_submitted');
+    }else{
+     attempted=true;await sock.sendMessage(jid,item.media,{mediaUploadTimeoutMs:10000});
+     submitted=true;await this.log('catalog_photo_submitted');
     }
    }
-   for(const choice of photos.slice(0,2)){
-    if(epoch!==this.epoch||this.status!=='online')break;
-    const media=await nextCatalogImage(this.ctx.storage,choice);if(!media)continue;
-    if(!(await reserveMediaQuota(this.ctx.storage))){await this.log('catalog_photo_daily_limit');break}
-    if(epoch!==this.epoch||this.status!=='online')break;
-    try{await sock.sendMessage(jid,media,{mediaUploadTimeoutMs:10000});await this.log('catalog_photo_submitted')}
-    catch(e){const code=(e as {output?:{statusCode?:number}})?.output?.statusCode;await this.log('catalog_photo_failed',code);break}
-   }
-  }catch{await this.log('catalog_photo_failed')}finally{this.mediaBusy=false}
+   return submitted?'submitted':'not_sent';
+  }catch(e){
+   const code=(e as {output?:{statusCode?:number}})?.output?.statusCode;
+   await this.log(attempted?'catalog_media_uncertain':'catalog_media_prepare_failed',code);
+   return attempted?'uncertain':'not_sent';
+  }finally{this.mediaBusy=false}
  }
  private async scheduleRetry(){
   if(!(await this.ctx.storage.get<boolean>('enabled')))return;
@@ -271,7 +282,7 @@ export class WhatsAppSession {
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
   const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.4.3',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.4.4',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -296,6 +307,9 @@ export class WhatsAppSession {
    }
    await this.log(event+'_passed');
    return json({ok:true,reply:'intent' in result?result.intent.reply??'Gemini berhasil merespons JSON.':'Endpoint Google dan model dapat dijangkau.',elapsedMs:result.elapsedMs??null,...await aiStatus(this.ctx.storage,this.env)});
+  }
+  if(req.method==='POST'&&path==='/api/v1/media/card-probe'){
+   try{return json(await probeCard())}catch{await this.log('card_probe_failed');return json({error:'Card runtime probe failed',liveUpload:false},500)}
   }
   if(req.method==='POST'&&path==='/api/v1/media/carousel-probe'){
    try{return json(await probeCarousel())}catch{await this.log('carousel_probe_failed');return json({error:'Carousel runtime probe failed',liveUpload:false},500)}

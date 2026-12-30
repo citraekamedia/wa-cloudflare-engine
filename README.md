@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.4.3 — experimental
+# WA Cloudflare Engine v0.4.4 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -189,3 +189,15 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
   the bounded catalog scan, offer ADMIN instead of repeating KATALOG.
 - Natural-language intent selects style in the same request. Explicit commands
   only request a style on a miss, within the existing shared AI budget.
+
+## v0.4.4 — Single product card and quantity buttons
+- Photo mode becomes Product Card + Buttons, no bot-setting migration.
+  Each pictured item has one image card with price, stock, description and
+  native quick replies Tambah 1, Tambah 2, Tambah 3. No separate text summary
+  when the card is submitted.
+- Carousel mode retains 2–3-card layout and falls back to a single native
+  card when there is only one product. KATALOG FOTO provides ordinary
+  photos with manual commands, and KATALOG TEKS provides the text list.
+- Existing selection tokens and stock/cart checks validate button quantities.
+  Fallback text is sent only if media fails before any message attempt.
+  Native button rendering and real delivery still need client testing.

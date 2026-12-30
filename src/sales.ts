@@ -41,13 +41,13 @@ function catalogMiss(hasAlternatives:boolean,style:MissStyle,bot:Bot){
   :'Maaf ya, Kak, '+finding+'. '+(hasAlternatives?'Boleh saya bantu carikan pilihan lainnya? Kakak bisa ketik KATALOG.':'Kalau Kakak berkenan, ketik ADMIN supaya bisa bertanya langsung.');
  return reply+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
 }
-async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[],forcePhotos=false,onMiss?:(hasAlternatives:boolean)=>Promise<string>){
+async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[],forcePhotos=false,forceText=false,onMiss?:(hasAlternatives:boolean)=>Promise<string>){
  // Bounded scan: prevents unrestricted Free tier storage work.
  const rows=await db.list<Product>({prefix:'ec:product:',limit:100});
  const products=[...rows.values()],matches=searchProducts(products,query);
  const token=crypto.randomUUID().replaceAll('-',''),carousel=!!bot.catalogCarousel&&!forcePhotos;
  await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000,token} satisfies Selection);
- if(bot.catalogImages)photos.push(...matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2).map(({p,number})=>({productId:p.id,number,...(carousel?{selectionToken:token}:{})})));
+ if(bot.catalogImages&&!forceText){const selected=matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2);photos.push(...selected.map(({p,number})=>({productId:p.id,number,...(!forcePhotos?{selectionToken:token,carousel}:{}),more:selected.length<matches.length})));}
  if(!matches.length){const available=products.some(p=>p.active&&p.stock>0);return onMiss?onMiss(available):catalogMiss(available,'warm',bot)}
  return ('Katalog'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' (stok '+p.stock+')').join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogImages?'\nKetik FOTO nomor untuk meminta foto produk. Ketik KATALOG FOTO untuk format foto biasa.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
 }
@@ -75,7 +75,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
  let aiAttempted=false,missStyle:MissStyle|undefined;
- const renderCatalog=(query='',forcePhotos=false)=>catalog(db,id,bot,query,photos,forcePhotos,async available=>{
+ const renderCatalog=(query='',forcePhotos=false,forceText=false)=>catalog(db,id,bot,query,photos,forcePhotos,forceText,async available=>{
   let style=missStyle;
   // Natural-language classification already carries a choice. Do not spend
   // another request or retry after failure. Direct commands may use one
@@ -103,7 +103,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(bot.aiEnabled&&['halo','hai','hi'].includes(input))return bot.welcome;
  if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
  const button=parseCatalogAction(input);
- if(button?.action==='add')return editCart(db,id,button.number,1,button.token);
+ if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
  const photo=/^(?:foto|detail)\s+([1-8])$/.exec(input);
  if(photo||button?.action==='detail'){
   const number=button?.number??Number(photo?.[1]),chosen=await db.get<Selection>(key('selection',id));
@@ -134,6 +134,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
+ if(input==='katalog teks')return renderCatalog('',false,true);
  if(/^katalog\s+foto$/.test(input))return renderCatalog('',true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return renderCatalog();
  const search=(bot.aiEnabled?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return renderCatalog(search[1]);

@@ -9,7 +9,7 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
  const prepared=new Map<unknown,WAMessageContent>();
  for(const {choice,media} of items){
   if(!choice.selectionToken||!stillOnline())throw Error('Carousel selection or connection unavailable');
-  const value=await prepareWAMessageMedia(media,{upload,mediaUploadTimeoutMs:10000});
+  const value=await prepareWAMessageMedia({...media,caption:undefined},{upload,mediaUploadTimeoutMs:10000});
   if(!value.imageMessage?.mediaKey)throw Error('Carousel media missing');
   prepared.set(media.image,value);
  }
@@ -17,7 +17,7 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
   body:'Geser untuk melihat produk. Pilih detail atau tambahkan satu unit ke keranjang.',
   footer:'Pilihan berlaku 15 menit. Ketik KATALOG FOTO jika slider tidak tampil.',
   carousel:{cards:items.map(({choice,media})=>({
-   header:{image:media.image},body:media.caption.slice(0,500),
+   header:{image:media.image},body:media.caption.slice(0,650),
    buttons:[{type:'quick_reply',id:'waec:detail:'+choice.selectionToken+':'+choice.number,text:'Lihat Detail'},
     {type:'quick_reply',id:'waec:add:'+choice.selectionToken+':'+choice.number,text:'+ Keranjang'}]
   })),messageVersion:1}
@@ -27,5 +27,23 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
  });
  const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
  if(!bizNode)throw Error('Carousel business node missing');
+ return {content,bizNode};
+}
+
+// Native-flow card for a single item, not a one-element carousel. The body
+// contains the actual price/stock from storage and the image is in the header.
+export async function buildCatalogCard(item:CarouselItem,upload:MessageContentGenerationOptions['upload'],stillOnline=()=>true){
+ const {choice,media}=item;
+ if(!choice.selectionToken||!stillOnline())throw Error('Card selection or connection unavailable');
+ const prepared=await prepareWAMessageMedia({...media,caption:undefined},{upload,mediaUploadTimeoutMs:10000});
+ if(!prepared.imageMessage?.mediaKey)throw Error('Card media missing');
+ if(!stillOnline())throw Error('Card connection unavailable');
+ const interactiveMessage=await buildInteractiveMessage({
+  header:{image:media.image},body:media.caption.slice(0,650)+'\nPilih jumlah untuk keranjang.',
+  footer:'15 menit · Jika tombol tidak tampil: KATALOG FOTO',
+  nativeFlow:{messageVersion:1,buttons:[1,2,3].map(quantity=>({type:'quick_reply' as const,id:'waec:add:'+choice.selectionToken+':'+choice.number+':'+quantity,text:'Tambah '+quantity}))}
+ },async()=>prepared);
+ const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
+ if(!bizNode)throw Error('Card business node missing');
  return {content,bizNode};
 }

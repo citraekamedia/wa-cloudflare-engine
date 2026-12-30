@@ -34,3 +34,21 @@ export async function probeCarousel(){
  if(uploads!==3||cards.length!==3||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
  return {cards:cards.length,uploads,encoding:true,buttons:true,bizNode:true,mockUpload:true,liveUpload:false};
 }
+
+import {buildCatalogCard} from './catalog-carousel.ts';
+export async function probeCard(){
+ const image=Buffer.from(MEDIA_FIXTURE,'base64'),token='b'.repeat(32);let uploads=0;
+ const {content,bizNode}=await buildCatalogCard({
+  choice:{number:1,productId:'test-1',selectionToken:token},
+  media:{image,jpegThumbnail:image,width:16,height:16,mimetype:'image/jpeg',caption:'Test product'}
+ },async path=>{
+  const bytes=await fs.readFile(path);if(bytes.length<=image.length||bytes.equals(image))throw Error('Encryption missing');uploads++;
+  return {mediaUrl:'https://example.invalid/probe',directPath:'/test'};
+ });
+ const decoded=proto.Message.decode(proto.Message.encode(content).finish()).interactiveMessage;
+ const buttons=decoded?.nativeFlowMessage?.buttons??[];
+ const expected='waec:add:'+token+':1:2';
+ const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id:expected}),version:1}}});
+ if(uploads!==1||!decoded?.header?.imageMessage?.mediaKey||!decoded.header.imageMessage.jpegThumbnail||buttons.length!==3||!buttons.some(b=>b.buttonParamsJson?.includes(expected))||bizNode.tag!=='biz'||response!==expected)throw Error('Single card probe failed');
+ return {cards:1,uploads,encoding:true,buttons:buttons.length,bizNode:true,mockUpload:true,liveUpload:false};
+}

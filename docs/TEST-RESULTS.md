@@ -245,3 +245,15 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Four offline workerd Gemini compatibility checks passed. No live Gemini or
   WhatsApp request made; actual production deployment remains unverified.
 - No binding, migration, credential, billing or quota-limit changes.
+
+## v0.4.4 — Single product card + quantity buttons (2026-12-30)
+- 64 automated tests passed: existing 61 plus one-send/fallback/uncertain
+  delivery, quantity button parser, and full stock/cart/expired-token
+  regression with one product/photo and KATALOG TEKS.
+- TypeScript and Wrangler dry run passed (9092.09 KiB / 1446.62 KiB gzip).
+- Actual local workerd full worker probes passed: authenticated card endpoint
+  returns 1 card, 1 simulated upload, 3 native quick replies and valid biz node.
+  Carousel regression returns 3 cards/3 mock uploads. No real network or
+  WhatsApp client delivery/render verification; direct Node import of the
+  Workers-patched Baileys WASM is not supported, hence runtime probe in workerd.
+- No storage migration, session, secret, billing or quota-limit changes.

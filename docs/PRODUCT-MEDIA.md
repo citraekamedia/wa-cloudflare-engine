@@ -61,3 +61,23 @@ photo messages; FOTO 1 requests an individual image. The shared limit is
 100 media attempts/day UTC; three cards reserve three slots, with no automatic
 resend on an uncertain relay. Carousel Runtime Test uses synthetic images and
 mock uploads, not live WhatsApp. Client rendering and delivery remain unverified.
+
+## v0.4.4 — One rich card, not two messages
+Existing catalogImages and catalogCarousel settings are retained. Photo mode
+now sends a single native-flow image message per pictured product (up to 2),
+with 3 bounded quantity quick replies. Carousel mode sends one carousel for
+2–3 pictured products, or a native image card when only one exists. Carousel
+keeps its original detail/add-one buttons. No preliminary text duplicates the
+media. If more products match than can be pictured, cards or captions point
+to KATALOG TEKS for the full bounded list. KATALOG FOTO uses regular image
+captions with the existing manual TAMBAH commands; FOTO number remains a
+manual detail fallback. Buttons expire with the existing selection token and
+check current product stock. No automatic retry after an uncertain relay;
+fallback text is sent only before attempting any media submission, including
+busy/no photo/quota or pre-send preparation failure.
+
+Dashboard Card Runtime Test uses the real Workers encryption and protobuf
+encoding with a synthetic mock upload, and verifies the quantity reply parser.
+It does not prove WhatsApp server acceptance, device display, or delivery.
+Logs: catalog_card_submitted, catalog_media_prepare_failed,
+catalog_media_uncertain, catalog_photo_submitted, catalog_carousel_submitted.
