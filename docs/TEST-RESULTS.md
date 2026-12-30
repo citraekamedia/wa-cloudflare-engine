@@ -272,3 +272,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 71 automated tests passed; TypeScript and Wrangler dry run passed (9109.80 KiB / 1450.88 KiB gzip). No dependency or binding changes.
 - Local full Worker/workerd smoke: health and backend both 0.6.0; authenticated AI settings write/read matched; card runtime probe passed old quantity card and new digital buy/demo/detail native-flow card using mock uploads.
 - No live Gemini generation or WhatsApp client rendering/delivery was performed in these local tests. Production deployment and actual client interoperability must be verified separately.
+
+## v0.6.1
+- 74 automated tests passed; TypeScript and Wrangler dry run passed (9116.71 KiB / 1452.58 KiB gzip).
+- Local workerd authenticated API smoke: both versions 0.6.1, unauthorized or incorrect confirmation rejected, reset accepted with stopped session, product/FAQ/bot storage unchanged, subsequent crypto/storage runtime probe passed. No live WhatsApp connection, QR scan, or production reset was performed.
+- Unit tests verify bounded batched removal of auth keys/derived LID cache, old generation invalidation, interruption fence, explicit confirmation and business data preservation. No billing, migrations, binding or dependency changes.

@@ -3,6 +3,7 @@ import pino from 'pino';
 import {dashboardResponse} from './dashboard.ts';
 import {qrSvg} from './qr.ts';
 import {authStore} from './auth.ts';
+import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,type Outgoing,type DeliveryState} from './stability.ts';
 import {commerceRequest,captureIncoming,type Bot,type Incoming as InboxMessage} from './commerce.ts';
@@ -23,7 +24,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.6.0',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.6.1',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -68,6 +69,8 @@ export class WhatsAppSession {
  }
  private async enable(){
   if(this.socket||this.starting)return;
+  if(await this.ctx.storage.get<boolean>(RESET_PENDING))return;
+  if(await this.ctx.storage.get<number>(BLOCKED_CODE)===401){this.status='blocked';this.reason=401;return;}
   this.attempts=0;this.reason=undefined;await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0);
   await this.ctx.storage.delete('retryAt');await this.ctx.storage.put('enabled',true);await this.log('connect_requested');await this.start();
  }
@@ -121,9 +124,9 @@ export class WhatsAppSession {
      const phone=pnFromJid(jid)??pnFromJid(m.key.remoteJidAlt);
      const catalogRequest=isCatalogRequest(text);
      this.track((async()=>{
-      if(lid&&phone)await this.saveLid(lid,phone);
+      if(lid&&phone)await this.saveLid(lid,phone,epoch);
       if(lid)item.lid=lid;
-      const resolved=phone??(lid?await this.lookupLid(lid,sock):undefined);
+      const resolved=phone??(lid?await this.lookupLid(lid,sock,epoch):undefined);
       if(resolved)item.phone=resolved;
       const incoming=await captureIncoming(this.ctx.storage,item);
       if(!incoming)return;
@@ -145,7 +148,7 @@ export class WhatsAppSession {
    sock.ev.on('lid-mapping.update',mapping=>{
     if(epoch!==this.epoch)return;
     const lid=normalizeLid(mapping.lid),phone=pnFromJid(mapping.pn);
-    if(lid&&phone)this.track(this.saveLid(lid,phone));
+    if(lid&&phone)this.track(this.saveLid(lid,phone,epoch));
    });
    sock.ev.on('messages.update',updates=>{
     if(epoch!==this.epoch)return;
@@ -216,7 +219,7 @@ export class WhatsAppSession {
    if(cycles<3){await this.ctx.storage.put('recoveryCycles',cycles+1);await this.ctx.storage.put('attempts',0);this.attempts=0;this.status='retrying';await this.log('recovery_cooldown',this.reason);const due=Date.now()+30*60_000;await this.ctx.storage.put('retryAt',due);await this.ctx.storage.setAlarm(due);return}
   }
   if(!shouldRetry(this.reason)||this.attempts>=MAX_RETRIES){
-   this.status='blocked';await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();return;
+   this.status='blocked';if(this.reason===401)await this.ctx.storage.put(BLOCKED_CODE,401);await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();return;
   }
   this.status='retrying';await this.log('retry_scheduled',this.reason);const due=Date.now()+retryWait(this.attempts++,this.reason);await this.ctx.storage.put({attempts:this.attempts,retryAt:due});await this.ctx.storage.setAlarm(due);
  }
@@ -229,21 +232,24 @@ export class WhatsAppSession {
    return status;
   });
  }
- private async saveLid(lid:string,phone:string){
-  if(await this.ctx.storage.get('lid:'+lid)!==phone)await this.ctx.storage.put('lid:'+lid,phone);
+ private async saveLid(lid:string,phone:string,epoch=this.epoch){
+  await this.ctx.storage.transaction(async tx=>{
+   if(epoch!==this.epoch||await tx.get<boolean>(RESET_PENDING))return;
+   if(await tx.get('lid:'+lid)!==phone&&epoch===this.epoch)await tx.put('lid:'+lid,phone);
+  });
  }
- private async lookupLid(lid:string,sock?:WASocket){
+ private async lookupLid(lid:string,sock?:WASocket,epoch=this.epoch){
   const cached=await this.ctx.storage.get<string>('lid:'+lid);if(cached)return cached;
   if(sock)try{
    const phone=pnFromJid(await sock.signalRepository.lidMapping.getPNForLID(lid));
-   if(phone){await this.saveLid(lid,phone);return phone}
+   if(phone&&epoch===this.epoch){await this.saveLid(lid,phone,epoch);return phone}
   }catch{/* no guessed number */}
   return undefined;
  }
  private async watchdog(source:'cron'|'alarm'){
   return this.serial(async()=>{
    const now=Date.now();this.lastWatchdogAt=now;
-   const enabled=!!await this.ctx.storage.get<boolean>('enabled');if(!enabled)return 'disabled';
+   const enabled=!!await this.ctx.storage.get<boolean>('enabled');if(!enabled||await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return 'disabled';
    if(this.socket){
     // If the transport has vanished without the expected close event, recover
     // through the same bounded retry policy; a live QR is never recycled.
@@ -280,9 +286,10 @@ export class WhatsAppSession {
  }
  async alarm(){await this.watchdog('alarm')}
  private async readStatus(){
-  const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
-  const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.6.0',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING)]);
+  const loginRequired=blockedCode===401||this.reason===401;
+  const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
+  return {backendVersion:'0.6.1',status,loginRequired,resetPending:!!resetPending,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -334,19 +341,41 @@ export class WhatsAppSession {
   }
   if(req.method==='GET'&&path==='/logs')return json({events:await this.ctx.storage.get<Diagnostic[]>('diagnostics')??[]});
   if(req.method==='GET'&&path==='/probe')return this.serial(async()=>{
+   if(await this.ctx.storage.get<boolean>(RESET_PENDING))return json({error:'Selesaikan reset sesi terlebih dahulu.'},409);
    const creds=initAuthCreds();const auth=await authStore(this.ctx.storage);
    const first=auth.state.creds.noiseKey.public;const second=(await authStore(this.ctx.storage)).state.creds.noiseKey.public;
    const result={crypto:!!creds.noiseKey.public.length,storage:first.length===second.length&&first.every((v:number,i:number)=>v===second[i])};
    await this.log(result.crypto&&result.storage?'runtime_probe_passed':'runtime_probe_failed');return json(result);
   });
+  if(req.method==='POST'&&path==='/session/reset'){
+   if(Number(req.headers.get('Content-Length'))>256)return json({error:'Invalid confirmation'},400);
+   let body:unknown;try{const raw=await req.text();if(raw.length>256)throw Error();body=JSON.parse(raw)}catch{return json({error:'Invalid confirmation'},400)}
+   if(!body||typeof body!=='object'||(body as {confirm?:unknown}).confirm!==RESET_CONFIRMATION)return json({error:'Explicit reset confirmation required'},400);
+   return this.serial(async()=>{
+    // Require deliberate disconnect to protect an active session.
+    if(this.socket||this.starting||await this.ctx.storage.get<boolean>('enabled'))return json({error:'Disconnect terlebih dahulu sebelum reset sesi.'},409);
+    try{
+     await this.disable();const result=await resetLocalSession(this.ctx.storage);
+     this.lastCloseCode=undefined;this.lastClosedAt=undefined;this.connectingSince=undefined;
+     await this.log(result.complete?'session_reset_completed':'session_reset_pending');
+     return json({ok:result.complete,resetPending:!result.complete,status:'offline',removed:result.removed,...(!result.complete?{error:'Reset belum selesai. Klik Reset Session kembali untuk melanjutkan.'}:{})},result.complete?200:409);
+    }catch{await this.log('session_reset_failed');return json({error:'Reset belum selesai. Ulangi Reset Session sebelum Connect.'},500)}
+   });
+  }
   if(req.method==='POST'&&path==='/start'){
-   await this.serial(()=>this.enable());return json({status:this.status},202);
+   return this.serial(async()=>{
+    if(await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return json({error:'Login ulang diperlukan. Reset Session terlebih dahulu.'},409);
+    await this.enable();return json({status:this.status},202);
+   });
   }
   if(req.method==='POST'&&path==='/stop'){
    await this.serial(()=>this.disable());return json({status:this.status});
   }
   if(req.method==='POST'&&path==='/reconnect'){
-   await this.serial(async()=>{await this.disable();await this.log('reconnect_requested');await this.enable()});return json({status:this.status},202);
+   return this.serial(async()=>{
+    if(await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return json({error:'Login ulang diperlukan. Reset Session terlebih dahulu.'},409);
+    await this.disable();await this.log('reconnect_requested');await this.enable();return json({status:this.status},202);
+   });
   }
   if(req.method==='GET'&&path==='/inbox'){
    const messages=await this.ctx.storage.list<InboxMessage>({prefix:'msg:',limit:100});

@@ -218,3 +218,9 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - Gemini can select a product for a grounded text detail response from the stored catalog, and sees bounded public product profiles when recommending products. Only the engine renders official facts and prepares orders; AI never executes cart/order changes.
 - Digital cards offer Beli Sekarang, Lihat Detail and Lihat Demo when a demo URL exists. Older unclassified finite-stock products retain their quantity buttons. The experimental interactive transport still requires real-client validation.
 - Explicit natural phrases such as "saya mau beli" prepare a quote only when a single product is selected (or a validated card/number is chosen). A separate KONFIRMASI code remains mandatory. DEMO and Lihat Demo return a public demo URL from storage. No payment or automatic delivery in this release.
+
+### v0.6.1 — Session Reset & QR Re-login
+- Code 401 (loggedOut) is now displayed as Login ulang diperlukan, persists across Durable Object restarts, and blocks the reconnect/watchdog path until a confirmed reset.
+- Dashboard: Disconnect first if the engine is active, select Reset Session / Ganti Nomor, confirm the prompt, then click Connect and scan a fresh QR from a working WhatsApp account. Reset itself never connects automatically.
+- Authenticated POST /session/reset requires JSON `{"confirm":"RESET_SESSION"}` and a stopped session. It deletes local WhatsApp credentials, Signal keys, and derived LID lookup cache only; no global storage deletion, no new providers, and no business records or secrets changed. If a large cleanup is incomplete, repeat the confirmed reset; Connect remains blocked.
+- A durable generation fence prevents old Baileys auth handlers from repopulating cleared credentials. Reset does not revoke a linked device remotely and is not a remedy for an account ban; remove a stale linked device in WhatsApp on the phone if necessary.
