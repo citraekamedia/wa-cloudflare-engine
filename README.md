@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.10 — experimental
+# WA Cloudflare Engine v0.3.11 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -156,3 +156,6 @@ The generation timeout is 25 seconds; model metadata connectivity test uses GET 
 
 ## v0.3.10 — Workers fetch redirect compatibility
 Gemini metadata and generation requests use redirect: manual and reject all non-2xx responses; webhook follows the same rule. Workers compatibility date 2026-12-01 predates default redirect:error support (2026-12-22). No credential, migration or runtime date changes.
+
+## v0.3.11 — Grounded recommendation fallback
+AI handles natural queries first. If it returns unknown, fails or uses an unmatched product search, the engine can show existing active products for recognized shopping/recommendation questions. General unrelated or sensitive messages retain normal fallback. Price and stock remain deterministic, no order mutations from AI.

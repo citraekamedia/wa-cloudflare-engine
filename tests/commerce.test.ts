@@ -215,3 +215,19 @@ test('Gemini and webhook do not follow redirect responses or forward credentials
  assert.equal(await emitWebhook({id:'e',type:'message.incoming',at:1,data:{id:'m',jid:'test@lid',text:'test',receivedAt:1}},'https://example.invalid','x'.repeat(32),fake as typeof fetch),'failed');
  assert.equal(calls,3);
 });
+
+test('broad recommendation survives unknown intent or provider error and uses real category',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const item={id:'rec1',jid:'123456789012@lid',text:'Ada rekomendasi makanan lainnya?',receivedAt:Date.now()};await captureIncoming(store,item);
+ await call(db,'products','POST',{name:'Mie Aceh',category:'Makanan',price:18000,stock:4});
+ await call(db,'products','POST',{name:'Teh',category:'Minuman',price:5000,stock:10});
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ const logs:string[]=[];const config={GEMINI_API_KEY:'test'};
+ const unknown=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'unknown',query:'',reply:''})}]}}]});
+ const chat=async(text:string,request:typeof fetch)=>salesReply(store,{...item,text},config,[],async e=>{logs.push(e)},request);
+ const a=await chat(item.text,unknown);assert.match(a??'',/Mie Aceh.*18.000/);assert.doesNotMatch(a??'',/Teh/);assert.ok(logs.includes('ai_catalog_fallback'));
+ const b=await chat('Ada rekomendasi lainnya?',async()=>{throw Error('network error')});assert.match(b??'',/Mie Aceh/);assert.match(b??'',/Teh/);
+ const c=await chat('Ada Mie Aceh?',unknown);assert.match(c??'',/18.000/);
+ const d=await chat('Bagaimana cuaca hari ini?',unknown);assert.match(d??'',/Maaf Kak/);
+ assert.equal((await call(db,'orders')).data.items.length,0);
+});

@@ -12,6 +12,19 @@ export function searchProducts(products:Product[],query:string){
  const terms=tokenize(query);
  return products.filter(p=>p.active&&p.stock>0&&(!terms.length||terms.every(t=>norm(p.name+' '+(p.category??'')+' '+p.description).includes(t)))).slice(0,8);
 }
+// Recover common shopping questions without inventing product facts.
+export function localShoppingQuery(products:Product[],text:string):string|undefined{
+ const input=norm(text),words=new Set(tokenize(input));
+ if(/\b(?:bayar|pembayaran|transfer|checkout|konfirmasi|batalkan|hapus|tambah|pesan|order|ongkir|pengiriman|lokasi|alamat|jam buka)\b/.test(input))return;
+ const broad=/\b(?:rekomendasi|saran|pilihan|alternatif|menu lain(?:nya)?|produk lain(?:nya)?|makanan lain(?:nya)?)\b/.test(input);
+ const shopping=broad||/\b(?:ada|harga|berapa|jual|punya|stok|detail|foto|lihat)\b/.test(input);
+ if(!shopping)return;
+ const active=products.filter(p=>p.active&&p.stock>0);
+ const matches=(label:string)=>{const terms=tokenize(label);return terms.length>0&&terms.every(t=>words.has(t))};
+ const labels=active.flatMap(p=>[p.name,p.category??'']).filter(matches).sort((a,b)=>b.length-a.length);
+ if(labels.length)return labels[0];
+ if(broad)return ''; // broad request, show actual available products, not a fictitious category
+}
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
  return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
@@ -89,21 +102,24 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(bot.aiEnabled){
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
   if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return fallback}
-  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return fallback}
-  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return fallback}
   const products=[...(await db.list<Product>({prefix:'ec:product:',limit:100})).values()].filter(p=>p.active&&p.stock>0);
+  const localQuery=localShoppingQuery(products,input);
+  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return catalog(db,id,bot,localQuery,photos)}return fallback};
+  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
+  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
   const selection=await db.get<Selection>(key('selection',id));
   const selected=selection&&selection.expiresAt>Date.now()?selection.ids.map(id=>products.find(p=>p.id===id)?.name).filter((name):name is string=>!!name):[];
   const faqs=await faq();
   const result=await converse(item.text,config,{products:products.map(p=>p.name+(p.category?' / '+p.category:'')),faq:faqs.map(f=>f.question),selected},request);
-  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return fallback}
+  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
   await diagnostic?.('ai_reply_ready');
   const intent=result.intent;
-  if(intent.kind==='catalog')return catalog(db,id,bot,'',photos);
-  if(intent.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query,photos);
+  if(intent.kind==='catalog')return catalog(db,id,bot,localQuery??'',photos);
+  if(intent.kind==='search'&&intent.query){if(searchProducts(products,intent.query).length||localQuery===undefined)return catalog(db,id,bot,intent.query,photos);return recover()}
   if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
-  if(intent.kind==='chat'&&intent.reply)return intent.reply;
-  return fallback;
+  if(intent.kind==='chat'&&intent.reply&&localQuery===undefined)return intent.reply;
+  if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
+  return recover();
  }
  return bot.fallback||undefined;
 }

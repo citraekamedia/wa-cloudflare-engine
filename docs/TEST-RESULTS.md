@@ -182,3 +182,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   real clean install on Cloudflare remains to be verified.
 - 49 unit tests, TypeScript and Wrangler build on preinstalled packages passed
   (9066.80 KiB / 1440.62 KiB gzip). No runtime code or configuration changes.
+
+## v0.3.11 — Grounded recommendation fallback (2026-12-30)
+- User confirmed live connectivity and Gemini synthetic test passed, but
+  "Ada rekomendasi makanan lainnya?" returned generic fallback. Actual
+  model response/error for that chat not provided; reason unconfirmed.
+- Improved prompt for general recommendations. When model is unavailable,
+  returns unknown, generic chat, or unmatched search, use local product/
+  category lookup for recognized shopping queries, retaining ordinary
+  fallback for unrelated or sensitive input. Never creates orders by AI.
+- 50 unit tests passed including the exact question with mocked unknown,
+  provider error, named product and unrelated query. TypeScript passed;
+  Wrangler dry run 9068.44 KiB upload / 1441.07 KiB gzip.
+- All 127 non-root npm lock entries verified identical to original metadata.
+  Root release versions changed only. Live Gemini/WhatsApp retest pending;
+  local fallback is deterministic and not claimed as generated AI prose.
