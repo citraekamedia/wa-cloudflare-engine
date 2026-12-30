@@ -1,3 +1,4 @@
+import {promotionPrice,validPromotion,type Promotion} from './promotion.ts';
 import {MODULES,isModule,productModule,isDirectModule,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
 // Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
@@ -6,11 +7,11 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={promotion?:Promotion;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
-export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
+export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false;originalUnitPrice?:number;promotionId?:string};
 export type OrderStatus='pending'|'confirmed'|'processing'|'fulfilled'|'cancelled';
 type NotifyStatus='confirmed'|'processing'|'fulfilled';
 export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown'|'manual_confirmed';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string;autoRetries?:number};
@@ -66,13 +67,15 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
  const price=mode==='ask'?0:v.price,stock=direct?v.stock:0,unlimited=module==='digital'&&v.unlimitedStock===true;
  if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(price,0,direct?1_000_000_000:1_000_000_000_000)||!integer(stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Data produk tidak valid.');
  if(module==='digital'&&(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean'))return fail(400,'Invalid digital product details');
+ const promo=v.promotion;
+ if(promo!==undefined&&promo!==null&&(!direct||!validPromotion(promo,price as number)))return fail(400,'Data promo tidak valid.');
  const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
  let demoUrl='';
  if(v.demoUrl!==undefined&&v.demoUrl!==''){
   if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
   try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
  }
- return {module,priceMode:mode as PriceMode,details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,priceMode:mode as PriceMode,details,...(promo?{promotion:promo as Promotion}:{}),digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -135,7 +138,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     const pairs=[...rows],page=pairs.slice(0,limit);return json({items:page.map(([,v])=>v).filter(p=>inModule(p,requested)),nextCursor:pairs.length>limit?page.at(-1)?.[0]:null});
    }
    if(!id&&method==='POST'){
-    const v=await body(req),m=v.module??(await getBusiness(db)).activeModule;if(!isModule(m))return fail(400,'Modul tidak valid.');const product=validateProduct({...v,module:m},productIdFor(m));await db.put(key('product',product.id),product);return json(product,201);
+    const v=await body(req),m=v.module??(await getBusiness(db)).activeModule;if(!isModule(m))return fail(400,'Modul tidak valid.');const product=validateProduct({...v,module:m,promotion:v.promotion&&obj(v.promotion)?{...v.promotion,id:crypto.randomUUID(),used:0}:v.promotion},productIdFor(m));await db.put(key('product',product.id),product);return json(product,201);
    }
    if(id&&action==='permanent'&&method==='DELETE'){
     ensureId(id);
@@ -155,7 +158,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    }
    if(id&&!action){ensureId(id);const k=key('product',id);
     if(method==='GET'){const p=await db.get<Product>(k);return p?json(p):json({error:'Product not found'},404)}
-    if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');if(v.module!==undefined&&v.module!==productModule(old))return fail(409,'Modul produk tidak dapat dipindahkan. Buat produk baru pada modul tujuan.');const next={...validateProduct({...old,...v,module:productModule(old)},id),hasImage:old.hasImage??false};await tx.put(k,next);return next});return json(p)}
+    if(method==='PUT'){const v=await body(req);const p=await db.transaction(async tx=>{const old=await tx.get<Product>(k);if(!old)return fail(404,'Product not found');if(v.module!==undefined&&v.module!==productModule(old))return fail(409,'Modul produk tidak dapat dipindahkan. Buat produk baru pada modul tujuan.');const patch={...v};if(v.promotion&&obj(v.promotion)){const previous=old.promotion;const same=previous&&v.promotion.id===previous.id;patch.promotion={...v.promotion,id:same?previous.id:crypto.randomUUID(),used:same?previous.used:0};}const next={...validateProduct({...old,...patch,module:productModule(old)},id),hasImage:old.hasImage??false};await tx.put(k,next);return next});return json(p)}
     if(method==='DELETE'){await db.transaction(async tx=>{const p=await tx.get<Product>(k);if(!p)return fail(404,'Product not found');await tx.put(k,{...p,active:false,updatedAt:Date.now()})});return json({active:false})}
    }
   }
@@ -228,9 +231,10 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
       if(old.invoice&&old.status==='confirmed'&&v.status!=='processing')return fail(409,'Mulai proses pesanan terlebih dahulu.');
       if(old.invoice&&old.status==='confirmed'&&v.status==='processing'&&!['submitted','manual_confirmed'].includes(old.notifications?.confirmed?.state??''))return fail(409,'Kirim notifikasi pembayaran terverifikasi atau konfirmasi sudah diberitahukan secara manual sebelum memproses pesanan.');
       if(v.status==='cancelled')for(const line of old.items){
-       if(line.stockReserved===false)continue;
+       if(line.stockReserved===false&&!line.promotionId)continue;
        const pk=key('product',line.productId),p=await tx.get<Product>(pk);if(!p)return fail(409,'Product missing');
-       await tx.put(pk,{...p,stock:p.stock+line.quantity,updatedAt:Date.now()});
+       const promo=p.promotion;
+       await tx.put(pk,{...p,stock:line.stockReserved===false?p.stock:p.stock+line.quantity,...(promo&&line.promotionId===promo.id?{promotion:{...promo,used:Math.max(0,promo.used-line.quantity)}}:{}),updatedAt:Date.now()});
       }
       const order:Order={...old,status:v.status,updatedAt:Date.now()};
       if(old.invoice&&isNoticeStatus(v.status))order.notifications={...old.notifications,[v.status]:{state:'not_sent',at:Date.now()}};
@@ -357,13 +361,13 @@ export const customerIdOf=(item:Incoming)=>item.phone?'pn-'+item.phone:'lid-'+it
 export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cfg?:BusinessSettings):Promise<{items:OrderLine[];total:number}>{
  cfg??=await getBusiness(tx);if(!isDirectModule(cfg.activeModule))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
  const cart=await tx.get<Cart>(catalogKey('cart',customerId,cfg.activeModule));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
- const lines:OrderLine[]=[];let total=0;
+ const lines:OrderLine[]=[];let total=0;const now=Date.now();
  for(const line of cart.items){
   const p=await tx.get<Product>(key('product',line.productId));
   if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
-  const subtotal=p.price*line.quantity;total+=subtotal;
+  const pricing=promotionPrice(p,line.quantity,now);const subtotal=pricing.unitPrice*line.quantity;total+=subtotal;
   if(!Number.isSafeInteger(total))return fail(400,'Total too large');
-  lines.push({...line,name:p.name,unitPrice:p.price,subtotal,...(p.unlimitedStock?{stockReserved:false as const}:{})});
+  lines.push({...line,name:p.name,unitPrice:pricing.unitPrice,subtotal,...(pricing.promotionId?{promotionId:pricing.promotionId,originalUnitPrice:p.price}:{}),...(p.unlimitedStock?{stockReserved:false as const}:{})});
  }
  return {items:lines,total};
 }
@@ -390,8 +394,10 @@ async function persistOrder(tx:DurableObjectTransaction,customerId:string,actual
  for(const line of actual.items){
   const pk=key('product',line.productId),p=await tx.get<Product>(pk);
   if(!p||!inModule(p,cfg.activeModule)||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
-  if(line.stockReserved===false)continue;
-  await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
+  const pricing=promotionPrice(p,line.quantity);
+  if(pricing.unitPrice!==line.unitPrice||pricing.promotionId!==line.promotionId)return fail(409,'Harga promo berubah. Silakan checkout kembali.');
+  const promo=p.promotion;
+  if(line.stockReserved!==false||line.promotionId)await tx.put(pk,{...p,stock:line.stockReserved===false?p.stock:p.stock-line.quantity,...(promo&&line.promotionId===promo.id?{promotion:{...promo,used:promo.used+line.quantity}}:{}),updatedAt:Date.now()});
  }
  const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,module:cfg.activeModule,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now,...(invoice?{invoice}:{})};
  await tx.put(key('order',order.id),order);await promoteCrmInTransaction(tx,customerId,'closing');await tx.delete(catalogKey('cart',customerId,cfg.activeModule));await tx.delete(catalogKey('quote',customerId,cfg.activeModule));return order;
