@@ -204,6 +204,18 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     if(!plain(preferences.aiSystemPrompt,0,2000)||!plain(preferences.aiSalesInstructions,0,1000)||!plain(preferences.aiClosingInstructions,0,1000)||!plain(preferences.handoffReply,0,500))return fail(400,'Instruksi AI melebihi batas atau tidak valid.');
     const bot:Bot={aiSystemPrompt:(preferences.aiSystemPrompt as string).trim(),aiSalesInstructions:(preferences.aiSalesInstructions as string).trim(),aiClosingInstructions:(preferences.aiClosingInstructions as string).trim(),handoffReply:(preferences.handoffReply as string).trim(),catalogMissReply:(catalogMissReply as string).trim(),catalogEmptyReply:(catalogEmptyReply as string).trim(),storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
   }
+  if(resource==='handoff-settings'&&id==='test'&&!action&&method==='POST'&&sendNotice){
+   const cfg=await db.transaction(async tx=>{
+    const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
+    if(!settings.enabled||!validPhone(settings.adminPhone))return fail(409,'Aktifkan notifikasi dan simpan nomor WhatsApp admin terlebih dahulu.');
+    const now=Date.now(),last=await tx.get<number>('ec:handoff-test-at')??0;
+    if(now-last<60000)return fail(429,'Tunggu satu menit sebelum menguji ulang.');
+    await tx.put('ec:handoff-test-at',now);return settings;
+   });
+   let outcome:Awaited<ReturnType<NoticeSender>>;
+   try{outcome=await sendNotice(cfg.adminPhone+'@s.whatsapp.net','*TES HANDOFF ADMIN*\nNotifikasi dari WA Cloudflare Engine. Ini hanya pengujian, bukan permintaan pelanggan.')}catch{outcome={state:'unknown'}}
+   return json(outcome);
+  }
   if(resource==='handoff-settings'&&!id){
    if(method==='GET')return json(await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff);
    if(method==='PUT'){const v=await body(req);const settings=validateHandoffSettings(v);await db.put('ec:handoff-settings',settings);return json(settings)}
@@ -215,7 +227,17 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     if(action==='takeover'&&method==='POST'){
      const row=await db.transaction(async tx=>{const h=await tx.get<Handoff>(key('handoff',id));if(!h&&!customerJid(id,await tx.get<Customer>(key('customer',id))))return fail(404,'Chat pelanggan tidak ditemukan.');const next={...(h??{customerId:id,requestedAt:Date.now(),reason:'manual' as const}),paused:true,status:'handling' as const,updatedAt:Date.now()};await tx.put(key('handoff',id),next);return next});return json(row);
     }
-    if(action==='notify'&&method==='POST'&&sendNotice){await notifyHandoff(db,id,sendNotice,true);return json(await db.get<Handoff>(key('handoff',id))??{paused:false})}
+    if(action==='notify'&&method==='POST'&&sendNotice){
+     const cfg=await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
+     if(!cfg.enabled||!validPhone(cfg.adminPhone))return fail(409,'Aktifkan notifikasi dan simpan nomor admin terlebih dahulu.');
+     const h=await db.get<Handoff>(key('handoff',id));if(!h)return fail(404,'Handoff not found');
+     if(!h.alerts?.some(a=>a.state==='queued'||a.state==='not_sent')){
+      if(h.alerts?.length)return fail(409,'Notifikasi sudah dicoba. Periksa chat WhatsApp terlebih dahulu.');
+      // Backfill old manual cases created before notification was activated.
+      await db.transaction(async tx=>{const old=await tx.get<Handoff>(key('handoff',id));if(!old||old.alerts?.length)return;old.alerts=[{id:'manual',reason:old.reason??'manual',state:'queued',at:Date.now()}];await tx.put(key('handoff',id),old)});
+     }
+     await notifyHandoff(db,id,sendNotice,true);return json(await db.get<Handoff>(key('handoff',id))??{paused:false});
+    }
     if(action==='reply'&&method==='POST'&&sendNotice){
      const v=await body(req);if(!plain(v.text,1,1000))return fail(400,'Balasan maksimal 1000 karakter.');
      const h=await db.get<Handoff>(key('handoff',id));if(!h||h.paused===false||h.status!=='handling')return fail(409,'Ambil alih chat dahulu.');

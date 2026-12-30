@@ -219,13 +219,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return order?.invoice?'Invoice '+order.invoice.code+'\nTotal: '+money(order.total)+'\nStatus: '+orderStatusLabel(order.status)+'.':'Belum ada invoice aktif, Kak. Ketik KATALOG untuk memilih produk.';
  }
 
- if(/^(?:(?:saya )?(?:mau |ingin |boleh )?(?:hubungi|bicara (?:dengan|sama)|minta|chat) admin|admin)[.!?]?$/.test(input)){
-  const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin.';onHandoff?.();
+ const manualHandoff=async()=>{
+  const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin. Gunakan nomor pelanggan lain untuk menguji handoff.';onHandoff?.();
   return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+' Ketik BOT untuk kembali ke chatbot.';
- }
+ };
+ if(/^(?:(?:(?:saya|aku|kak) |(?:mau|ingin|boleh|bisa|tolong|minta) |(?:langsung|dong) )*(?:(?:hubungi|hubungin|sambungkan(?: saya)?(?: ke| dengan)?|(?:bicara|ngobrol|chat)(?: dengan| sama| ke)?|minta|panggil|ketemu) )?(?:admin|cs|customer service|operator|agent manusia|agen manusia)(?: (?:dong|ya|aja|tolong|langsung|kak))*)[.!?]?$/.test(input))return manualHandoff();
  if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){await forgetMemory(db,id);await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
- const handoff=await db.get<Handoff>(hk);if(handoff&&handoff.paused!==false)return;
+ const handoff=await db.get<Handoff>(hk);if(handoff?.alerts?.some(a=>a.state==='queued'))onHandoff?.();if(handoff&&handoff.paused!==false)return;
  if(input==='ingat chat'){
   if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
   return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
@@ -345,7 +346,13 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    await diagnostic?.('product_knowledge_unmatched');return recover();
   }
   if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
-  if(intent.kind==='chat'&&intent.reply&&localQuery===undefined)return intent.reply;
+  if(intent.kind==='handoff')return manualHandoff();
+  if(intent.kind==='chat'&&intent.reply&&localQuery===undefined){
+   // Gemini may generate a referral without classifying the intent as unknown.
+   // Route an actual referral through the same durable handoff mechanism.
+   if(/(?:hubungi|menghubungi|hubungin|sambungkan|mengalihkan|teruskan|meneruskan|menunggu|menunggu bantuan|meminta bantuan)\s+(?:(?:tim|ke|dengan|bantuan)\s+)*(?:admin|cs|customer service|operator)|(?:admin|tim kami|customer service)\s+(?:kami\s+)?akan\s+(?:segera\s+)?(?:membantu|menghubungi|menjawab|menindaklanjuti)|(?:belum|tidak)\s+(?:bisa|dapat|mampu)\s+(?:menjawab|memahami)/i.test(intent.reply))return escalate(fallback);
+   return intent.reply;
+  }
   if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
   return recover();
  }

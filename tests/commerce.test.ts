@@ -732,3 +732,39 @@ test('uncertain verification cannot be blindly retried; admin may record actual 
  assert.equal((await op('confirm-notice',{status:'confirmed',confirm:true})).data.notifications.confirmed.state,'manual_confirmed');
  assert.equal((await op('status',{status:'processing'})).status,200);assert.equal(attempts,2);
 });
+
+test('natural admin request and AI referral both create real handoff cases',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'hf074',jid:'12345678901234@lid',text:'',receivedAt:Date.now()};
+ const {defaultHandoff}=await import('../src/commerce.ts');
+ await captureIncoming(store,item);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',fallback:'Admin akan membantu.',aiEnabled:true});
+ await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ let raised=0;
+ const reply=await salesReply(store,{...item,text:'Bisa saya bicara dengan admin?'},{},[],undefined,fetch,()=>raised++);
+ assert.match(reply??'',/Permintaan admin/);assert.equal(raised,1);
+ assert.equal((await call(db,'handoffs')).data.items[0].alerts[0].reason,'manual');
+ await salesReply(store,{...item,text:'BOT'});
+ const mock=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'chat',query:'',reply:'Silakan hubungi admin untuk bantuan lebih lanjut.'})}]}}]});
+ assert.match(await salesReply(store,{...item,text:'Ada hal lain yang mau saya tanyakan'},{GEMINI_API_KEY:'test'},[],undefined,mock,()=>raised++)??'',/Admin akan membantu/);
+ assert.equal(raised,2);assert.equal((await call(db,'handoffs')).data.items[0].reason,'fallback');
+ // A queued alert gets another dispatch opportunity while the bot is paused.
+ assert.equal(await salesReply(store,{...item,text:'Halo'},{},[],undefined,fetch,()=>raised++),undefined);assert.equal(raised,3);
+ await salesReply(store,{...item,text:'BOT'});
+ const classifier=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'handoff',query:''})}]}}]});
+ assert.match(await salesReply(store,{...item,text:'Saya perlu orang sungguhan'},{GEMINI_API_KEY:'test'},[],undefined,classifier)??'',/Permintaan admin/);
+});
+test('admin test message uses saved number, is rate limited and does not create customer case',async()=>{
+ const db=new MockStore(),store=asDB(db),{defaultHandoff}=await import('../src/commerce.ts');
+ const sent:string[]=[];const send=async(jid:string,text:string)=>{sent.push(jid);assert.match(text,/TES HANDOFF ADMIN/);return {state:'submitted' as const,messageId:'fake'}};
+ const run=async()=>commerceRequest(new Request('https://example.test/api/v1/handoff-settings/test',{method:'POST'}),store,send);
+ assert.equal((await run()).status,409);await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ assert.equal((await (await run()).json() as any).state,'submitted');assert.equal((await run()).status,429);
+ assert.deepEqual(sent,['6281234567890@s.whatsapp.net']);assert.equal((await call(db,'handoffs')).data.items.length,0);
+});
+test('older manual handoff can be notified explicitly after saving admin configuration',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'legacy074',jid:'12345678901234@lid',text:'ADMIN',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await salesReply(store,item);
+ const {defaultHandoff}=await import('../src/commerce.ts');await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ let count=0;const send=async()=>{count++;return {state:'submitted' as const,messageId:'fake'}};
+ const run=async()=>commerceRequest(new Request('https://example.test/api/v1/handoffs/lid-12345678901234/notify',{method:'POST'}),store,send);
+ assert.equal((await run()).status,200);assert.equal((await run()).status,409);assert.equal(count,1);
+});
