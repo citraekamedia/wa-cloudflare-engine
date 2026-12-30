@@ -142,3 +142,25 @@ test('real order-notice and admin-reply routes record only attempted customer se
  const history=(await s.crm('history/'+customerId+'?direction=out')).data.items;
  assert.equal(history.length,2);assert.deepEqual(history.map((v:any)=>v.actor).sort(),['admin','order']);assert.ok(history.some((v:any)=>v.text==='Sudah kami cek'));assert.equal(history.some((v:any)=>v.text==='Offline'),false);
 });
+
+test('reset and remove CRM contact preserve operational identity, commerce and history',async()=>{
+ const s=await setup(),key='ec:customer:'+customerId;
+ await s.crm('customers/'+customerId,'PUT',{name:'Budi',stage:'customer',tags:['VIP'],notes:'Catatan',stageLocked:true});
+ const original=await s.get<any>(key);const protectedRows=['ec:order:order-test','ec:handoff:'+customerId,'ec:followup:consent:'+customerId,'ec:cart:'+customerId,'ec:crm-out:'+customerId+':test','unrelated'];
+ for(const k of protectedRows)await s.put(k,{sentinel:k});
+ await captureIncoming(s.db,msg('other','other-contact',other));
+ assert.equal((await s.crm('reset-contact/'+customerId,'POST',{})).status,400);
+ assert.equal((await s.crm('reset-contact/'+customerId,'POST',{confirm:'RESET_CRM_CONTACT'})).status,200);
+ const reset=await s.profile();assert.equal(reset.name,'');assert.equal(reset.crm.stage,'prospect');assert.deepEqual(reset.crm.tags,[]);assert.equal(reset.crm.notes,'');assert.equal(reset.crm.stageLocked,false);assert.equal(reset.crm.nameState,undefined);assert.equal(reset.jid,original.jid);assert.equal(reset.firstSeenAt,original.firstSeenAt);
+ await s.crm('customers/'+customerId,'PUT',{name:'Budi',tags:['VIP']});
+ assert.equal((await s.crm('customers/'+customerId,'DELETE',{})).status,400);
+ const removed=await s.crm('customers/'+customerId,'DELETE',{confirm:'DELETE_CRM_CONTACT'});assert.equal(removed.status,200);assert.equal(removed.data.removedFromCrm,true);
+ assert.equal((await s.crm('customers/'+customerId)).status,404);assert.equal((await s.crm('customers/'+customerId,'PUT',{name:'X'})).status,404);assert.equal((await s.crm('customers')).data.items.length,1);
+ const archived=await s.get<any>(key);assert.equal(archived.crmHidden,true);assert.equal(archived.name,'');assert.equal(archived.jid,original.jid);
+ for(const k of protectedRows)assert.deepEqual(await s.get(k),{sentinel:k});
+ assert.ok([...s.rows.keys()].some(k=>k.startsWith('msg:')));
+ await captureIncoming(s.db,msg('awal'));assert.equal((await s.crm('customers/'+customerId)).status,404);
+ await captureIncoming(s.db,msg('baru','new-after-delete'));assert.equal((await s.crm('customers/'+customerId)).status,200);assert.equal((await s.profile()).name,'');assert.equal((await s.profile()).crmHidden,undefined);
+ await s.crm('customers/'+customerId,'DELETE',{confirm:'DELETE_CRM_CONTACT'});
+ const added=await s.crm('customers','POST',{phone,name:'Nama baru'});assert.equal(added.status,201);assert.equal(added.data.name,'Nama baru');assert.equal(added.data.jid,original.jid);
+});

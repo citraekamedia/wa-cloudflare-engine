@@ -360,3 +360,24 @@ test('inbox layout shows a single action and chronological messages for selected
  api.resetInbox();assert.equal(get('inbox-chat-head').hidden,true);assert.equal(get('inbox-search').value,'');
  assert.match(dashboardHtml,/id="inbox-list"/);assert.match(dashboardHtml,/id="inbox-takeover"/);
 });
+
+test('contact reset and removal require confirmation and update CRM view',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let allow=false,removed=false;
+ function node(){return {value:'',checked:false,textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,append(...items:any[]){this.children.push(...items)},replaceChildren(...items:any[]){this.children=items},setAttribute(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}
+ const id='pn-6281234567890';let profile={id,name:'Budi',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:true},updatedAt:1234};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string,opt:any)=>{
+  calls.push(opt.method+' '+path);
+  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/api/v1/crm/reset-contact/'+id){assert.equal(JSON.parse(opt.body).confirm,'RESET_CRM_CONTACT');profile={...profile,name:'',crm:{stage:'prospect',tags:[],notes:'',stageLocked:false}};return Response.json(profile)}
+  if(path==='/api/v1/crm/customers/'+id){if(opt.method==='DELETE'){assert.equal(JSON.parse(opt.body).confirm,'DELETE_CRM_CONTACT');removed=true;return Response.json({ok:true,id,removedFromCrm:true})}return Response.json(profile)}
+  if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:removed?[]:[profile],nextCursor:null});
+  return Response.json({error:'Not found'},{status:404});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();notice=()=>{};({crmOpen,loadCrmRows})',ctx);
+ await ui.crmOpen(id);await get('crm-reset-contact').listeners.click();assert.equal(calls.some(p=>p.includes('reset-contact')),false);
+ allow=true;await get('crm-reset-contact').listeners.click();assert.equal(get('crm-name').value,'');assert.equal(get('crm-stage').value,'prospect');assert.equal(get('crm-num-prospect').textContent,'1');
+ allow=false;await get('crm-delete-contact').listeners.click();assert.equal(removed,false);
+ allow=true;await get('crm-delete-contact').listeners.click();assert.equal(removed,true);assert.equal(get('crm-detail').hidden,true);assert.equal(get('crm-num-prospect').textContent,'0');
+ assert.match(dashboardHtml,/id="crm-reset-contact"/);assert.match(dashboardHtml,/id="crm-delete-contact"/);
+});

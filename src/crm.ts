@@ -6,7 +6,7 @@ import {normalizeLid,pnFromJid} from './stability.ts';
 export const CRM_STAGES=['prospect','interested','negotiation','closing','customer'] as const;
 export type CrmStage=typeof CRM_STAGES[number];
 export type CrmMeta={stage:CrmStage;tags:string[];notes:string;stageLocked:boolean;nameState?:'requested'|'skipped'|'provided';updatedAt?:number};
-export type Customer={id:string;name:string;phone?:string;jid?:string;lid?:string;updatedAt:number;firstSeenAt?:number;crm?:CrmMeta};
+export type Customer={id:string;name:string;phone?:string;jid?:string;lid?:string;updatedAt:number;firstSeenAt?:number;crm?:CrmMeta;crmHidden?:boolean};
 export type CrmSettings={askName:boolean;autoStage:boolean;saveOutgoing:boolean;namePrompt:string};
 export const defaultCrmSettings:CrmSettings={askName:false,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama Kakak agar kami dapat menyapa dengan lebih baik?'};
 type Store=DurableObjectStorage|DurableObjectTransaction;
@@ -23,6 +23,13 @@ const fail=(status:number,message:string):never=>{throw new CrmError(status,mess
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export const crmMeta=(row:Customer):CrmMeta=>({stage:isStage(row.crm?.stage)?row.crm.stage:'prospect',tags:row.crm?.tags??[],notes:row.crm?.notes??'',stageLocked:row.crm?.stageLocked===true,...(row.crm?.nameState?{nameState:row.crm.nameState}:{}),...(row.crm?.updatedAt?{updatedAt:row.crm.updatedAt}:{})});
 export const crmView=(row:Customer)=>({...row,crm:crmMeta(row),firstSeenAt:row.firstSeenAt??null});
+// CRM removal is deliberately non-cascading: preserve the recipient identity
+// used by invoices, handoff and existing follow-up consent.
+function clearCrmProfile(row:Customer,hide=false):Customer{
+ const next:Customer={...row,name:'',crm:{stage:'prospect',tags:[],notes:'',stageLocked:false,updatedAt:Date.now()}};
+ if(hide)next.crmHidden=true;else delete next.crmHidden;
+ return next;
+}
 export async function crmSettings(db:Store){return await db.get<CrmSettings>(SK)??defaultCrmSettings}
 function validateSettings(v:Record<string,unknown>):CrmSettings{
  if(typeof v.askName!=='boolean'||typeof v.autoStage!=='boolean'||typeof v.saveOutgoing!=='boolean'||!line(v.namePrompt,240)||!(v.namePrompt as string).trim())return fail(400,'Lengkapi pengaturan CRM dan pertanyaan nama (maksimal 240 karakter).');
@@ -50,7 +57,7 @@ function updateProfile(row:Customer,v:Record<string,unknown>):Customer{
 // Only monotonic, deterministic actions promote a stage; a locked manual
 // pipeline and already-later stages are untouched. No repeated same-stage writes.
 export async function promoteCrmInTransaction(tx:Store,id:string,stage:CrmStage){
- const row=await tx.get<Customer>(key(id));if(!row)return false;
+ const row=await tx.get<Customer>(key(id));if(!row||row.crmHidden)return false;
  const meta=crmMeta(row);
  if(meta.stageLocked||CRM_STAGES.indexOf(meta.stage)>=CRM_STAGES.indexOf(stage)||!(await crmSettings(tx)).autoStage)return false;
  await tx.put(key(id),{...row,crm:{...meta,stage,updatedAt:Date.now()}});return true;
@@ -65,7 +72,7 @@ export async function crmNameCommand(db:DB,id:string,text:string):Promise<string
  const input=text.trim();if(!isNameCommand(input))return;const skip=/^lewati[.!]?$/i.test(input),m=/^nama(?:\s+saya)?(?:\s*:\s*|\s+)(.+)$/i.exec(input);
  if(!skip&&!m&&!/^nama$/i.test(input))return;
  return db.transaction(async tx=>{
-  const row=await tx.get<Customer>(key(id));if(!row)return;
+  const row=await tx.get<Customer>(key(id));if(!row||row.crmHidden)return;
   const meta=crmMeta(row),settings=await crmSettings(tx);
   if(!settings.askName&&meta.nameState!=='requested')return;
   if(skip){
@@ -84,7 +91,7 @@ export async function crmWelcome(db:DB,id:string,welcome:string,ask=true){
  return db.transaction(async tx=>{
   const row=await tx.get<Customer>(key(id));
   const greeting=welcome.replace(/\{nama\}/gi,()=>row?.name||'Kak');
-  if(!row||row.name)return greeting;
+  if(!row||row.crmHidden||row.name)return greeting;
   const meta=crmMeta(row);
   if(meta.nameState==='requested'||meta.nameState==='skipped'||meta.nameState==='provided')return greeting;
   const settings=await crmSettings(tx);if(!settings.askName)return greeting;
@@ -116,7 +123,7 @@ async function scannedPage<T,R>(db:DB,prefix:string,url:URL,match:(row:T)=>boole
 }
 async function getCustomer(db:DB,id:string){
  if(!validId(id))return fail(400,'ID pelanggan tidak valid.');
- const row=await db.get<Customer>(key(id));if(!row)return fail(404,'Pelanggan tidak ditemukan.');return row;
+ const row=await db.get<Customer>(key(id));if(!row||row.crmHidden)return fail(404,'Pelanggan tidak ditemukan.');return row;
 }
 function incomingPrefixes(c:Customer){
  const jids=new Set<string>();
@@ -164,15 +171,15 @@ export async function crmRequest(req:Request,db:DB,readBody:(req:Request)=>Promi
     const q=norm((url.searchParams.get('q')??'').slice(0,120)),stage=url.searchParams.get('stage')??'',tag=norm((url.searchParams.get('tag')??'').slice(0,32));
     if(stage&&!isStage(stage))return fail(400,'Tahap tidak valid.');
     return json(await scannedPage<Customer,ReturnType<typeof crmView>>(db,CK,url,row=>{
-     const m=crmMeta(row);return (!stage||m.stage===stage)&&(!tag||m.tags.some(t=>norm(t)===tag))&&(!q||norm([row.name,row.phone,row.id,...m.tags].join(' ')).includes(q));
+     const m=crmMeta(row);return !row.crmHidden&&(!stage||m.stage===stage)&&(!tag||m.tags.some(t=>norm(t)===tag))&&(!q||norm([row.name,row.phone,row.id,...m.tags].join(' ')).includes(q));
     },crmView));
    }
    if(method==='POST'){
     const v=await readBody(req),phone=typeof v.phone==='string'?v.phone.trim().replace(/^\+/,''):'';
     if(!validPhone(phone)||!line(v.name??'',120))return fail(400,'Gunakan nomor internasional, contoh 6281234567890, dan nama valid.');
     const customer=await db.transaction(async tx=>{
-     const id='pn-'+phone;if(await tx.get(key(id)))return fail(409,'Nomor sudah ada di CRM. Gunakan pencarian.');
-     const row:Customer={id,phone,name:((v.name??'') as string).trim(),updatedAt:Date.now(),firstSeenAt:Date.now()};
+     const id='pn-'+phone,existing=await tx.get<Customer>(key(id));if(existing&&!existing.crmHidden)return fail(409,'Nomor sudah ada di CRM. Gunakan pencarian.');
+     const row:Customer=existing?clearCrmProfile(existing):{id,phone,name:((v.name??'') as string).trim(),updatedAt:Date.now(),firstSeenAt:Date.now()};
      const next=updateProfile(row,v);await tx.put(key(id),next);return next;
     });
     return json(crmView(customer),201);
@@ -180,14 +187,26 @@ export async function crmRequest(req:Request,db:DB,readBody:(req:Request)=>Promi
   }
   if(resource==='customers'&&id){
    if(method==='GET')return json(crmView(await getCustomer(db,id)));
+   if(method==='DELETE'){
+    const v=await readBody(req);if(v.confirm!=='DELETE_CRM_CONTACT')return fail(400,'Konfirmasi hapus kontak diperlukan.');
+    if(!validId(id))return fail(400,'ID pelanggan tidak valid.');
+    await db.transaction(async tx=>{const row=await tx.get<Customer>(key(id));if(!row)return fail(404,'Pelanggan tidak ditemukan.');if(!row.crmHidden)await tx.put(key(id),clearCrmProfile(row,true))});
+    return json({ok:true,id,removedFromCrm:true});
+   }
    if(method==='PUT'){
     const v=await readBody(req);
     const row=await db.transaction(async tx=>{
      if(!validId(id))return fail(400,'ID pelanggan tidak valid.');
-     const before=await tx.get<Customer>(key(id));if(!before)return fail(404,'Pelanggan tidak ditemukan.');
+     const before=await tx.get<Customer>(key(id));if(!before||before.crmHidden)return fail(404,'Pelanggan tidak ditemukan.');
      const next=updateProfile(before,v);if(next!==before)await tx.put(key(id),next);return next;
     });return json(crmView(row));
    }
+  }
+  if(resource==='reset-contact'&&id&&method==='POST'){
+   const v=await readBody(req);if(v.confirm!=='RESET_CRM_CONTACT')return fail(400,'Konfirmasi reset profil diperlukan.');
+   if(!validId(id))return fail(400,'ID pelanggan tidak valid.');
+   const row=await db.transaction(async tx=>{const before=await tx.get<Customer>(key(id));if(!before||before.crmHidden)return fail(404,'Pelanggan tidak ditemukan.');const next=clearCrmProfile(before);await tx.put(key(id),next);return next});
+   return json(crmView(row));
   }
   if(resource==='history'&&id&&method==='GET'){
    const c=await getCustomer(db,id),direction=url.searchParams.get('direction')??'in';

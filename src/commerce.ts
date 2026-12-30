@@ -315,8 +315,8 @@ export async function captureIncoming(db:DB,item:Incoming,onCapture:(stats:Captu
   // Preserve the exact inbox/event times. Customer last activity is at most
   // a minute coarser during a burst; identity changes are stored immediately.
   const phone=item.phone??old?.phone,lid=normalizeLid(item.lid)??normalizeLid(item.jid)??old?.lid;
-  const unchanged=!!old&&old.phone===phone&&old.lid===lid&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
-  if(!unchanged)await tx.put(ck,{...old,id:customerId,name:old?.name??'',phone,jid:item.jid,lid,...(old?{}:{firstSeenAt:item.receivedAt}),updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)});
+  const unchanged=!!old&&!old.crmHidden&&old.phone===phone&&old.lid===lid&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
+  if(!unchanged){const next:Customer={...old,id:customerId,name:old?.name??'',phone,jid:item.jid,lid,...(old?{}:{firstSeenAt:item.receivedAt}),updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)};delete next.crmHidden;await tx.put(ck,next)}
   const followupEligible=await captureFollowupInbound(tx,customerId,item);
   const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
   const event:CommerceEvent={id,type:'message.incoming',at:item.receivedAt,data:item};
