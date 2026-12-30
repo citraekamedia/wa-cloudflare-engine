@@ -54,13 +54,13 @@ test('existing contact upgraded lazily, fresh activity preserves CRM metadata an
 test('onboarding is opt-in, greeting prompts once, explicit name and skip stay independent',async()=>{
  const s=await setup();assert.match(await chat(s,'Halo')??'',/^Halo Kak/);assert.equal((await s.profile()).crm.nameState,undefined);
  await s.crm('settings','PUT',{...defaultCrmSettings,askName:true});
- assert.match(await chat(s,'Assalamualaikum')??'',/NAMA Budi.*LEWATI/);assert.equal((await s.profile()).crm.nameState,'requested');
+ assert.match(await chat(s,'Assalamualaikum')??'',/NAMA Budi[\s\S]*LEWATI/);assert.equal((await s.profile()).crm.nameState,'requested');
  assert.doesNotMatch(await chat(s,'Halo')??'',/NAMA Budi/);
  await s.call('products','POST',{name:'Produk Uji',price:1000,stock:10});
  assert.match(await chat(s,'KATALOG')??'',/Produk Uji/);assert.equal((await s.profile()).name,'');
  await chat(s,'nama produk ini');assert.equal((await s.profile()).name,'');
- assert.match(await chat(s,'NAMA 123')??'',/format NAMA/);
- assert.match(await chat(s,'Nama saya Budi Santoso')??'',/Terima kasih, Budi Santoso/);
+ assert.match(await chat(s,'NAMA 123')??'',/format berikut:/);
+ assert.match(await chat(s,'Nama saya Budi Santoso')??'',/Terima kasih, Kak Budi Santoso/);
  assert.equal((await s.profile()).name,'Budi Santoso');assert.match(await chat(s,'Halo')??'',/^Halo Budi Santoso/);
  await captureIncoming(s.db,msg('halo','other',other));assert.match(await chat(s,'Halo',other)??'',/NAMA Budi/);
  assert.match(await chat(s,'LEWATI',other)??'',/tanpa meminta nama/);assert.doesNotMatch(await chat(s,'halo',other)??'',/NAMA Budi/);assert.equal((await s.profile(otherId)).crm.nameState,'skipped');assert.equal((await s.profile()).name,'Budi Santoso');
@@ -163,4 +163,13 @@ test('reset and remove CRM contact preserve operational identity, commerce and h
  await captureIncoming(s.db,msg('baru','new-after-delete'));assert.equal((await s.crm('customers/'+customerId)).status,200);assert.equal((await s.profile()).name,'');assert.equal((await s.profile()).crmHidden,undefined);
  await s.crm('customers/'+customerId,'DELETE',{confirm:'DELETE_CRM_CONTACT'});
  const added=await s.crm('customers','POST',{phone,name:'Nama baru'});assert.equal(added.status,201);assert.equal(added.data.name,'Nama baru');assert.equal(added.data.jid,original.jid);
+});
+
+test('name onboarding uses separated WhatsApp paragraphs and personalized Kak salutation',async()=>{
+ const s=await setup();await s.crm('settings','PUT',{...defaultCrmSettings,askName:true});await s.put('ec:bot',{...defaultBot,enabled:true,aiEnabled:true,welcome:'Halo {nama}',fallback:'Bantuan'});
+ const welcome=await chat(s,'Halo');
+ assert.equal(welcome,'Halo Kak\n\n'+defaultCrmSettings.namePrompt+'\n\nBalas dengan format:\n*NAMA Budi*\n(ganti Budi dengan nama Kakak)\n\nAtau ketik *LEWATI*.');
+ assert.equal(await chat(s,'NAMA Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
+ assert.equal((await s.profile()).name,'Eko');
+ assert.equal(await chat(s,'NAMA Kak Eko'),'Terima kasih, Kak Eko!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.');
 });

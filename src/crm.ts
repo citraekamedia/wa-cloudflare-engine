@@ -77,12 +77,13 @@ export async function crmNameCommand(db:DB,id:string,text:string):Promise<string
   if(!settings.askName&&meta.nameState!=='requested')return;
   if(skip){
    if(!row.name&&meta.nameState!=='skipped')await tx.put(key(id),{...row,crm:{...meta,nameState:'skipped',updatedAt:Date.now()}});
-   return 'Baik, Kak. Kita lanjut tanpa meminta nama. Ketik KATALOG atau sampaikan kebutuhan Kakak.';
+   return 'Baik, Kak. Kita lanjut tanpa meminta nama.\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.';
   }
   const name=m?.[1].trim()??'';
-  if(!/^[\p{L}\p{M}][\p{L}\p{M} .\u0027’\-]{1,59}$/u.test(name)||name.split(/\s+/).length>8)return 'Balas dengan format NAMA Budi (maksimal 60 karakter) atau ketik LEWATI.';
+  if(!/^[\p{L}\p{M}][\p{L}\p{M} .\u0027’\-]{1,59}$/u.test(name)||name.split(/\s+/).length>8)return 'Mohon balas dengan format berikut:\n\n*NAMA Budi*\n(ganti Budi dengan nama Kakak, maksimal 60 karakter)\n\nAtau ketik *LEWATI*.';
   if(name!==row.name||meta.nameState!=='provided')await tx.put(key(id),{...row,name,crm:{...meta,nameState:'provided',updatedAt:Date.now()}});
-  return 'Terima kasih, '+name+'! Silakan ketik KATALOG atau sampaikan kebutuhan Anda.';
+  const salutation=/^kak(?:\s|$)/i.test(name)?name:'Kak '+name;
+  return 'Terima kasih, '+salutation+'!\n\nSilakan ketik *KATALOG* atau sampaikan kebutuhan Kakak.';
  });
 }
 export const isCrmGreeting=(input:string)=>/^(?:halo|hai|hi|assalamualaikum|assalamu[’']?alaikum|selamat (?:pagi|siang|sore|malam))[.!]?$/i.test(input);
@@ -96,7 +97,7 @@ export async function crmWelcome(db:DB,id:string,welcome:string,ask=true){
   if(meta.nameState==='requested'||meta.nameState==='skipped'||meta.nameState==='provided')return greeting;
   const settings=await crmSettings(tx);if(!settings.askName)return greeting;
   await tx.put(key(id),{...row,crm:{...meta,nameState:'requested',updatedAt:Date.now()}});
-  return greeting+'\n\n'+settings.namePrompt+' Balas NAMA Budi (ganti Budi dengan nama Anda), atau LEWATI.';
+  return greeting+'\n\n'+settings.namePrompt+'\n\nBalas dengan format:\n*NAMA Budi*\n(ganti Budi dengan nama Kakak)\n\nAtau ketik *LEWATI*.';
  });
 }
 type Outgoing={id:string;at:number;direction:'out';actor:'bot'|'admin'|'order'|'followup';text:string;state:'submitted'|'unknown';format:'text'|'media'};
