@@ -165,11 +165,11 @@ test('media quota reserves entire carousel or refuses it atomically',async()=>{
  assert.equal(await reserveMediaQuota(store),false);
 });
 
-import {converse,aiStatus,reserveAI,aiCooldown,GEMINI_MODEL} from '../src/gemini.ts';
+import {converse,aiStatus,reserveAI,aiCooldown,GEMINI_MODEL,probeGeminiModel} from '../src/gemini.ts';
 test('Gemini defaults to requested pinned 3.5 Flash-Lite, no key in URL, rejects fabricated chat prices',async()=>{
  const out=(kind:string,query:string,reply:string)=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind,query,reply})}]}}]});
  const mock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');const body=JSON.parse(opts.body);assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'MINIMAL');assert.ok(!body.tools);return out('chat','','Sama-sama, Kak!')};
- assert.deepEqual(await converse('Makasih ya',{GEMINI_API_KEY:'local-test-key',GEMINI_MODEL:'old-model'},{},mock as typeof fetch),{ok:true,intent:{kind:'chat',query:'',reply:'Sama-sama, Kak!'}});
+ const result=await converse('Makasih ya',{GEMINI_API_KEY:'local-test-key',GEMINI_MODEL:'old-model'},{},mock as typeof fetch);assert.equal(result.ok,true);if(result.ok)assert.deepEqual(result.intent,{kind:'chat',query:'',reply:'Sama-sama, Kak!'});
  assert.equal((await converse('Harga?',{GEMINI_API_KEY:'test'},{},async()=>out('chat','','Rp 5.000'))).ok,false);
  assert.deepEqual(await converse('OTP 123456',{GEMINI_API_KEY:'test'},{},async()=>{throw Error('must not send')}),{ok:false,reason:'sensitive'});
 });
@@ -194,4 +194,14 @@ test('Gemini shared free cap, cooldown and missing secret are bounded',async()=>
  assert.equal(await reserveAI(store),false);
  await aiCooldown(store,429);assert.ok((await aiStatus(store,{})).cooldownUntil);
  assert.deepEqual(await converse('Halo',{}, {}, async()=>{throw Error('must not send')}),{ok:false,reason:'missing_key'});
+});
+
+test('Gemini connectivity tests GET metadata, detects HTTP, network and timeout independently',async()=>{
+ const config={GEMINI_API_KEY:' local-test-key '};
+ const getMock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL);assert.equal(opts.method,'GET');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');assert.equal(opts.body,undefined);return Response.json({name:'models/'+GEMINI_MODEL,supportedGenerationMethods:['generateContent']})};
+ const success=await probeGeminiModel(config,getMock as typeof fetch);assert.equal(success.ok,true);
+ const http=await converse('Halo',config,{},async()=>new Response(null,{status:403}));assert.equal(http.ok,false);if(!http.ok){assert.equal(http.reason,'http');assert.equal(http.code,403)}
+ const network=await converse('Halo',config,{},async()=>{throw new TypeError('DNS lookup failed')});assert.equal(network.ok,false);if(!network.ok){assert.equal(network.reason,'network');assert.equal(network.networkKind,'dns')}
+ const timeout=await converse('Halo',config,{},async(_url,opts)=>new Promise((_resolve,reject)=>opts?.signal?.addEventListener('abort',()=>reject(new Error('aborted')))),5);
+ assert.equal(timeout.ok,false);if(!timeout.ok)assert.equal(timeout.reason,'timeout');
 });

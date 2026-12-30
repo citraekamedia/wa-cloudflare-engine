@@ -135,3 +135,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   pricing docs; eligibility/rate limits depend on the user's project.
 - Existing session, secrets, SQLite migration, cron retained; no paid
   services or cloud credentials created. Free tier data-use notice in UI.
+
+## v0.3.9 — Gemini timeout diagnostics (2026-12-30)
+- User reported ai_test_timeout_or_network and ai_timeout_or_network in live
+  diagnostics; earlier code did not distinguish timeout from fetch errors.
+- Explicit AbortController for fetch and body, 25-second generation timeout,
+  12-second authenticated model metadata GET without generation, safe elapsed
+  time and HTTP/network diagnostics; no retry or alternate model. Both tests
+  use existing daily/minute budget. No settings or credential changes.
+- 47 unit tests passed, including simulated DNS failure, abort timeout, HTTP
+  failure and metadata GET. TypeScript passed; Wrangler dry run
+  9066.80 KiB upload / 1440.61 KiB gzip.
+- 10 local workerd HTTP checks passed, including dashboard/status, protected
+  connectivity route, missing-key path with no quota use, media and carousel
+  probes. No real Google request, no live API response or deployed production
+  verification; the original network failure cause remains unconfirmed.

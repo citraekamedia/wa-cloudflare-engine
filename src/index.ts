@@ -12,7 +12,7 @@ import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from 
 import {incomingText,isCatalogRequest} from './incoming-text.ts';
 import {buildCatalogCarousel,type CarouselItem} from './catalog-carousel.ts';
 import {probeMedia,probeCarousel} from './media-probe.ts';
-import {aiStatus,reserveAI,converse,aiCooldown} from './gemini.ts';
+import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
 import {recoveryDecision} from './recovery.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -22,7 +22,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.8',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.9',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -271,7 +271,7 @@ export class WhatsAppSession {
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
   const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.3.8',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.3.9',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -283,13 +283,19 @@ export class WhatsAppSession {
    return json({status,events:events??[],messages:this.deliveryView(messages??[])});
   }
   if(req.method==='GET'&&path==='/api/v1/ai/status')return json(await aiStatus(this.ctx.storage,this.env));
-  if(req.method==='POST'&&path==='/api/v1/ai/test'){
+  if(req.method==='POST'&&(path==='/api/v1/ai/test'||path==='/api/v1/ai/connectivity')){
+   const connectivity=path.endsWith('/connectivity'),label=connectivity?'Koneksi Google':'Tes Gemini',event=connectivity?'ai_connectivity':'ai_test';
    const status=await aiStatus(this.ctx.storage,this.env);
    if(!status.configured)return json({error:'Tambahkan GEMINI_API_KEY sebagai Secret Cloudflare',...status},503);
    if(!(await reserveAI(this.ctx.storage)))return json({error:'Batas AI lokal atau cooldown tercapai',...status},429);
-   const result=await converse('Terima kasih, Kak!',this.env);
-   if(!result.ok){await aiCooldown(this.ctx.storage,result.code);await this.log('ai_test_'+result.reason,result.code);return json({error:'Tes Gemini gagal: '+result.reason+(result.code?' (HTTP '+result.code+')':''),providerStatus:result.code??null,...await aiStatus(this.ctx.storage,this.env)},502)}
-   await this.log('ai_test_passed');return json({ok:true,reply:result.intent.reply??'Gemini berhasil merespons JSON.',...await aiStatus(this.ctx.storage,this.env)});
+   const result=connectivity?await probeGeminiModel(this.env):await converse('Terima kasih, Kak!',this.env);
+   if(!result.ok){
+    await aiCooldown(this.ctx.storage,result.code);await this.log(event+'_'+result.reason,result.code);
+    const details=(result.code?' HTTP '+result.code:'')+('networkKind' in result&&result.networkKind?' '+result.networkKind:'')+(result.elapsedMs!==undefined?' · '+(result.elapsedMs/1000).toFixed(1)+' detik':'');
+    return json({error:label+' gagal: '+result.reason+details,providerStatus:result.code??null,elapsedMs:result.elapsedMs??null,...await aiStatus(this.ctx.storage,this.env)},502)
+   }
+   await this.log(event+'_passed');
+   return json({ok:true,reply:'intent' in result?result.intent.reply??'Gemini berhasil merespons JSON.':'Endpoint Google dan model dapat dijangkau.',elapsedMs:result.elapsedMs??null,...await aiStatus(this.ctx.storage,this.env)});
   }
   if(req.method==='POST'&&path==='/api/v1/media/carousel-probe'){
    try{return json(await probeCarousel())}catch{await this.log('carousel_probe_failed');return json({error:'Carousel runtime probe failed',liveUpload:false},500)}

@@ -62,11 +62,11 @@ selects catalog/search/FAQ or generates a short non-factual conversational reply
 Engine reads real prices, stock and FAQ answers from storage. Only explicit
 local commands can change a cart or confirm an order. Model has no tools.
 
-Shared local cap 100 requests/day UTC and 5/min, including test; 8-second
+Shared local cap 100 requests/day UTC and 5/min, including test and model connectivity check; 25-second
 timeout and 5-minute cooldown after HTTP 401/403/429, no automatic retries.
 These are conservative application limits, not guaranteed Google quotas.
 If external AI is unavailable, the bot replies with configured fallback or
-a brief instruction to use KATALOG. No additional database or paid features.
+a brief instruction to use KATALOG. A model metadata GET with a 12-second timeout helps distinguish routing and generation delays, without generating tokens. No additional database or paid features.
 
 Official references:
 - https://ai.google.dev/gemini-api/docs

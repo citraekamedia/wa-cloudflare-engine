@@ -2,10 +2,13 @@
 // The engine, not Gemini, produces product facts and executes explicit commands.
 import type {DB} from './commerce.ts';
 export const GEMINI_MODEL='gemini-3.5-flash-lite',AI_DAILY_LIMIT=100,AI_MINUTE_LIMIT=5;
+export const AI_TIMEOUT_MS=25000,AI_MODEL_TIMEOUT_MS=12000;
+const modelUrl='https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL;
 export type Intent={kind:'catalog'|'search'|'faq'|'chat'|'unknown';query:string;reply?:string};
 export type GeminiConfig={GEMINI_API_KEY?:string;GEMINI_MODEL?:string};
 export type AIContext={products?:string[];faq?:string[];selected?:string[]};
-type AIResult={ok:true;intent:Intent}|{ok:false;reason:'missing_key'|'sensitive'|'timeout_or_network'|'invalid_response'|'http';code?:number};
+type AIFailure={ok:false;reason:'missing_key'|'sensitive'|'timeout'|'network'|'invalid_response'|'http';code?:number;elapsedMs?:number;networkKind?:'dns'|'tls'|'invocation'|'other'};
+type AIResult={ok:true;intent:Intent;elapsedMs?:number}|AIFailure;
 export function isSafeAiText(text:string){
  // Heuristic only. Consent is still necessary: arbitrary PII is not detectable.
  return !!text.trim()&&text.length<=400&&!/\d{6,}|@|\b(?:alamat|rekening|password|otp|nik|kartu kredit|pin|cvv|nomor\s*(?:hp|telepon|wa|whatsapp)|nama saya)\b/i.test(text);
@@ -16,7 +19,40 @@ function safeChat(text:string){
  // claims must use the deterministic catalog/FAQ/checkout handlers.
  return text.length<=420&&!/\d|https?:|www\.|@|\b(?:rp|rupiah|gratis|diskon|transfer|rekening|password|otp|lunas|dibayar|pasti|dijamin|terkonfirmasi|terkirim|stok|tersedia|harga|dibatalkan|ditambahkan|diproses|berhasil dibeli)\b/i.test(text);
 }
-export async function converse(text:string,config:GeminiConfig,context:AIContext={},request=fetch):Promise<AIResult>{
+// Explicit timeout covers response headers and body. No retry or secondary model.
+function networkKind(error:unknown):AIFailure['networkKind']{
+ const message=error instanceof Error?error.message:'';
+ if(/illegal invocation|incorrect this|request context/i.test(message))return 'invocation';
+ if(/dns|resolve host|enotfound|eai_again/i.test(message))return 'dns';
+ if(/tls|ssl|certificate/i.test(message))return 'tls';
+ return 'other';
+}
+async function geminiRequest(url:string,secret:string,method:'GET'|'POST',payload:unknown,timeoutMs:number,request:typeof fetch){
+ const start=Date.now(),controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),timeoutMs);
+ const elapsed=()=>Math.max(0,Date.now()-start);
+ try{
+  const r=await request(url,{method,headers:{'Content-Type':'application/json','x-goog-api-key':secret.trim()},...(method==='POST'?{body:JSON.stringify(payload)}:{}),redirect:'error',signal:controller.signal});
+  if(!r.ok){try{await r.body?.cancel()}catch{}return {ok:false,reason:'http',code:r.status,elapsedMs:elapsed()} as AIFailure}
+  const raw=await r.text();
+  if(raw.length>65536)return {ok:false,reason:'invalid_response',elapsedMs:elapsed()} as AIFailure;
+  try{return {ok:true as const,data:JSON.parse(raw) as unknown,elapsedMs:elapsed()}}
+  catch{return {ok:false,reason:'invalid_response',elapsedMs:elapsed()} as AIFailure}
+ }catch(error){
+  if(controller.signal.aborted)return {ok:false,reason:'timeout',elapsedMs:elapsed()} as AIFailure;
+  return {ok:false,reason:'network',networkKind:networkKind(error),elapsedMs:elapsed()} as AIFailure;
+ }finally{clearTimeout(timer)}
+}
+export async function probeGeminiModel(config:GeminiConfig,request=fetch,timeoutMs=AI_MODEL_TIMEOUT_MS){
+ const secret=config.GEMINI_API_KEY;
+ if(!secret?.trim())return {ok:false,reason:'missing_key'} as AIFailure;
+ const result=await geminiRequest(modelUrl,secret,'GET',undefined,timeoutMs,request);
+ if(!result.ok)return result;
+ const data=result.data as {name?:string;supportedGenerationMethods?:string[]}|null;
+ if(data?.name!=='models/'+GEMINI_MODEL||!Array.isArray(data.supportedGenerationMethods)||!data.supportedGenerationMethods.includes('generateContent'))return {ok:false,reason:'invalid_response',elapsedMs:result.elapsedMs} as AIFailure;
+ return {ok:true as const,model:GEMINI_MODEL,elapsedMs:result.elapsedMs};
+}
+export async function converse(text:string,config:GeminiConfig,context:AIContext={},request=fetch,timeoutMs=AI_TIMEOUT_MS):Promise<AIResult>{
  const secret=config.GEMINI_API_KEY;
  if(!secret?.trim())return {ok:false,reason:'missing_key'};
  if(!isSafeAiText(text))return {ok:false,reason:'sensitive'};
@@ -25,20 +61,18 @@ export async function converse(text:string,config:GeminiConfig,context:AIContext
   contents:[{role:'user',parts:[{text:JSON.stringify({message:text,products:safeContext(context.products,16),faq:safeContext(context.faq,12),selected:safeContext(context.selected,8)})}]}],
   generationConfig:{responseMimeType:'application/json',responseJsonSchema:{type:'object',properties:{kind:{type:'string',enum:['catalog','search','faq','chat','unknown']},query:{type:'string'},reply:{type:'string'}},required:['kind','query','reply']},maxOutputTokens:256,thinkingConfig:{thinkingLevel:'MINIMAL'}}
  };
+ const result=await geminiRequest(modelUrl+':generateContent',secret,'POST',payload,timeoutMs,request);
+ if(!result.ok)return result;
  try{
-  const r=await request('https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':secret},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(8000)});
-  if(!r.ok)return {ok:false,reason:'http',code:r.status};
-  try{
-   const data=await r.json() as {candidates?:Array<{content?:{parts?:Array<{text?:string;thought?:boolean}>}}>};
-   const raw=data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text??'').join('')??'';
-   if(raw.length>2000)return {ok:false,reason:'invalid_response'};
-   const value=JSON.parse(raw) as Intent;
-   if(!value||!['catalog','search','faq','chat','unknown'].includes(value.kind)||typeof value.query!=='string'||value.query.length>120)return {ok:false,reason:'invalid_response'};
-   const reply=typeof value.reply==='string'?value.reply.trim():'';
-   if(value.kind==='chat'&&(!reply||!safeChat(reply)))return {ok:false,reason:'invalid_response'};
-   return {ok:true,intent:{kind:value.kind,query:value.query.trim(),...(value.kind==='chat'?{reply}:{})}};
-  }catch{return {ok:false,reason:'invalid_response'}}
- }catch{return {ok:false,reason:'timeout_or_network'}}
+  const data=result.data as {candidates?:Array<{content?:{parts?:Array<{text?:string;thought?:boolean}>}}>};
+  const raw=data.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text??'').join('')??'';
+  if(raw.length>2000)return {ok:false,reason:'invalid_response',elapsedMs:result.elapsedMs};
+  const value=JSON.parse(raw) as Intent;
+  if(!value||!['catalog','search','faq','chat','unknown'].includes(value.kind)||typeof value.query!=='string'||value.query.length>120)return {ok:false,reason:'invalid_response',elapsedMs:result.elapsedMs};
+  const reply=typeof value.reply==='string'?value.reply.trim():'';
+  if(value.kind==='chat'&&(!reply||!safeChat(reply)))return {ok:false,reason:'invalid_response',elapsedMs:result.elapsedMs};
+  return {ok:true,intent:{kind:value.kind,query:value.query.trim(),...(value.kind==='chat'?{reply}:{})},elapsedMs:result.elapsedMs};
+ }catch{return {ok:false,reason:'invalid_response',elapsedMs:result.elapsedMs}}
 }
 // Compatibility function for older callers/tests. Model is intentionally pinned.
 export async function classifyIntent(text:string,config:GeminiConfig,request=fetch){
@@ -48,7 +82,7 @@ type Budget={day:string;count:number;minute?:number;minuteCount?:number;cooldown
 const budgetKey='ec:ai-budget';
 export async function aiStatus(db:DB,config:GeminiConfig){
  const now=Date.now(),day=new Date(now).toISOString().slice(0,10),usage=await db.get<Budget>(budgetKey);
- return {model:GEMINI_MODEL,configured:!!config.GEMINI_API_KEY?.trim(),used:usage?.day===day?usage.count:0,limit:AI_DAILY_LIMIT,minuteLimit:AI_MINUTE_LIMIT,cooldownUntil:usage?.cooldownUntil&&usage.cooldownUntil>now?usage.cooldownUntil:null};
+ return {model:GEMINI_MODEL,configured:!!config.GEMINI_API_KEY?.trim(),used:usage?.day===day?usage.count:0,limit:AI_DAILY_LIMIT,minuteLimit:AI_MINUTE_LIMIT,timeoutMs:AI_TIMEOUT_MS,cooldownUntil:usage?.cooldownUntil&&usage.cooldownUntil>now?usage.cooldownUntil:null};
 }
 export async function reserveAI(db:DB){
  return db.transaction(async tx=>{
