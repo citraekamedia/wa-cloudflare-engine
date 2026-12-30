@@ -1,4 +1,4 @@
-import {productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
+import {productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
 import {parseCatalogAction} from './catalog-action.ts';
@@ -203,14 +203,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const order=await claimInvoice(db,id,paid[1]);
   if(!order?.invoice)return 'Invoice tidak ditemukan untuk chat ini, Kak. Silakan hubungi ADMIN.';
   if(order.status==='cancelled')return 'Invoice sudah dibatalkan. Jangan transfer; hubungi admin jika sudah membayar.';
-  if(order.status==='confirmed'||order.status==='fulfilled')return 'Invoice '+order.invoice.code+' sudah diverifikasi admin.';
+  if(order.status==='confirmed'||order.status==='processing'||order.status==='fulfilled')return 'Invoice '+order.invoice.code+' sudah diverifikasi admin. Status: '+orderStatusLabel(order.status)+'.';
   return 'Terima kasih, Kak. Konfirmasi '+order.invoice.code+' tercatat dan menunggu verifikasi admin. '+(order.total?'Silakan kirim bukti transfer di chat ini. ':'')+'Tidak perlu transfer ulang.';
  }
  if(/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input))return 'Ketik SUDAH BAYAR diikuti kode INV pada invoice Anda, atau ketik INVOICE untuk melihat tagihan.';
- if(input==='invoice'||input==='tagihan'){
+ if(/^(?:invoice|tagihan|status pesanan|status order)$/.test(input)){
   const order=await latestInvoice(db,id);
   if(order?.status==='pending')return invoiceText(order);
-  return order?.invoice?'Invoice '+order.invoice.code+' tidak lagi menunggu pembayaran. Hubungi admin untuk informasi.':'Belum ada invoice aktif, Kak. Ketik KATALOG untuk memilih produk.';
+  return order?.invoice?'Invoice '+order.invoice.code+'\nTotal: '+money(order.total)+'\nStatus: '+orderStatusLabel(order.status)+'.':'Belum ada invoice aktif, Kak. Ketik KATALOG untuk memilih produk.';
  }
 
  if(/^(?:(?:saya )?(?:mau |ingin |boleh )?(?:hubungi|bicara (?:dengan|sama)|minta|chat) admin|admin)[.!?]?$/.test(input)){

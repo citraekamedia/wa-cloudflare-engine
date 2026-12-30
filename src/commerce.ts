@@ -8,12 +8,17 @@ type Customer={id:string;name:string;phone?:string;jid?:string;updatedAt:number}
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
-type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
+export type OrderStatus='pending'|'confirmed'|'processing'|'fulfilled'|'cancelled';
+type NotifyStatus='confirmed'|'processing'|'fulfilled';
+export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string};
+export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';reason:'offline'}|{state:'submitted';messageId:string}|{state:'unknown'}>;
+const isNoticeStatus=(s:unknown):s is NotifyStatus=>s==='confirmed'||s==='processing'||s==='fulfilled';
+export const orderStatusLabel=(status:OrderStatus)=>({pending:'Menunggu verifikasi pembayaran',confirmed:'Pembayaran terverifikasi',processing:'Pesanan sedang diproses',fulfilled:'Pesanan selesai',cancelled:'Invoice dibatalkan'}[status]);
 export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;holder:string};
 export type PaymentSettings={methods:PaymentMethod[];instructions:string};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type Handoff={customerId:string;requestedAt:number};
@@ -67,8 +72,8 @@ export function validatePayment(v:Record<string,unknown>):PaymentSettings{
  if(!Array.isArray(v.methods)||v.methods.length>4||!plain(v.instructions??'',0,300))return fail(400,'Maksimal 4 rekening/e-wallet dan 300 karakter instruksi.');
  const seen=new Set<string>();
  const line=(v:unknown,max:number)=>plain(v,1,max)&&!/[\r\n\x00-\x1f]/.test(v as string);
- const methods:PaymentMethod[]=v.methods.map(m=>{
-  if(!obj(m)||!['bank','wallet'].includes(m.kind as string)||!line(m.provider,40)||!line(m.holder,60)||!line(m.number,40)||!/^\+?[\d -]{5,39}$/.test((m.number as string).trim())||((m.number as string).match(/\d/g)??[]).length<5)return fail(400,'Lengkapi jenis, bank/e-wallet, nomor dan nama pemilik yang valid.');
+ const methods:PaymentMethod[]=v.methods.map((m,i)=>{
+  if(!obj(m)||!['bank','wallet'].includes(m.kind as string)||!line(m.provider,40)||!line(m.holder,60)||!line(m.number,40)||!/^\+?[\d .()-]{5,39}$/.test((m.number as string).trim())||((m.number as string).match(/\d/g)??[]).length<5)return fail(400,'Metode '+(i+1)+': lengkapi jenis, bank/e-wallet, nomor (minimal 5 digit) dan nama pemilik yang valid.');
   const method={kind:m.kind as PaymentMethod['kind'],provider:(m.provider as string).trim(),number:(m.number as string).trim(),holder:(m.holder as string).trim()};
   const id=method.provider.toLowerCase()+':'+method.number.replace(/[^\d]/g,'');
   if(seen.has(id))return fail(400,'Metode pembayaran duplikat.');seen.add(id);return method;
@@ -76,7 +81,7 @@ export function validatePayment(v:Record<string,unknown>):PaymentSettings{
  return {methods,instructions:((v.instructions??'') as string).trim()};
 }
 export function nextOrderStatus(from:OrderStatus,to:unknown):to is OrderStatus{
- return to===from||(from==='pending'&&(to==='confirmed'||to==='cancelled'))||(from==='confirmed'&&(to==='fulfilled'||to==='cancelled'));
+ return to===from||(from==='pending'&&(to==='confirmed'||to==='cancelled'))||(from==='confirmed'&&(to==='processing'||to==='fulfilled'||to==='cancelled'))||(from==='processing'&&to==='fulfilled');
 }
 const limitFrom=(url:URL)=>Math.min(100,Math.max(1,Math.trunc(Number(url.searchParams.get('limit')??50))||50));
 async function list<T>(db:DB,kind:string,url:URL){
@@ -86,7 +91,7 @@ async function list<T>(db:DB,kind:string,url:URL){
  const pairs=[...rows];return {items:pairs.slice(0,limit).map(([,v])=>v),nextCursor:pairs.length>limit?pairs[limit-1][0]:null};
 }
 async function requireCustomer(db:DB,id:string){if(!(await db.get<Customer>(key('customer',id))))return fail(404,'Customer not found')}
-export async function commerceRequest(req:Request,db:DB):Promise<Response>{
+export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender):Promise<Response>{
  const url=new URL(req.url),parts=url.pathname.slice(PREFIX.length+1).split('/'),method=req.method;
  const [resource,id,action]=parts;
  try{
@@ -133,18 +138,32 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
    }
    if(id){ensureId(id);const k=key('order',id);
     if(!action&&method==='GET'){const row=await db.get<Order>(k);return row?json(row):json({error:'Order not found'},404)}
+    if(action==='notify'&&method==='POST'){
+     const v=await body(req);if(!isNoticeStatus(v.status)||!sendNotice)return fail(400,'Notifikasi tidak tersedia.');
+     const row=await db.get<Order>(k);if(!row?.invoice)return fail(404,'Invoice not found');
+     if(row.status!==v.status||row.notifications?.[v.status]?.state!=='not_sent')return fail(409,'Notifikasi ini bukan status aktif atau sudah dicoba.');
+     return json(await notifyOrder(db,id,v.status,sendNotice));
+    }
     if(action==='status'&&method==='PUT'){
-     const v=await body(req);const row=await db.transaction(async tx=>{
+     const v=await body(req);const result=await db.transaction(async tx=>{
       const old=await tx.get<Order>(k);if(!old)return fail(404,'Order not found');
       if(!nextOrderStatus(old.status,v.status))return fail(409,'Invalid order status transition');
-      if(old.status===v.status)return old;
+      if(old.status===v.status)return {order:old,changed:false};
+      // Invoice workflow cannot skip processing or cancel a verified payment.
+      if(old.invoice&&old.status==='confirmed'&&v.status!=='processing')return fail(409,'Mulai proses pesanan terlebih dahulu.');
       if(v.status==='cancelled')for(const line of old.items){
        if(line.stockReserved===false)continue;
        const pk=key('product',line.productId),p=await tx.get<Product>(pk);if(!p)return fail(409,'Product missing');
        await tx.put(pk,{...p,stock:p.stock+line.quantity,updatedAt:Date.now()});
       }
-      const order:Order={...old,status:v.status,updatedAt:Date.now()};await tx.put(k,order);return order;
-     });return json(row);
+      const order:Order={...old,status:v.status,updatedAt:Date.now()};
+      if(old.invoice&&isNoticeStatus(v.status))order.notifications={...old.notifications,[v.status]:{state:'not_sent',at:Date.now()}};
+      await tx.put(k,order);return {order,changed:true};
+     });
+     // Status commit is independent of transport. A failed notification must
+     // never roll back a real payment verification.
+     if(result.changed&&result.order.invoice&&isNoticeStatus(result.order.status)&&sendNotice)return json(await notifyOrder(db,id,result.order.status,sendNotice));
+     return json(result.order);
     }
    }
   }
@@ -268,5 +287,43 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
   if(!order?.invoice||order.customerId!==customerId)return undefined;
   if(order.status==='pending'&&!order.invoice.claimedAt){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order)}
   return order;
+ });
+}
+
+
+// Notify only the recorded private chat for this invoice, never an admin-supplied target.
+function noticeText(o:Order,status:NotifyStatus){
+ const code=o.invoice!.code;
+ if(status==='confirmed')return 'Terima kasih, Kak! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+ if(status==='processing')return 'Halo, Kak! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
+ return 'Kabar baik, Kak! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
+}
+export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:NoticeSender):Promise<Order>{
+ const k=key('order',id);
+ const claimed=await db.transaction(async tx=>{
+  const order=await tx.get<Order>(k);if(!order)return fail(404,'Order not found');
+  if(!order.invoice||order.status!==status||order.notifications?.[status]?.state!=='not_sent')return {order};
+  const customer=await tx.get<Customer>(key('customer',order.customerId));
+  const candidate=customer?.jid;
+  // The original inbound chat must still match the order's customer identity.
+  const valid=typeof candidate==='string'&&/^[0-9]{5,25}(?::[0-9]+)?@(?:s\.whatsapp\.net|lid)$/.test(candidate)&&(
+   order.customerId.startsWith('lid-')?candidate.endsWith('@lid')&&candidate.split('@')[0].split(':')[0]===order.customerId.slice(4):
+   order.customerId.startsWith('pn-')&&customer?.phone===order.customerId.slice(3)&&(!candidate.endsWith('@s.whatsapp.net')||candidate.split('@')[0].split(':')[0]===customer.phone));
+  if(!valid){
+   order.notifications={...order.notifications,[status]:{state:'not_sent',at:Date.now(),reason:'recipient_unavailable'}};
+   await tx.put(k,order);return {order};
+  }
+  order.notifications={...order.notifications,[status]:{state:'sending',at:Date.now()}};
+  await tx.put(k,order);return {order,jid:candidate};
+ });
+ if(!claimed.jid)return claimed.order;
+ let outcome:Awaited<ReturnType<NoticeSender>>;
+ try{outcome=await send(claimed.jid,noticeText(claimed.order,status))}catch{outcome={state:'unknown'}}
+ // No automatic retry of uncertain sends (including a runtime restart in 'sending').
+ return db.transaction(async tx=>{
+  const current=await tx.get<Order>(k);if(!current)return fail(404,'Order not found');
+  if(current.notifications?.[status]?.state!=='sending')return current;
+  current.notifications={...current.notifications,[status]:{...outcome,at:Date.now()}};
+  await tx.put(k,current);return current;
  });
 }

@@ -617,3 +617,40 @@ test('invoice from card and checkout is customer-bound, cancelling releases stoc
  assert.equal((await call(db,'invoices')).data.items.length,2);assert.equal((await call(db,'products/'+p.id)).data.stock,0);
  assert.match(await salesReply(store,{...item,text:'SUDAH BAYAR '+order.invoice.code})??'',/dibatalkan/);
 });
+
+test('invoice order stages notify only the recorded customer once per status and reject skipped steps',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'status071',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ await call(db,'products','POST',{name:'Produk Digital',price:299000,stock:2});
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ await call(db,'payment','PUT',{methods:[{kind:'bank',provider:'Bank Uji',number:'000.000.001',holder:'Uji'}]});
+ await salesReply(store,item);
+ const order=(await call(db,'invoices')).data.items[0];assert.ok(order.invoice);
+ const sent:{jid:string;text:string}[]=[];
+ const send=async(jid:string,text:string)=>{sent.push({jid,text});return {state:'submitted' as const,messageId:'msg-'+sent.length}};
+ const change=async(status:string)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/orders/'+order.id+'/status',{method:'PUT',body:JSON.stringify({status})}),store,send);return {status:r.status,data:await r.json() as any}};
+ assert.equal((await change('processing')).status,409);assert.equal(sent.length,0);
+ assert.equal((await change('confirmed')).data.notifications.confirmed.state,'submitted');
+ assert.match(sent[0].text,/diverifikasi/);assert.equal(sent[0].jid,item.jid);
+ await change('confirmed');assert.equal(sent.length,1);
+ assert.equal((await change('fulfilled')).status,409);assert.equal(sent.length,1);
+ assert.equal((await change('processing')).data.notifications.processing.state,'submitted');assert.match(sent[1].text,/sedang diproses/);
+ assert.match(await salesReply(store,{...item,text:'status order'})??'',/sedang diproses/);
+ assert.equal((await change('fulfilled')).data.notifications.fulfilled.state,'submitted');assert.match(sent[2].text,/selesai/);
+ await change('fulfilled');assert.equal(sent.length,3);
+ assert.ok(sent.every(m=>m.text.includes(order.invoice.code)&&m.jid===item.jid));
+ assert.match(await salesReply(store,{...item,text:'INVOICE'})??'',/Pesanan selesai/);
+});
+test('offline notice can be explicitly sent later; uncertain notice never retried; payment stays verified',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'offline071',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:100,stock:2});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Wallet Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ const order=(await call(db,'invoices')).data.items[0];let calls=0;let mode='offline';
+ const send=async()=>{calls++;if(mode==='offline')return {state:'not_sent' as const,reason:'offline' as const};if(mode==='unknown')throw Error('uncertain');return {state:'submitted' as const,messageId:'fake'}};
+ const op=async(action:string,status:string)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/orders/'+order.id+'/'+action,{method:action==='notify'?'POST':'PUT',body:JSON.stringify({status})}),store,send);return {status:r.status,data:await r.json() as any}};
+ let result=await op('status','confirmed');assert.equal(result.data.status,'confirmed');assert.equal(result.data.notifications.confirmed.state,'not_sent');
+ await op('status','confirmed');assert.equal(calls,1);
+ mode='online';result=await op('notify','confirmed');assert.equal(result.data.notifications.confirmed.state,'submitted');assert.equal(calls,2);
+ assert.equal((await op('notify','confirmed')).status,409);assert.equal(calls,2);
+ mode='unknown';result=await op('status','processing');assert.equal(result.data.status,'processing');assert.equal(result.data.notifications.processing.state,'unknown');
+ assert.equal((await op('notify','processing')).status,409);await op('status','processing');assert.equal(calls,3);
+});
