@@ -25,7 +25,7 @@ export async function resetLocalSession(storage:DurableObjectStorage){
  });
  return {complete:true,...await cleanupStatus(storage)};
 }
-// At most 128 actual key deletions per batch. Cron is every minute but
+// At most 128 actual key deletions per batch. Recovery cron is every two minutes but
 // cleanup is throttled to one batch per five minutes, independent of alarm
 // recovery. Each transaction compares prefixes with the current namespace.
 export async function cleanupRetired(storage:DurableObjectStorage,{force=false,now=Date.now()}={}){

@@ -1,7 +1,8 @@
 import { BufferJSON, initAuthCreds, proto, type AuthenticationState, type SignalKeyStore } from '@whiskeysockets/baileys';
 import {authGeneration,authNamespace,signalPrefix,generationMatches,RESET_PENDING} from './session-reset.ts';
 import { keyName } from './policy.ts';
-export async function authStore(storage:DurableObjectStorage){
+import {persistChangedAuth} from './auth-persistence.ts';
+export async function authStore(storage:DurableObjectStorage,onAvoidedWrite:(count:number)=>void=()=>{}){
  const encode=(value:unknown)=>JSON.stringify(value,BufferJSON.replacer);
  const decode=(value:string)=>JSON.parse(value,BufferJSON.reviver);
  const {creds,generation,namespace}=await storage.transaction(async tx=>{
@@ -28,14 +29,12 @@ export async function authStore(storage:DurableObjectStorage){
      return result;
    },
    async set(data){
-     await storage.transaction(async txn=>{
-       if(!await generationMatches(txn,generation))return;
+     const avoided=await persistChangedAuth(storage,generation,function*(){
        for(const [type,records] of Object.entries(data))for(const [id,value] of Object.entries(records??{})){
-         const key=name(type,id);
-         if(value===null||value===undefined)await txn.delete(key);
-         else await txn.put(key,encode(value));
+        yield [name(type,id),value===null||value===undefined?null:encode(value)];
        }
      });
+     onAvoidedWrite(avoided);
    },
    async *listIds(type){
      const prefix=name(type,'');
@@ -44,5 +43,7 @@ export async function authStore(storage:DurableObjectStorage){
    }
  };
  const state:AuthenticationState={creds,keys};
- return {state,save:async()=>storage.transaction(async tx=>{if(await generationMatches(tx,generation))await tx.put('auth:creds',encode(state.creds));})};
+ return {state,save:async()=>{
+  const skipped=await persistChangedAuth(storage,generation,()=>[['auth:creds',encode(state.creds)]]);onAvoidedWrite(skipped);
+ }};
 }

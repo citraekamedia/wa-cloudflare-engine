@@ -1,6 +1,6 @@
 {
   "name": "wa-cloudflare-engine",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Experimental Baileys adapter for Cloudflare Workers Free",
   "scripts": {
     "patch": "node scripts/patch.mjs",
@@ -9,6 +9,7 @@
     "dev": "wrangler dev --local",
     "test": "npm run patch && node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs",
     "smoke": "node scripts/http-smoke.mjs",
+    "test:runtime": "node scripts/test-release-runtime.mjs",
     "qr": "node scripts/qr.mjs",
     "deploy": "wrangler deploy"
   },

@@ -313,3 +313,9 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 86 automated tests pass, including stage order, customer-bound notification, deduplication, offline manual retry, uncertainty suppression and current status lookup.
 - TypeScript and Wrangler dry run passed (9162.02 KiB / 1464.21 KiB gzip). Local workerd version, authentication and missing-invoice notification guards passed. Sender tests used mocks; real WhatsApp notification delivery remains unverified.
 - No new dependencies, paid services, storage migrations or session/secret changes.
+
+## v0.7.5 — Stability & Optimization (2026-12-30)
+- Baseline v0.7.4: 94 tests passed. v0.7.5: 103 tests passed, including private PN/LID dedup, legacy raw keys, contact write throttling, auth generation fencing and no-op suppression, per-customer serialization, takeover guard, safe bounded notice retry, polling backoff and runtime counters.
+- TypeScript and Wrangler dry-run passed (9193.14 KiB upload / 1471.79 KiB gzip); 202 non-root lockfile entries remain unchanged.
+- Full bundled Worker/Miniflare local SQLite smoke passed 14 endpoint checks using a synthetic token and blocked outbound service: public/backend version, protected routes, runtime counters, crypto/storage, invoice list, handoff save/read and definitely-offline notification, rate limit and send rejection. Wrangler dev's local HTTP listener was blocked by the execution environment's network-interface enumeration; the direct Miniflare full-bundle test passed instead.
+- No live WhatsApp login/message, Cloudflare deployment status, actual account quota, Gemini key, production data, or 24-hour uptime verified. Savings are runtime counts/estimates and not measured account billing. No changes to installed production data/secrets, SQLite binding/migration, or dependency pins.

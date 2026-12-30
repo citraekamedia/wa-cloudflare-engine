@@ -768,3 +768,67 @@ test('older manual handoff can be notified explicitly after saving admin configu
  const run=async()=>commerceRequest(new Request('https://example.test/api/v1/handoffs/lid-12345678901234/notify',{method:'POST'}),store,send);
  assert.equal((await run()).status,200);assert.equal((await run()).status,409);assert.equal(count,1);
 });
+
+test('incoming dedup aliases use a verified PN/LID without collapsing other customers',async()=>{
+ const db=new MockStore(),store=asDB(db),phone='6281234567890',lid='12345678901234@lid',base={id:'same-id',jid:phone+':4@s.whatsapp.net',phone,lid,text:'Halo',receivedAt:100000};
+ let accepted=0,duplicates=0;
+ const note=(s:{duplicate:boolean})=>{if(s.duplicate)duplicates++;else accepted++};
+ await captureIncoming(store,base,note);
+ assert.equal(await captureIncoming(store,{...base,jid:lid},note),undefined);
+ assert.equal(await captureIncoming(store,{...base,jid:phone+'@s.whatsapp.net'},note),undefined);
+ const other={...base,jid:'6287777777777@s.whatsapp.net',phone:'6287777777777',lid:undefined};
+ assert.ok(await captureIncoming(store,other,note));
+ assert.equal(accepted,2);assert.equal(duplicates,2);
+ assert.equal((await call(db,'events')).data.items.length,2);
+ assert.equal([...db.rows.keys()].filter(k=>k.startsWith('msg:')).length,2);
+ // v0.7.4 raw legacy keys still suppress duplicate events.
+ const legacy={...base,id:'legacy',jid:lid};
+ await db.put('msg:'+encodeURIComponent(lid)+':legacy',legacy);
+ assert.equal(await captureIncoming(store,{...legacy,jid:phone+'@s.whatsapp.net'},note),undefined);
+});
+test('burst chat keeps exact events and inbox without rewriting unchanged customer each message',async()=>{
+ const db=new MockStore(),store=asDB(db),phone='6281234567890',base={id:'a',jid:phone+'@s.whatsapp.net',phone,text:'satu',receivedAt:100000};
+ let skipped=0;const note=(s:{customerWriteAvoided:boolean})=>{if(s.customerWriteAvoided)skipped++};
+ await captureIncoming(store,base,note);
+ await captureIncoming(store,{...base,id:'b',receivedAt:101000},note);
+ await captureIncoming(store,{...base,id:'c',receivedAt:159999},note);
+ assert.equal(skipped,2);
+ assert.equal((await call(db,'customers/pn-'+phone)).data.updatedAt,100000);
+ assert.equal((await call(db,'events')).data.items.length,3);
+ await captureIncoming(store,{...base,id:'d',receivedAt:160000},note);
+ assert.equal((await call(db,'customers/pn-'+phone)).data.updatedAt,160000);
+ await captureIncoming(store,{...base,id:'e',jid:'12345678901234@lid',receivedAt:160001},note);
+ assert.equal((await call(db,'customers/pn-'+phone)).data.jid,'12345678901234@lid');
+});
+test('handoff recovery only retries queued or known offline alerts, with cooldown and limits',async()=>{
+ const {defaultHandoff,notifyHandoff,recoverHandoffAlerts,key,canAutoRetryHandoff}=await import('../src/commerce.ts');
+ const db=new MockStore(),store=asDB(db),now=Date.now(),phone='6281234567890';
+ await call(db,'handoff-settings','PUT',{...defaultHandoff,enabled:true,adminPhone:phone});
+ const alert=(id:string,extra:any)=>({id,reason:'manual',at:now-120000,...extra});
+ const customer='lid-12345678901234',k=key('handoff',customer);
+ await db.put(k,{customerId:customer,requestedAt:now,paused:true,alerts:[
+  alert('uncertain',{state:'unknown'}),alert('sending',{state:'sending'}),alert('offline',{state:'not_sent',failureReason:'offline'}),
+  alert('wrong',{state:'not_sent',failureReason:'recipient_unavailable'}),alert('capped',{state:'not_sent',failureReason:'offline',autoRetries:2}),
+  alert('cooldown',{state:'not_sent',failureReason:'offline',at:now-1000}),alert('queued',{state:'queued'})]});
+ let sent=0;const send=async(jid:string,_text:string)=>{assert.equal(jid,phone+'@s.whatsapp.net');sent++;return {state:'submitted' as const,messageId:'m'+sent}};
+ assert.equal(await recoverHandoffAlerts(store,send,()=>false,now),0);assert.equal(sent,0);
+ assert.equal(await recoverHandoffAlerts(store,send,()=>true,now),1);assert.equal(sent,2);
+ const row=await db.get<any>(k);assert.equal(row.alerts[2].state,'submitted');assert.equal(row.alerts[2].autoRetries,1);assert.equal(row.alerts[6].state,'submitted');
+ assert.equal(row.alerts[0].state,'unknown');assert.equal(row.alerts[1].state,'sending');assert.equal(row.alerts[3].state,'not_sent');assert.equal(row.alerts[4].state,'not_sent');assert.equal(row.alerts[5].state,'not_sent');
+ await notifyHandoff(store,customer,send,'auto');assert.equal(sent,2);
+ assert.equal(canAutoRetryHandoff(alert('exhausted',{state:'not_sent',failureReason:'offline',autoRetries:2}),now),false);
+});
+test('current invoice notice recovery respects stage, eligibility, bounded attempts and uncertain delivery',async()=>{
+ const {key,canAutoRetryOrder,recoverOrderNotices,notifyOrder}=await import('../src/commerce.ts');
+ const db=new MockStore(),store=asDB(db),now=Date.now(),phone='6281234567890',customer='pn-'+phone;
+ await captureIncoming(store,{id:'a',jid:phone+'@s.whatsapp.net',phone,text:'halo',receivedAt:now});
+ const base={customerId:customer,items:[],total:299000,currency:'IDR',status:'confirmed',createdAt:now,updatedAt:now,invoice:{code:'INV-ABC',payment:{methods:[],instructions:''},storeName:'Store'}};
+ const put=async(id:string,notification:any,extra:any={})=>{const row={...base,id,...extra,notifications:{confirmed:{at:now-120000,...notification}}};await db.put(key('order',id),row);await db.put(key('invoice-list',id),id);return row};
+ const eligible=await put('a',{state:'not_sent',reason:'offline'});
+ await put('b',{state:'unknown'});await put('c',{state:'sending'});await put('d',{state:'not_sent',reason:'recipient_unavailable'});await put('e',{state:'not_sent',autoRetries:2});await put('f',{state:'not_sent',at:now-1000});await put('g',{state:'not_sent'},{status:'processing'});
+ assert.equal(canAutoRetryOrder(eligible as any,now),true);
+ let sent=0;const send=async(jid:string,text:string)=>{assert.equal(jid,phone+'@s.whatsapp.net');assert.match(text,/Pembayaran Terverifikasi/);sent++;return {state:'submitted' as const,messageId:'notice'}};
+ assert.equal(await recoverOrderNotices(store,(id,s)=>notifyOrder(store,id,s,send,true),()=>true,now),1);assert.equal(sent,1);
+ const row=await db.get<any>(key('order','a'));assert.equal(row.status,'confirmed');assert.equal(row.notifications.confirmed.state,'submitted');assert.equal(row.notifications.confirmed.autoRetries,1);
+ assert.equal(await recoverOrderNotices(store,(id,s)=>notifyOrder(store,id,s,send,true),()=>true,now),0);assert.equal(sent,1);
+});

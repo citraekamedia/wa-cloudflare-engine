@@ -1,6 +1,7 @@
 // Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
 // All checkout/stock changes use an atomic storage transaction.
 import {validPhone} from './policy.ts';
+import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
 export type Product={id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
@@ -10,7 +11,7 @@ export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
 export type OrderStatus='pending'|'confirmed'|'processing'|'fulfilled'|'cancelled';
 type NotifyStatus='confirmed'|'processing'|'fulfilled';
-export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown'|'manual_confirmed';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string};
+export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown'|'manual_confirmed';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string;autoRetries?:number};
 export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';reason:'offline'|'recipient_unavailable'}|{state:'submitted';messageId:string}|{state:'unknown'}>;
 const isNoticeStatus=(s:unknown):s is NotifyStatus=>s==='confirmed'||s==='processing'||s==='fulfilled';
 export const orderStatusLabel=(status:OrderStatus)=>({pending:'Menunggu verifikasi pembayaran',confirmed:'Pembayaran terverifikasi',processing:'Pesanan sedang diproses',fulfilled:'Pesanan selesai',cancelled:'Invoice dibatalkan'}[status]);
@@ -22,7 +23,7 @@ export type Order={notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invo
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type HandoffReason='manual'|'fallback'|'order'|'payment';
-export type HandoffAlert={id:string;reason:HandoffReason;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable'};
+export type HandoffAlert={id:string;reason:HandoffReason;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
 export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
 export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean};
 export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
@@ -259,18 +260,33 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
  }catch(e){return e instanceof ApiError?json({error:e.message},e.status):json({error:'Storage operation failed'},500)}
 }
 // Deduplicate before any reply. No re-send of an uncertain reply, and no group/history automation.
-export async function captureIncoming(db:DB,item:Incoming):Promise<CommerceEvent|undefined>{
- const messageKey='msg:'+encodeURIComponent(item.jid)+':'+encodeURIComponent(item.id);
- return db.transaction(async tx=>{
-  if(await tx.get(messageKey))return undefined;
-  await tx.put(messageKey,item);
-  const customerId=customerIdOf(item);
-  const ck=key('customer',customerId),old=await tx.get<Customer>(ck);
-  await tx.put(ck,{id:customerId,name:old?.name??'',phone:item.phone??old?.phone,jid:item.jid,updatedAt:item.receivedAt});
+export type CaptureStats={duplicate:boolean;customerWriteAvoided:boolean};
+export function incomingKeys(item:Incoming){
+ // A verified PN/LID mapping lets the same WhatsApp message be recognized
+ // across device suffixes and alternate addresses. Keep legacy raw keys readable.
+ const phone=pnFromJid(item.jid)??(validPhone(item.phone)?item.phone:undefined);
+ const lid=normalizeLid(item.jid)??normalizeLid(item.lid);
+ const canonical=phone?phone+'@s.whatsapp.net':lid??item.jid;
+ const addresses=[canonical,item.jid,...(lid?[lid]:[])];
+ return [...new Set(addresses)].map(jid=>'msg:'+encodeURIComponent(jid)+':'+encodeURIComponent(item.id));
+}
+export async function captureIncoming(db:DB,item:Incoming,onCapture:(stats:CaptureStats)=>void=()=>{}):Promise<CommerceEvent|undefined>{
+ const keys=incomingKeys(item);
+ const result=await db.transaction(async tx=>{
+  for(const k of keys)if(await tx.get(k))return {duplicate:true,customerWriteAvoided:false,event:undefined};
+  await tx.put(keys[0],item);
+  const customerId=customerIdOf(item),ck=key('customer',customerId),old=await tx.get<Customer>(ck);
+  // Preserve the exact inbox/event times. Customer last activity is at most
+  // a minute coarser during a burst; identity changes are stored immediately.
+  const phone=item.phone??old?.phone;
+  const unchanged=!!old&&old.phone===phone&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
+  if(!unchanged)await tx.put(ck,{id:customerId,name:old?.name??'',phone,jid:item.jid,updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)});
   const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
   const event:CommerceEvent={id,type:'message.incoming',at:item.receivedAt,data:item};
-  await tx.put(key('event',id),event);return event;
+  await tx.put(key('event',id),event);return {duplicate:false,customerWriteAvoided:unchanged,event};
  });
+ onCapture({duplicate:result.duplicate,customerWriteAvoided:result.customerWriteAvoided});
+ return result.event;
 }
 export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
@@ -360,18 +376,24 @@ function noticeText(o:Order,status:NotifyStatus){
  if(status==='processing')return 'Halo, Kak! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
  return 'Kabar baik, Kak! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
 }
-export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:NoticeSender):Promise<Order>{
+export function canAutoRetryOrder(order:Order,now=Date.now()){
+ if(!order.invoice||!isNoticeStatus(order.status))return false;
+ const n=order.notifications?.[order.status];
+ return !!n&&n.state==='not_sent'&&(n.reason===undefined||n.reason==='offline')&&(n.autoRetries??0)<2&&now-n.at>=60_000;
+}
+export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:NoticeSender,auto=false):Promise<Order>{
  const k=key('order',id);
  const claimed=await db.transaction(async tx=>{
   const order=await tx.get<Order>(k);if(!order)return fail(404,'Order not found');
-  if(!order.invoice||order.status!==status||order.notifications?.[status]?.state!=='not_sent')return {order};
+  if(!order.invoice||order.status!==status||order.notifications?.[status]?.state!=='not_sent'||(auto&&!canAutoRetryOrder(order)))return {order};
+   const autoRetries=(order.notifications?.[status]?.autoRetries??0)+(auto?1:0),retryCount=autoRetries?{autoRetries}:{};
   const customer=await tx.get<Customer>(key('customer',order.customerId));
   const candidate=customerJid(order.customerId,customer);
   if(!candidate){
-   order.notifications={...order.notifications,[status]:{state:'not_sent',at:Date.now(),reason:'recipient_unavailable'}};
+   order.notifications={...order.notifications,[status]:{state:'not_sent',at:Date.now(),reason:'recipient_unavailable',...retryCount}};
    await tx.put(k,order);return {order};
   }
-  order.notifications={...order.notifications,[status]:{state:'sending',at:Date.now()}};
+  order.notifications={...order.notifications,[status]:{state:'sending',at:Date.now(),...retryCount}};
   await tx.put(k,order);return {order,jid:candidate};
  });
  if(!claimed.jid)return claimed.order;
@@ -381,7 +403,8 @@ export async function notifyOrder(db:DB,id:string,status:NotifyStatus,send:Notic
  return db.transaction(async tx=>{
   const current=await tx.get<Order>(k);if(!current)return fail(404,'Order not found');
   if(current.notifications?.[status]?.state!=='sending')return current;
-  current.notifications={...current.notifications,[status]:{...outcome,at:Date.now()}};
+  const autoRetries=current.notifications[status]?.autoRetries;
+   current.notifications={...current.notifications,[status]:{...outcome,at:Date.now(),...(autoRetries?{autoRetries}:{})}};
   await tx.put(k,current);return current;
  });
 }
@@ -417,14 +440,18 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
 }
 export async function requestHandoff(db:DB,customerId:string,reason:HandoffReason){return db.transaction(tx=>openHandoff(tx,customerId,reason))}
 const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan'};
-export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,retry=false){
+export function canAutoRetryHandoff(a:HandoffAlert,now=Date.now()){
+ return a.state==='queued'||(a.state==='not_sent'&&a.failureReason==='offline'&&(a.autoRetries??0)<2&&now-a.at>=60_000);
+}
+export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,retry:boolean|'auto'=false){
  const k=key('handoff',customerId);
- // Bounded attempts; ordinary chat never retries failed alerts or polls the queue.
+ // Only explicit manual retry or definitely-unsent offline recovery. No uncertain retries.
  for(let i=0;i<3;i++){
   const claim=await db.transaction(async tx=>{
    const h=await tx.get<Handoff>(k);const cfg=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
    if(!h||!cfg.enabled||!validPhone(cfg.adminPhone))return undefined;
-   const a=h.alerts?.find(a=>a.state==='queued'||(retry&&a.state==='not_sent'));if(!a)return undefined;
+   const a=h.alerts?.find(a=>retry==='auto'?canAutoRetryHandoff(a):a.state==='queued'||(retry===true&&a.state==='not_sent'));if(!a)return undefined;
+   if(retry==='auto'&&a.state==='not_sent')a.autoRetries=(a.autoRetries??0)+1;
    a.state='sending';a.at=Date.now();await tx.put(k,h);
    const customer=await tx.get<Customer>(key('customer',customerId));
    const phone=customer?.phone&&validPhone(customer.phone)?customer.phone:undefined;
@@ -437,4 +464,30 @@ export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,re
   // Do not spin when no connection or outcome uncertain.
   if(result.state!=='submitted')return;
  }
+}
+
+// A single bounded recovery scan when the socket reconnects, never a new cron.
+// Skipped cases remain accessible via dashboard and fresh incoming chat.
+export async function recoverHandoffAlerts(db:DB,send:NoticeSender,isOnline:()=>boolean,now=Date.now()){
+ const settings=await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
+ if(!settings.enabled||!validPhone(settings.adminPhone)||!isOnline())return 0;
+ const rows=await db.list<Handoff>({prefix:'ec:handoff:',limit:50});let recovered=0;
+ for(const h of rows.values()){
+  if(!isOnline()||recovered>=5)break;
+  if(!h.alerts?.some(a=>canAutoRetryHandoff(a,now)))continue;
+  recovered++;await notifyHandoff(db,h.customerId,send,'auto');
+ }
+ return recovered;
+}
+
+export async function recoverOrderNotices(db:DB,retry:(id:string,status:NotifyStatus)=>Promise<unknown>,isOnline:()=>boolean,now=Date.now()){
+ if(!isOnline())return 0;
+ const ids=await db.list<string>({prefix:'ec:invoice-list:',limit:30});let recovered=0;
+ for(const id of ids.values()){
+  if(!isOnline()||recovered>=3)break;
+  const order=await db.get<Order>(key('order',id));
+  if(!order||!isNoticeStatus(order.status)||!canAutoRetryOrder(order,now))continue;
+  recovered++;await retry(order.id,order.status);
+ }
+ return recovered;
 }

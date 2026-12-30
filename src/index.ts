@@ -6,9 +6,9 @@ import {authStore} from './auth.ts';
 import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,type Outgoing,type DeliveryState} from './stability.ts';
-import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,type NoticeSender,type Bot,type Incoming as InboxMessage} from './commerce.ts';
+import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type NoticeSender,type Bot,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
-import {salesReply} from './sales.ts';
+import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
 import {incomingText,isCatalogRequest} from './incoming-text.ts';
 import {buildCatalogCarousel,buildCatalogCard,type CarouselItem} from './catalog-carousel.ts';
@@ -16,6 +16,7 @@ import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
 import {recoveryDecision} from './recovery.ts';
+import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
@@ -24,7 +25,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.7.4',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.7.5',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -52,15 +53,20 @@ export class WhatsAppSession {
  private lastWatchdogAt?:number;
  private connectingSince?:number;
  private mediaBusy=false;
+ private savings=runtimeSavings();
+ private diagnostics=new DiagnosticLimiter();
+ private conversations=new KeyedSerial();
+ private lastHandoffRecoveryAt?:number;
  private operation:Promise<unknown>=Promise.resolve();
  constructor(private ctx:DurableObjectState,private env:Env){}
  private track(task:Promise<unknown>){
-  this.ctx.waitUntil(task.catch(()=>{this.status='error'}));
+  this.ctx.waitUntil(task.catch(()=>this.log('background_task_failed')));
  }
  private serial<T>(work:()=>Promise<T>):Promise<T>{
   const result=this.operation.then(work,work);this.operation=result.catch(()=>{});return result;
  }
  private async log(event:string,code?:number){
+  if(!this.diagnostics.allow(event,code)){this.savings.diagnosticWritesAvoided++;return}
   try{await this.ctx.storage.transaction(async txn=>{
    const events=await txn.get<Diagnostic[]>('diagnostics')??[];
    events.unshift({at:Date.now(),event,...(typeof code==='number'&&Number.isFinite(code)?{code}:{})});
@@ -90,18 +96,18 @@ export class WhatsAppSession {
   const epoch=++this.epoch;
   this.status='connecting';this.connectingSince=Date.now();this.qr=undefined;this.connectedSince=undefined;this.attempts=await this.ctx.storage.get<number>('attempts')??0;await this.log('connecting');
   try{
-   const auth=await authStore(this.ctx.storage);
+   const auth=await authStore(this.ctx.storage,count=>{this.savings.authWritesAvoided+=count});
    if(epoch!==this.epoch)return;
    await this.ctx.storage.delete('retryAt');await this.ctx.storage.setAlarm(Date.now()+STABLE_MS);
    const sock=makeWASocket({auth:auth.state,logger:pino({level:'silent'}),markOnlineOnConnect:false,connectTimeoutMs:HANDSHAKE_MS,defaultQueryTimeoutMs:45000,keepAliveIntervalMs:25000,syncFullHistory:false});
    this.socket=sock;
    sock.ws.on('close',(code:unknown)=>{if(epoch===this.epoch)this.track(this.log('transport_closed',typeof code==='number'?code:undefined))});
    sock.ws.on('error',()=>{if(epoch===this.epoch)this.track(this.log('transport_error'))});
-   sock.ev.on('creds.update',()=>{if(epoch===this.epoch)this.track(auth.save())});
+   sock.ev.on('creds.update',()=>{if(epoch===this.epoch)this.track(auth.save().catch(()=>this.log('auth_persist_failed')))});
    sock.ev.on('connection.update',update=>{
     if(epoch!==this.epoch)return;
     if(update.qr){const first=this.status!=='qr';this.qr=update.qr;this.status='qr';if(first)this.track(this.log('qr_available'))}
-    if(update.connection==='open'){this.status='online';this.connectingSince=undefined;this.qr=undefined;this.connectedSince=Date.now();this.reason=undefined;this.track(this.log('connected'));this.track(this.serial(async()=>{if(epoch===this.epoch&&this.status==='online')await this.ctx.storage.setAlarm(Date.now()+STABLE_MS)}))}
+    if(update.connection==='open'){this.status='online';this.connectingSince=undefined;this.qr=undefined;this.connectedSince=Date.now();this.reason=undefined;this.track(this.log('connected'));this.track(this.recoverHandoffs(epoch));this.track(this.serial(async()=>{if(epoch===this.epoch&&this.status==='online')await this.ctx.storage.setAlarm(Date.now()+STABLE_MS)}))}
     if(update.connection==='close'){
      this.socket=undefined;this.qr=undefined;this.connectingSince=undefined;
      const error=update.lastDisconnect?.error as {output?:{statusCode?:number}}|undefined;
@@ -128,21 +134,31 @@ export class WhatsAppSession {
       if(lid)item.lid=lid;
       const resolved=phone??(lid?await this.lookupLid(lid,sock,epoch):undefined);
       if(resolved)item.phone=resolved;
-      const incoming=await captureIncoming(this.ctx.storage,item);
+      await this.conversations.run(customerIdOf(item),async()=>{
+      const incoming=await captureIncoming(this.ctx.storage,item,result=>{
+       if(result.duplicate)this.savings.incomingDuplicates++;else this.savings.incomingAccepted++;
+       if(result.customerWriteAvoided)this.savings.customerWritesAvoided++;
+      });
       if(!incoming)return;
       if(catalogRequest)await this.log('catalog_request_received');
       const stamp=Number(m.messageTimestamp);
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        let handoff=false;const photos:CatalogPhoto[]=[];const reply=await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true});
-       if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'})).catch(()=>this.log('handoff_notice_failed')));
-       if(reply&&epoch===this.epoch&&this.status==='online'){
+       if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),'auto').catch(()=>this.log('handoff_notice_failed')));
+       // A human may have taken over during Gemini generation. Recheck before
+       // transport; never interrupt explicit invoice/payment/opt-out commands.
+       const currentHandoff=reply?await this.ctx.storage.get<Handoff>(key('handoff',customerIdOf(item))):undefined;
+       const takeover=currentHandoff?.status==='handling'&&currentHandoff.paused!==false&&!allowedDuringTakeover(item.text);
+       if(reply&&takeover){await this.log('chatbot_reply_suppressed_takeover')}
+       else if(reply&&epoch===this.epoch&&this.status==='online'){
         try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online')throw Error('offline');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted')}
         catch{await this.log('chatbot_reply_unknown')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
       }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
       const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
       if(outcome!=='disabled')await this.log('webhook_'+outcome);
+      });
      })().catch(async()=>{await this.log(catalogRequest?'catalog_request_failed':'chatbot_processing_failed')}));
     }
    });
@@ -169,6 +185,18 @@ export class WhatsAppSession {
    this.socket=undefined;this.status='error';await this.log('connection_setup_failed');
    await this.scheduleRetry();
   }
+ }
+ private async recoverHandoffs(epoch:number){
+  const online=()=>epoch===this.epoch&&this.status==='online'&&!!this.socket?.ws.isOpen;
+  const now=Date.now();
+  if(!online()||(this.lastHandoffRecoveryAt!==undefined&&now-this.lastHandoffRecoveryAt<60_000))return;
+  this.lastHandoffRecoveryAt=now;this.savings.handoffRecoveryRuns++;
+  try{await recoverHandoffAlerts(this.ctx.storage,(jid,text)=>online()?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),online,now)}
+  catch{await this.log('handoff_recovery_failed')}
+  try{const recovered=await recoverOrderNotices(this.ctx.storage,(id,status)=>this.serial(async()=>{
+   if(online())await notifyOrder(this.ctx.storage,id,status,(jid,text)=>online()?this.sendBusinessNotice(jid,text,'order_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),true);
+  }),online,now);this.savings.orderRecoveryAttempts+=recovered}
+  catch{await this.log('order_notice_recovery_failed')}
  }
  private async sendBusinessNotice(jid:string,text:string,event:string):Promise<Awaited<ReturnType<NoticeSender>>>{
   const sock=this.socket;
@@ -303,7 +331,7 @@ export class WhatsAppSession {
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.7.4',status,loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+  return {backendVersion:'0.7.5',status,loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -360,7 +388,7 @@ export class WhatsAppSession {
   if(req.method==='GET'&&path==='/logs')return json({events:await this.ctx.storage.get<Diagnostic[]>('diagnostics')??[]});
   if(req.method==='GET'&&path==='/probe')return this.serial(async()=>{
    if(await this.ctx.storage.get<boolean>(RESET_PENDING))return json({error:'Selesaikan reset sesi terlebih dahulu.'},409);
-   const creds=initAuthCreds();const auth=await authStore(this.ctx.storage);
+   const creds=initAuthCreds();const auth=await authStore(this.ctx.storage,count=>{this.savings.authWritesAvoided+=count});
    const first=auth.state.creds.noiseKey.public;const second=(await authStore(this.ctx.storage)).state.creds.noiseKey.public;
    const result={crypto:!!creds.noiseKey.public.length,storage:first.length===second.length&&first.every((v:number,i:number)=>v===second[i])};
    await this.log(result.crypto&&result.storage?'runtime_probe_passed':'runtime_probe_failed');return json(result);

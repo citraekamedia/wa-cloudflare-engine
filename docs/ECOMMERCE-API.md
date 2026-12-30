@@ -84,10 +84,15 @@ by ID. No redirects; timeout 5s; best-effort one attempt. Persisted event feed
 can be used to reconcile missed callbacks. No promise of exactly-once delivery.
 
 ## Free quota and recovery
-Visible dashboard polls one combined endpoint every 10 seconds (~8,640 requests
-per 24-hour open tab, excluding actions/QR), previously 3/5s (~51,840).
-Hidden tab polling remains disabled. This is a request estimate, not actual
-Cloudflare account-wide spend metrics; monitor Workers/DO usage in Cloudflare.
+Since v0.7.5 the visible dashboard polls one combined endpoint every 30 seconds
+when online (~2,880 requests per 24-hour open tab; formerly ~8,640), 60 seconds
+when offline/blocked, and 10 seconds while connecting/QR/recovering/retrying.
+Errors back off to 30/60/120 seconds; hidden tab polling stops.
+The recovery cron runs every two minutes (~720 invocations/day rather than
+1,440); existing per-session alarms and retry deadlines are unchanged.
+These are theoretical counts, excluding user actions/QR; monitor actual
+Workers/DO usage in Cloudflare. Runtime savings counters reset on instance
+restart and do not claim to measure account-wide Cloudflare quotas.
 Transient disconnects receive existing six bounded backoff retries, then up
 to three 30-minute recovery cooldown cycles. Permanent failure codes stop;
 manual stop disables automatic recovery. Stable connection resets the counters.

@@ -23,7 +23,7 @@
     }
   ],
   "workers_dev": true,
-  "triggers": { "crons": ["* * * * *"] },
+  "triggers": { "crons": ["*/2 * * * *"] },
   "build": {
     "command": "npm run patch"
   }
