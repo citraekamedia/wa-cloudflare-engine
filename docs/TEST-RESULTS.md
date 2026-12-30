@@ -42,3 +42,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Dashboard fallback on overview 404; optional legacy panel 404 handled separately. Other HTTP failures remain visible with path and code. Polling warnings no longer overwrite action feedback. Four new VM-based dashboard tests (combined, legacy, missing optional panel, 503).
 - Unit tests: 27 passed; TypeScript check passed; Wrangler dry-run succeeded, 9012.74 KiB upload / 1425.21 KiB gzip.
 - No changes to stored WhatsApp credentials, migration, API_TOKEN, or account plan. Actual Cloudflare deployment and production diagnostic still require user verification.
+
+## v0.3.2 — Sales Assistant Backend Preview (2026-12-30)
+- 30 unit tests passed, including catalog search, session-specific cart,
+  explicit confirmation, duplicate confirmation idempotency, changed price
+  invalidates quote, FAQ matching and mocked Gemini allowlisted intent/PII skip.
+- tsc passed; Wrangler dry-run 9027.01 KiB upload / 1429.42 KiB gzip.
+- 24 local HTTP checks passed: version, technical product/chatbot screen assets,
+  protected FAQ/chatbot endpoints, combined status, runtime probe, disabled bot,
+  FAQ save, HTTPS catalog link validation, settings, product category,
+  customer/cart, order idempotency and stock, cancellation, offline send reject,
+  bot disable and repeated probe.
+- Actual WhatsApp conversation, media delivery, Gemini API credentials/model,
+  AI quota and production deployment remain unverified. No production order or
+  message was created, no external API invoked. Existing SESSION migration and
+  API_TOKEN unchanged. No paid services, frontend site or D1 created.

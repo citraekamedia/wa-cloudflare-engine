@@ -1,0 +1,86 @@
+import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
+import {classifyIntent,type GeminiConfig} from './gemini.ts';
+const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
+const norm=(s:string)=>s.toLocaleLowerCase('id-ID').normalize('NFKC').trim();
+const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));
+type Selection={ids:string[];expiresAt:number};
+export const SALES_HELP='Perintah: KATALOG, CARI nama produk, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
+const renderLines=(lines:OrderLine[])=>lines.map((p,i)=>(i+1)+'. '+p.name+' × '+p.quantity+' — '+money(p.subtotal)).join('\n');
+export function searchProducts(products:Product[],query:string){
+ const terms=tokenize(query);
+ return products.filter(p=>p.active&&p.stock>0&&(!terms.length||terms.every(t=>norm(p.name+' '+(p.category??'')+' '+p.description).includes(t)))).slice(0,8);
+}
+export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
+ const q=norm(query),words=tokenize(q);if(!words.length)return;
+ return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
+}
+async function catalog(db:DB,id:string,bot:Bot,query=''){
+ // Bounded scan: prevents unrestricted Free tier storage work.
+ const rows=await db.list<Product>({prefix:'ec:product:',limit:100});
+ const matches=searchProducts([...rows.values()],query);
+ await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000} satisfies Selection);
+ if(!matches.length)return 'Belum ada produk tersedia yang cocok.'+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
+ return ('Katalog'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' (stok '+p.stock+')').join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
+}
+async function editCart(db:DB,id:string,index:number,qty:number){
+ return db.transaction(async tx=>{
+  const chosen=await tx.get<Selection>(key('selection',id));
+  if(!chosen||chosen.expiresAt<Date.now()||!chosen.ids[index-1])return 'Pilihan tidak tersedia. Ketik KATALOG lagi.';
+  const productId=chosen.ids[index-1],cart=await tx.get<Cart>(key('cart',id))??{customerId:id,items:[],updatedAt:0};
+  const p=await tx.get<Product>(key('product',productId));
+  if(!p)return 'Produk tidak tersedia.';
+  const previous=cart.items.find(line=>line.productId===productId);
+  if(qty===0){cart.items=cart.items.filter(line=>line.productId!==productId)}
+  else{
+   const total=(previous?.quantity??0)+qty;
+   if(!p.active||total>p.stock||total>100)return 'Jumlah melebihi stok tersedia atau batas 100 unit.';
+   if(!previous&&cart.items.length>=20)return 'Keranjang maksimal 20 produk berbeda.';
+   if(previous)previous.quantity=total;
+   else cart.items.push({productId,quantity:total});
+  }
+  cart.updatedAt=Date.now();await tx.put(key('cart',id),cart);await tx.delete(key('quote',id));
+  return qty===0?'Produk dihapus dari keranjang.':'Ditambahkan: '+p.name+' × '+qty+'. Ketik KERANJANG atau CHECKOUT.';
+ });
+}
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={}):Promise<string|undefined>{
+ const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
+ const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
+ if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
+ const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
+ if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
+ const remove=/^hapus\s+([1-8])$/.exec(input);if(remove)return editCart(db,id,Number(remove[1]),0);
+ if(input==='keranjang'||input==='checkout'){
+  try{return await db.transaction(async tx=>{
+   const quote=await cartQuote(tx,id),summary=renderLines(quote.items)+'\nTotal produk: '+money(quote.total)+' (belum termasuk ongkir)';
+   if(summary.length>1500)return 'Keranjang terlalu panjang untuk diringkas dalam satu pesan. Hubungi admin untuk memastikan rincian dan total pesanan.';
+   if(input==='keranjang')return ('Keranjang:\n'+summary+'\nKetik CHECKOUT untuk melanjutkan.').slice(0,2000);
+   const token=crypto.randomUUID().slice(0,8);
+   await tx.put(key('quote',id),{token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
+   // Keep the confirmation command even for long carts.
+   return 'Konfirmasi pesanan:\n'+summary+'\nKetik KONFIRMASI '+token+' dalam 10 menit untuk membuat pesanan. Belum ada pembayaran.';
+  })}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
+ }
+ const confirm=/^konfirmasi\s+([a-f0-9]{8})$/.exec(input);
+ if(confirm){
+  try{const order=await checkoutOrder(db,id,'chat-'+confirm[1],confirm[1]);return 'Pesanan tercatat: '+order.id+'\nTotal produk: '+money(order.total)+'\nStatus: '+order.status+'. Admin akan memproses. Ini bukan bukti pembayaran.'}
+  catch{return 'Konfirmasi tidak berlaku atau stok/harga berubah. Ketik CHECKOUT lagi.'}
+ }
+ if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
+ if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
+ if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot);
+ const search=/^(?:cari|produk|harga|ada)\s+(.{1,120})$/.exec(input);if(search)return catalog(db,id,bot,search[1]);
+ const answer=findFaq(await faq(),input);if(answer)return answer.answer;
+ if(bot.aiEnabled){
+  // Optional external classification, never granted mutation capabilities.
+  const allowed=config.GEMINI_API_KEY&&config.GEMINI_MODEL&&await db.transaction(async tx=>{
+   const day=new Date().toISOString().slice(0,10),k='ec:ai-budget',usage=await tx.get<{day:string;count:number}>(k),count=usage?.day===day?usage.count:0;
+   if(count>=100)return false;
+   await tx.put(k,{day,count:count+1});return true;
+  });
+  const intent=allowed?await classifyIntent(item.text,config):undefined;
+  if(intent?.kind==='catalog')return catalog(db,id,bot);
+  if(intent?.kind==='search'&&intent.query)return catalog(db,id,bot,intent.query);
+  if(intent?.kind==='faq'&&intent.query){const match=findFaq(await faq(),intent.query);if(match)return match.answer}
+ }
+ return bot.fallback||undefined;
+}

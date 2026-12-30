@@ -2,15 +2,17 @@
 // All checkout/stock changes use an atomic storage transaction.
 import {validPhone} from './policy.ts';
 export const PREFIX='/api/v1';
-type DB=DurableObjectStorage;
-type Product={id:string;name:string;description:string;price:number;stock:number;active:boolean;updatedAt:number};
+export type DB=DurableObjectStorage;
+export type Product={id:string;name:string;description:string;category?:string;price:number;stock:number;active:boolean;updatedAt:number};
 type Customer={id:string;name:string;phone?:string;jid?:string;updatedAt:number};
-type CartLine={productId:string;quantity:number};
-type Cart={customerId:string;items:CartLine[];updatedAt:number};
-type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
+export type CartLine={productId:string;quantity:number};
+export type Cart={customerId:string;items:CartLine[];updatedAt:number};
+export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number};
 type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
-type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
-type Bot={enabled:boolean;welcome:string;fallback:string};
+export type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean};
+export type FAQ={id:string;question:string;answer:string};
+export type Quote={token:string;expiresAt:number;items:OrderLine[];total:number};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
 export type CommerceEvent={id:string;type:'message.incoming';at:number;data:Incoming};
 export const defaultBot:Bot={enabled:false,welcome:'Halo! Ketik KATALOG untuk melihat produk kami.',fallback:''};
@@ -18,7 +20,7 @@ const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache
 class ApiError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 const fail=(status:number,message:string):never=>{throw new ApiError(status,message)};
 const idPattern=/^[a-zA-Z0-9_-]{1,80}$/;
-const key=(kind:string,id:string)=>'ec:'+kind+':'+id;
+export const key=(kind:string,id:string)=>'ec:'+kind+':'+id;
 const plain=(v:unknown,min:number,max:number)=>typeof v==='string'&&v.trim().length>=min&&v.length<=max;
 const integer=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -34,8 +36,8 @@ async function body(req:Request){
  if(!obj(v))return fail(400,'Object required');return v;
 }
 export function validateProduct(v:Record<string,unknown>,id:string):Product{
- if(!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(v.price,0,1_000_000_000)||!integer(v.stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Invalid product');
- return {id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(v.price,0,1_000_000_000)||!integer(v.stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Invalid product');
+ return {id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:v.price as number,stock:v.stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -90,22 +92,7 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
    if(!id&&method==='GET')return json(await list<Order>(db,'order',url));
    if(!id&&method==='POST'){
     const v=await body(req),customerId=ensureId(v.customerId),idem=ensureId(req.headers.get('Idempotency-Key'));
-    const order=await db.transaction(async tx=>{
-     const ik=key('checkout',customerId+':'+idem),existing=await tx.get<string>(ik);
-     if(existing){const old=await tx.get<Order>(key('order',existing));if(!old)return fail(409,'Order unavailable');return old}
-     if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
-     const cart=await tx.get<Cart>(key('cart',customerId));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
-     const lines:OrderLine[]=[];let total=0;
-     for(const line of cart.items){
-      const pk=key('product',line.productId),p=await tx.get<Product>(pk);
-      if(!p||!p.active||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
-      const subtotal=p.price*line.quantity;total+=subtotal;
-      if(!Number.isSafeInteger(total))return fail(400,'Total too large');
-      lines.push({...line,name:p.name,unitPrice:p.price,subtotal});await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
-     }
-     const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,items:lines,total,currency:'IDR',status:'pending',createdAt:now,updatedAt:now};
-     await tx.put(key('order',order.id),order);await tx.put(ik,order.id);await tx.delete(key('cart',customerId));return order;
-    });return json(order,201);
+    const order=await checkoutOrder(db,customerId,idem);return json(order,201);
    }
    if(id){ensureId(id);const k=key('order',id);
     if(!action&&method==='GET'){const row=await db.get<Order>(k);return row?json(row):json({error:'Order not found'},404)}
@@ -125,8 +112,17 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
   }
   if(resource==='chatbot'&&!id){
    if(method==='GET')return json(await db.get<Bot>('ec:bot')??defaultBot);
-   if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000))return fail(400,'Invalid chatbot settings');
-    const bot:Bot={enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??''};await db.put('ec:bot',bot);return json(bot)}
+   if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000)||typeof(v.aiEnabled??false)!=='boolean')return fail(400,'Invalid chatbot settings');
+    let catalogUrl='';if(v.catalogUrl!==undefined&&v.catalogUrl!==''){if(!plain(v.catalogUrl,1,500))return fail(400,'Invalid catalog URL');try{const u=new URL(v.catalogUrl as string);if(u.protocol!=='https:'||u.username||u.password)return fail(400,'Catalog URL must be HTTPS');catalogUrl=u.href}catch{return fail(400,'Invalid catalog URL')}}
+    const bot:Bot={enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
+  }
+  if(resource==='knowledge'&&!id){
+   if(method==='GET')return json({items:await db.get<FAQ[]>('ec:faq')??[]});
+   if(method==='PUT'){
+    const v=await body(req);if(!Array.isArray(v.items)||v.items.length>30)return fail(400,'At most 30 FAQ entries');
+    const items:FAQ[]=v.items.map(entry=>{if(!obj(entry)||!plain(entry.question,1,160)||!plain(entry.answer,1,800))return fail(400,'Invalid FAQ');return {id:crypto.randomUUID(),question:(entry.question as string).trim(),answer:(entry.answer as string).trim()}});
+    await db.put('ec:faq',items);return json({items});
+   }
   }
   if(resource==='events'&&!id&&method==='GET')return json(await list<CommerceEvent>(db,'event',url));
   return json({error:'Not found'},404);
@@ -138,7 +134,7 @@ export async function captureIncoming(db:DB,item:Incoming):Promise<CommerceEvent
  return db.transaction(async tx=>{
   if(await tx.get(messageKey))return undefined;
   await tx.put(messageKey,item);
-  const customerId=item.phone?'pn-'+item.phone:'lid-'+item.jid.split('@')[0].split(':')[0];
+  const customerId=customerIdOf(item);
   const ck=key('customer',customerId),old=await tx.get<Customer>(ck);
   await tx.put(ck,{id:customerId,name:old?.name??'',phone:item.phone??old?.phone,jid:item.jid,updatedAt:item.receivedAt});
   const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
@@ -156,4 +152,37 @@ export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
   return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — Rp'+p.price.toLocaleString('id-ID')).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
  }
  return bot.fallback||undefined;
+}
+
+export const customerIdOf=(item:Incoming)=>item.phone?'pn-'+item.phone:'lid-'+item.jid.split('@')[0].split(':')[0];
+export async function cartQuote(tx:DurableObjectTransaction,customerId:string):Promise<{items:OrderLine[];total:number}>{
+ const cart=await tx.get<Cart>(key('cart',customerId));if(!cart||cart.items.length===0)return fail(409,'Cart empty');
+ const lines:OrderLine[]=[];let total=0;
+ for(const line of cart.items){
+  const p=await tx.get<Product>(key('product',line.productId));
+  if(!p||!p.active||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
+  const subtotal=p.price*line.quantity;total+=subtotal;
+  if(!Number.isSafeInteger(total))return fail(400,'Total too large');
+  lines.push({...line,name:p.name,unitPrice:p.price,subtotal});
+ }
+ return {items:lines,total};
+}
+export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
+ return db.transaction(async tx=>{
+  const ik=key('checkout',customerId+':'+idem),existing=await tx.get<string>(ik);
+  if(existing){const old=await tx.get<Order>(key('order',existing));if(!old)return fail(409,'Order unavailable');return old}
+  if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
+  const actual=await cartQuote(tx,customerId);
+  if(confirmToken){
+   const quote=await tx.get<Quote>(key('quote',customerId));
+   if(!quote||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
+  }
+  for(const line of actual.items){
+   const pk=key('product',line.productId),p=await tx.get<Product>(pk);
+   if(!p||p.stock<line.quantity)return fail(409,'Product unavailable or insufficient stock');
+   await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
+  }
+  const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now};
+  await tx.put(key('order',order.id),order);await tx.put(ik,order.id);await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
+ });
 }

@@ -64,3 +64,48 @@ test('webhook disabled until configured, rejects insecure URL and authenticates 
  assert.equal(await emitWebhook(event,'https://example.test','x'.repeat(32),mock as typeof fetch),'accepted');
  assert.equal(called,1);
 });
+
+import {salesReply,searchProducts,findFaq} from '../src/sales.ts';
+import {classifyIntent} from '../src/gemini.ts';
+test('sales chat searches and adds selected item, quote requires exact confirmation, duplicate confirmation is idempotent',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const p=(await call(db,'products','POST',{name:'Kopi Arabika',category:'Minuman',price:20000,stock:4})).data;
+ const caller={id:'x1',jid:'6281234567890@s.whatsapp.net',phone:'6281234567890',receivedAt:Date.now(),text:''};
+ await captureIncoming(store,caller);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Selamat datang',fallback:'Hubungi admin'});
+ const chat=(text:string)=>salesReply(store,{...caller,text});
+ assert.match((await chat('CARI kopi'))??'',/Kopi Arabika/);
+ assert.match((await chat('TAMBAH 1 2'))??'',/Ditambahkan/);
+ assert.equal((await call(db,'products/'+p.id)).data.stock,4);
+ const quote=await chat('CHECKOUT');assert.match(quote??'',/40.000/);
+ const token=/KONFIRMASI ([a-f0-9]{8})/.exec(quote??'')?.[1];assert.ok(token);
+ assert.match((await chat('KONFIRMASI 00000000'))??'',/tidak berlaku/);
+ assert.equal((await call(db,'orders')).data.items.length,0);
+ const result=await chat('KONFIRMASI '+token);assert.match(result??'',/Pesanan tercatat/);
+ assert.equal(await chat('KONFIRMASI '+token),result);
+ assert.equal((await call(db,'products/'+p.id)).data.stock,2);
+ assert.equal((await call(db,'orders')).data.items.length,1);
+});
+test('quote invalidates if administrator changes pricing before confirmation',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ const p=(await call(db,'products','POST',{name:'Teh',price:12000,stock:5})).data;
+ const item={id:'t1',jid:'111222333444@lid',receivedAt:Date.now(),text:''};await captureIncoming(store,item);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ const chat=(text:string)=>salesReply(store,{...item,text});
+ await chat('KATALOG');await chat('TAMBAH 1 1');
+ const q=await chat('CHECKOUT'),code=/KONFIRMASI ([a-f0-9]{8})/.exec(q??'')?.[1];assert.ok(code);
+ await call(db,'products/'+p.id,'PUT',{price:15000});
+ assert.match((await chat('KONFIRMASI '+code))??'',/tidak berlaku/);
+ assert.equal((await call(db,'products/'+p.id)).data.stock,5);assert.equal((await call(db,'orders')).data.items.length,0);
+});
+test('FAQ storage and exact knowledge retrieval, Gemini cannot create transaction intent',async()=>{
+ const db=new MockStore();
+ const out=await call(db,'knowledge','PUT',{items:[{question:'Jam buka toko',answer:'09.00–17.00'}]});assert.equal(out.status,200);
+ assert.equal(findFaq(out.data.items,'jam buka toko')?.answer,'09.00–17.00');
+ assert.equal(findFaq(out.data.items,'pembayaran'),undefined);
+ const fake=async()=>Response.json({candidates:[{content:{parts:[{text:'{"kind":"checkout","query":"now"}'}]}}]});
+ assert.equal(await classifyIntent('pesan kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},fake as typeof fetch),undefined);
+ const accepted=async()=>Response.json({candidates:[{content:{parts:[{text:'{"kind":"search","query":"kopi"}'}]}}]});
+ assert.deepEqual(await classifyIntent('ingin kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),{kind:'search',query:'kopi'});
+ assert.equal(await classifyIntent('OTP 123456',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),undefined);
+});
