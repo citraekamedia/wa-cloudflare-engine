@@ -4,7 +4,7 @@ type Photo=NonNullable<Awaited<ReturnType<typeof nextCatalogImage>>>;
 export type CarouselItem={choice:CatalogPhoto;media:Photo};
 function salesButtons(choice:CatalogPhoto){
  const suffix=choice.selectionToken+':'+choice.number;
- return [{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'+ Keranjang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[],{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'}];
+ return [{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'Tambah ke Keranjang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[],{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'}];
 }
 
 // Sequential encryption/upload, preserving the precomputed JPEG thumbnail and
@@ -23,7 +23,7 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
   carousel:{cards:items.map(({choice,media})=>({
    header:{image:media.image},body:media.caption.slice(0,650),
    buttons:choice.salesCard?salesButtons(choice):[{type:'quick_reply',id:'waec:detail:'+choice.selectionToken+':'+choice.number,text:'Lihat Detail'},
-    {type:'quick_reply',id:'waec:add:'+choice.selectionToken+':'+choice.number,text:'+ Keranjang'}]
+    {type:'quick_reply',id:'waec:add:'+choice.selectionToken+':'+choice.number,text:'Tambah ke Keranjang'}]
   })),messageVersion:1}
  },async media=>{
   const result='image' in media?prepared.get(media.image):undefined;
