@@ -241,7 +241,8 @@ export class WhatsAppSession {
     const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,online);
     if(!online()||!correctRevision(items[0].choice,await getBusiness(this.ctx.storage)))return 'not_sent';
     activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
-    await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+    const relayedId=await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+    if(relayedId!==activeId)throw Error('Relay message ID mismatch');
     await this.updateDelivery(activeId,'submitted');activeId=undefined;
     await this.log('catalog_carousel_submitted');return 'submitted';
    }
@@ -251,7 +252,8 @@ export class WhatsAppSession {
      const {content,bizNode}=await buildCatalogCard(item,sock.waUploadToServer,online);
      if(!online()||!correctRevision(item.choice,await getBusiness(this.ctx.storage)))return submitted?'submitted':'not_sent';
      activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
-     await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+     const relayedId=await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+     if(relayedId!==activeId)throw Error('Relay message ID mismatch');
      await this.updateDelivery(activeId,'submitted');activeId=undefined;
      submitted=true;await this.log('catalog_card_submitted');
     }else{
