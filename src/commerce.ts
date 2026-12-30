@@ -10,7 +10,7 @@ export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
 export type OrderStatus='pending'|'confirmed'|'processing'|'fulfilled'|'cancelled';
 type NotifyStatus='confirmed'|'processing'|'fulfilled';
-export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string};
+export type OrderNotice={state:'not_sent'|'sending'|'submitted'|'unknown'|'manual_confirmed';at:number;reason?:'offline'|'recipient_unavailable';messageId?:string};
 export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';reason:'offline'|'recipient_unavailable'}|{state:'submitted';messageId:string}|{state:'unknown'}>;
 const isNoticeStatus=(s:unknown):s is NotifyStatus=>s==='confirmed'||s==='processing'||s==='fulfilled';
 export const orderStatusLabel=(status:OrderStatus)=>({pending:'Menunggu verifikasi pembayaran',confirmed:'Pembayaran terverifikasi',processing:'Pesanan sedang diproses',fulfilled:'Pesanan selesai',cancelled:'Invoice dibatalkan'}[status]);
@@ -144,9 +144,28 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     if(!action&&method==='GET'){const row=await db.get<Order>(k);return row?json(row):json({error:'Order not found'},404)}
     if(action==='notify'&&method==='POST'){
      const v=await body(req);if(!isNoticeStatus(v.status)||!sendNotice)return fail(400,'Notifikasi tidak tersedia.');
-     const row=await db.get<Order>(k);if(!row?.invoice)return fail(404,'Invoice not found');
-     if(row.status!==v.status||row.notifications?.[v.status]?.state!=='not_sent')return fail(409,'Notifikasi ini bukan status aktif atau sudah dicoba.');
-     return json(await notifyOrder(db,id,v.status,sendNotice));
+     const status=v.status;
+     await db.transaction(async tx=>{
+      const row=await tx.get<Order>(k);if(!row?.invoice)return fail(404,'Invoice not found');
+      if(row.status!==status)return fail(409,'Notifikasi bukan untuk status aktif.');
+      const n=row.notifications?.[status];
+      if(!n&&status==='confirmed'&&v.confirmMissing===true){
+       // Older invoices have no send history. Admin must first verify the chat.
+       row.notifications={...row.notifications,confirmed:{state:'not_sent',at:Date.now()}};await tx.put(k,row);
+      }else if(n?.state!=='not_sent')return fail(409,'Notifikasi ini sudah dicoba atau belum dikonfirmasi.');
+     });
+     return json(await notifyOrder(db,id,status,sendNotice));
+    }
+    if(action==='confirm-notice'&&method==='POST'){
+     const v=await body(req);if(v.status!=='confirmed'||v.confirm!==true)return fail(400,'Konfirmasi manual diperlukan.');
+     const row=await db.transaction(async tx=>{
+      const old=await tx.get<Order>(k);if(!old?.invoice)return fail(404,'Invoice not found');
+      if(old.status!=='confirmed')return fail(409,'Invoice harus berstatus pembayaran terverifikasi.');
+      const n=old.notifications?.confirmed;
+      if(n?.state==='submitted'||n?.state==='manual_confirmed')return old;
+      old.notifications={...old.notifications,confirmed:{state:'manual_confirmed',at:Date.now(),...(n?.messageId?{messageId:n.messageId}:{})}};
+      await tx.put(k,old);return old;
+     });return json(row);
     }
     if(action==='status'&&method==='PUT'){
      const v=await body(req);const result=await db.transaction(async tx=>{
@@ -155,6 +174,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
       if(old.status===v.status)return {order:old,changed:false};
       // Invoice workflow cannot skip processing or cancel a verified payment.
       if(old.invoice&&old.status==='confirmed'&&v.status!=='processing')return fail(409,'Mulai proses pesanan terlebih dahulu.');
+      if(old.invoice&&old.status==='confirmed'&&v.status==='processing'&&!['submitted','manual_confirmed'].includes(old.notifications?.confirmed?.state??''))return fail(409,'Kirim notifikasi pembayaran terverifikasi atau konfirmasi sudah diberitahukan secara manual sebelum memproses pesanan.');
       if(v.status==='cancelled')for(const line of old.items){
        if(line.stockReserved===false)continue;
        const pk=key('product',line.productId),p=await tx.get<Product>(pk);if(!p)return fail(409,'Product missing');
@@ -314,7 +334,7 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
 // Notify only the recorded private chat for this invoice, never an admin-supplied target.
 function noticeText(o:Order,status:NotifyStatus){
  const code=o.invoice!.code;
- if(status==='confirmed')return 'Terima kasih, Kak! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+ if(status==='confirmed')return '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, Kak! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
  if(status==='processing')return 'Halo, Kak! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
  return 'Kabar baik, Kak! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
 }

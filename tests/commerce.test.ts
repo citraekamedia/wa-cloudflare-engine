@@ -699,3 +699,36 @@ test('admin can take over an existing private inbox chat without a prior request
  assert.equal(await salesReply(store,item),undefined);
  assert.equal((await call(db,'handoffs/lid-99999/takeover','POST',{})).status,404);
 });
+
+test('payment verification message must be submitted before processing; missing legacy records recover deliberately',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'gate073',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ const order=(await call(db,'invoices')).data.items[0],path='orders/'+order.id;
+ const sent:string[]=[];let online=false;
+ const send=async(jid:string,text:string)=>{assert.equal(jid,item.jid);if(!online)return {state:'not_sent' as const,reason:'offline' as const};sent.push(text);return {state:'submitted' as const,messageId:'test'+sent.length}};
+ const op=async(action:string,body:unknown)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/'+path+'/'+action,{method:action==='status'?'PUT':'POST',body:JSON.stringify(body)}),store,send);return {status:r.status,data:await r.json() as any}};
+ assert.equal((await op('status',{status:'confirmed'})).data.notifications.confirmed.state,'not_sent');
+ assert.equal((await op('status',{status:'processing'})).status,409);
+ assert.equal((await call(db,path)).data.status,'confirmed');
+ // An old invoice without send history requires explicit operator confirmation.
+ const prior=await db.get<any>('ec:order:'+order.id);delete prior.notifications;await db.put('ec:order:'+order.id,prior);
+ online=true;assert.equal((await op('notify',{status:'confirmed'})).status,409);
+ assert.equal((await op('status',{status:'processing'})).status,409);
+ assert.equal((await op('notify',{status:'confirmed',confirmMissing:true})).data.notifications.confirmed.state,'submitted');
+ assert.match(sent[0],/Pembayaran Terverifikasi/);
+ assert.equal((await op('notify',{status:'confirmed',confirmMissing:true})).status,409);
+ const result=await op('status',{status:'processing'});assert.equal(result.status,200);assert.match(sent[1],/sedang diproses/);assert.equal(result.data.notifications.confirmed.state,'submitted');
+});
+test('uncertain verification cannot be blindly retried; admin may record actual manual notice',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'manual073',jid:'12345678901234@lid',text:'BELI',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Digital',price:299000,stock:3});await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});await call(db,'payment','PUT',{methods:[{kind:'wallet',provider:'Uji',number:'000001',holder:'Uji'}]});await salesReply(store,item);
+ const order=(await call(db,'invoices')).data.items[0],path='orders/'+order.id;
+ let attempts=0;const send=async()=>{attempts++;if(attempts===1)throw Error('uncertain');return {state:'submitted' as const,messageId:'processed'}};
+ const op=async(action:string,body:unknown)=>{const r=await commerceRequest(new Request('https://example.test/api/v1/'+path+'/'+action,{method:action==='status'?'PUT':'POST',body:JSON.stringify(body)}),store,send);return {status:r.status,data:await r.json() as any}};
+ assert.equal((await op('status',{status:'confirmed'})).data.notifications.confirmed.state,'unknown');
+ assert.equal((await op('notify',{status:'confirmed',confirmMissing:true})).status,409);
+ assert.equal((await op('status',{status:'processing'})).status,409);
+ assert.equal((await op('confirm-notice',{status:'confirmed'})).status,400);
+ assert.equal((await op('confirm-notice',{status:'confirmed',confirm:true})).data.notifications.confirmed.state,'manual_confirmed');
+ assert.equal((await op('status',{status:'processing'})).status,200);assert.equal(attempts,2);
+});
