@@ -211,7 +211,7 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
 }
 export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
  const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled)return;
- const direct=isDirectModule(cfg.activeModule),bot=cfg.activeModule==='finance'?{...original,aiEnabled:false,aiMemory:false}:original;
+ const direct=isDirectModule(cfg.activeModule),restricted=['finance','clinic','pharmacy'].includes(cfg.activeModule),bot=restricted?{...original,aiEnabled:false,aiMemory:false}:original;
  const assistantName=bot.assistantName?.trim()||(/\b(?:perkenalkan\s+)?saya\s+([\p{L}\p{N}][\p{L}\p{N} -]{0,30}?)\s+(?:assistant|asisten)(?:\s+AI)?\b/iu.exec(bot.welcome)?.[1]??'');
  const id=customerIdOf(item),memoryId=memoryCustomer(id,cfg.activeModule),input=norm(item.text),faq=()=>db.get<FAQ[]>(faqKey(cfg.activeModule)).then(rows=>rows??[]);
  const help=direct?SALES_HELP:'Perintah: KATALOG, KATEGORI, LANJUT, CARI nama, FOTO nomor, DETAIL nomor, MINAT nomor, ADMIN.';
@@ -373,7 +373,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(bot.aiEnabled||!direct){
   aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
-  if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return cfg.activeModule==='finance'?manualHandoff():escalate(fallback)}
+  if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return restricted?manualHandoff():escalate(fallback)}
   const products=[...(await productPage(db,cfg.activeModule,100)).values()].filter(p=>inModule(p,cfg.activeModule)&&productAvailable(p));
   const selection=await db.get<Selection>(key('selection',id));
   const selectedProducts=selection&&correctRevision(selection,cfg)&&selection.expiresAt>Date.now()?(await Promise.all(selection.ids.slice(0,8).map(pid=>db.get<Product>(key('product',pid))))).filter((p):p is Product=>!!p&&inModule(p,cfg.activeModule)&&productAvailable(p)):[];
@@ -398,7 +398,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(field&&(named.length>1||(ref&&current.length>1)))return clarify();
   const localQuery=localShoppingQuery(all,input);
   const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return escalate(fallback)};
-  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):cfg.activeModule==='finance'?manualHandoff():recover();
+  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover();
   if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
   if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
   const selected=current.map(p=>p.name);
