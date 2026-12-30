@@ -483,7 +483,8 @@ function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
 export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry){
  const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
  const active=settings.enabled&&validPhone(settings.adminPhone);
- if(reason!=='manual'&&reason!=='inquiry'&&(!active||!(reason==='fallback'?settings.onFallback:reason==='order'?settings.onOrder:settings.onPayment)))return undefined;
+ // Fallback always opens a paused admin request; notification settings only govern alerts.
+ if(reason==='order'&&(!active||!settings.onOrder)||reason==='payment'&&(!active||!settings.onPayment))return undefined;
  const customer=await tx.get<Customer>(key('customer',customerId));
  // Do not create a notification loop if the designated admin chats with the bot.
  if(active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone))return undefined;
@@ -493,7 +494,7 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
- const alert:HandoffAlert|undefined=active?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
+ const alert:HandoffAlert|undefined=active&&(reason!=='fallback'||settings.onFallback)?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
  const next:Handoff={customerId,requestedAt:old?.requestedAt??Date.now(),updatedAt:Date.now(),paused,status:old?.status??'waiting',reason,alerts:alert?[...alerts,alert].slice(-8):alerts};
  await tx.put(k,next);return next;
 }
