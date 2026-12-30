@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.4.2 — experimental
+# WA Cloudflare Engine v0.4.3 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -181,3 +181,11 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - Successful save requires matching PUT response and GET readback; failed
   writes/readbacks retain the draft. Reload warns about unsaved changes.
 - Existing FAQ storage, session, bindings, and Free configuration unchanged.
+
+## v0.4.3 — Natural catalog no-match replies
+- Catalog misses now use a friendly, concise or professional reply. Gemini
+  selects a bounded wording style; verified inventory and actions remain local.
+- If alternatives exist, offer KATALOG; if no product can be offered within
+  the bounded catalog scan, offer ADMIN instead of repeating KATALOG.
+- Natural-language intent selects style in the same request. Explicit commands
+  only request a style on a miss, within the existing shared AI budget.

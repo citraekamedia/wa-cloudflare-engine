@@ -97,3 +97,17 @@ inbox is introduced. GET /api/v1/handoffs and DELETE /api/v1/handoffs/:customerI
 are authenticated management endpoints; list pagination uses the existing
 limit/cursor convention. Dashboard presents up to 50 requests per load.
 No new paid services, storage bindings, migrations, or AI quota increase.
+
+## v0.4.3 — Natural catalog misses
+Gemini selects one of three approved phrasing styles (warm, concise,
+professional); the engine supplies the grounded message and decides whether
+to offer other catalog products or human help. It does not generate arbitrary
+product or availability claims. Natural-language requests reuse the same
+intent call, while direct KATALOG/CARI commands may use one synthetic style
+request only when inventory lookup has no match (6-second timeout, shared AI
+quota, no customer text, product labels or IDs in that synthetic request).
+If disabled, missing key, quota reached, timeout or invalid response, the
+engine replies in the configured tone locally. Successful catalog replies,
+FAQ answers, prices, stock and transaction flows are unchanged.
+Diagnostic ai_catalog_polished means Gemini selected a style;
+catalog_polish_local means local wording was used with AI enabled.

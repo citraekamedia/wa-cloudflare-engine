@@ -1,5 +1,5 @@
 import {cartQuote,checkoutOrder,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Product,type Quote} from './commerce.ts';
-import {converse,reserveAI,aiCooldown,isSafeAiText,type GeminiConfig} from './gemini.ts';
+import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
 import {parseCatalogAction} from './catalog-action.ts';
 import type {CatalogPhoto} from './product-media.ts';
@@ -30,14 +30,25 @@ export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
  return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
 }
-async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[],forcePhotos=false){
+// Keep business facts and next steps renderable without any provider. Gemini
+// only selects the phrasing style; it never asserts that an item is available.
+function catalogMiss(hasAlternatives:boolean,style:MissStyle,bot:Bot){
+ const finding=hasAlternatives?'saya belum menemukan produk yang sesuai di katalog saat ini':'saya belum menemukan produk yang bisa ditawarkan di katalog saat ini';
+ const reply=style==='professional'
+  ?'Mohon maaf, '+finding+'. '+(hasAlternatives?'Silakan ketik KATALOG untuk melihat pilihan lainnya.':'Silakan ketik ADMIN jika Anda memerlukan bantuan.')
+  :style==='concise'
+  ?'Maaf ya, Kak, '+finding+'. '+(hasAlternatives?'Mau lihat pilihan lain? Ketik KATALOG, ya.':'Ketik ADMIN kalau Kakak ingin bertanya langsung.')
+  :'Maaf ya, Kak, '+finding+'. '+(hasAlternatives?'Boleh saya bantu carikan pilihan lainnya? Kakak bisa ketik KATALOG.':'Kalau Kakak berkenan, ketik ADMIN supaya bisa bertanya langsung.');
+ return reply+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
+}
+async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[],forcePhotos=false,onMiss?:(hasAlternatives:boolean)=>Promise<string>){
  // Bounded scan: prevents unrestricted Free tier storage work.
  const rows=await db.list<Product>({prefix:'ec:product:',limit:100});
- const matches=searchProducts([...rows.values()],query);
+ const products=[...rows.values()],matches=searchProducts(products,query);
  const token=crypto.randomUUID().replaceAll('-',''),carousel=!!bot.catalogCarousel&&!forcePhotos;
  await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000,token} satisfies Selection);
  if(bot.catalogImages)photos.push(...matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2).map(({p,number})=>({productId:p.id,number,...(carousel?{selectionToken:token}:{})})));
- if(!matches.length)return 'Belum ada produk tersedia yang cocok.'+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'');
+ if(!matches.length){const available=products.some(p=>p.active&&p.stock>0);return onMiss?onMiss(available):catalogMiss(available,'warm',bot)}
  return ('Katalog'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' (stok '+p.stock+')').join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogImages?'\nKetik FOTO nomor untuk meminta foto produk. Ketik KATALOG FOTO untuk format foto biasa.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
@@ -63,6 +74,19 @@ async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
 export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch):Promise<string|undefined>{
  const bot=await db.get<Bot>('ec:bot')??defaultBot;if(!bot.enabled)return;
  const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>('ec:faq').then(rows=>rows??[]);
+ let aiAttempted=false,missStyle:MissStyle|undefined;
+ const renderCatalog=(query='',forcePhotos=false)=>catalog(db,id,bot,query,photos,forcePhotos,async available=>{
+  let style=missStyle;
+  // Natural-language classification already carries a choice. Do not spend
+  // another request or retry after failure. Direct commands may use one
+  // synthetic, bounded style-selection request only when no item matches.
+  if(bot.aiEnabled&&!aiAttempted&&config.GEMINI_API_KEY?.trim()&&await reserveAI(db)){
+   const result=await chooseCatalogMissStyle(config,bot.aiTone,available,request);
+   if(result.ok)style=result.style;else{await aiCooldown(db,result.code);await diagnostic?.('ai_catalog_polish_'+result.reason,result.code)}
+  }
+  if(bot.aiEnabled)await diagnostic?.(style?'ai_catalog_polished':'catalog_polish_local');
+  return catalogMiss(available,style??(bot.aiTone==='professional'?'professional':bot.aiTone==='casual'?'concise':'warm'),bot);
+ });
  const hk=key('handoff',id);
  if(['admin','hubungi admin','bicara dengan admin','minta admin'].includes(input)){
   if(!await db.get<Handoff>(hk))await db.put(hk,{customerId:id,requestedAt:Date.now()} satisfies Handoff);
@@ -110,16 +134,17 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  if(input==='batal'){await db.delete(key('quote',id));return 'Konfirmasi pesanan dibatalkan. Keranjang tetap tersimpan.'}
  if(/^(?:tambah|pilih|hapus|konfirmasi)\b/.test(input))return SALES_HELP;
- if(/^katalog\s+foto$/.test(input))return catalog(db,id,bot,'',photos,true);
- if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return catalog(db,id,bot,'',photos);
- const search=(bot.aiEnabled?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return catalog(db,id,bot,search[1],photos);
+ if(/^katalog\s+foto$/.test(input))return renderCatalog('',true);
+ if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return renderCatalog();
+ const search=(bot.aiEnabled?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return renderCatalog(search[1]);
  const answer=findFaq(await faq(),input);if(answer)return answer.answer;
  if(bot.aiEnabled){
+  aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
   if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return fallback}
   const products=[...(await db.list<Product>({prefix:'ec:product:',limit:100})).values()].filter(p=>p.active&&p.stock>0);
   const localQuery=localShoppingQuery(products,input);
-  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return catalog(db,id,bot,localQuery,photos)}return fallback};
+  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return fallback};
   if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
   if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
   const selection=await db.get<Selection>(key('selection',id));
@@ -130,9 +155,9 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
   if(bot.aiMemory)await rememberTurn(db,id,item.text);
   await diagnostic?.('ai_reply_ready');
-  const intent=result.intent;
-  if(intent.kind==='catalog')return catalog(db,id,bot,localQuery??'',photos);
-  if(intent.kind==='search'&&intent.query){if(searchProducts(products,intent.query).length||localQuery===undefined)return catalog(db,id,bot,intent.query,photos);return recover()}
+  const intent=result.intent;missStyle=intent.missStyle;
+  if(intent.kind==='catalog')return renderCatalog(localQuery??'');
+  if(intent.kind==='search'&&intent.query){if(searchProducts(products,intent.query).length||localQuery===undefined)return renderCatalog(intent.query);return recover()}
   if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
   if(intent.kind==='chat'&&intent.reply&&localQuery===undefined)return intent.reply;
   if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');

@@ -236,3 +236,12 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   invalid PUT rejection and unchanged data after invalid request.
 - Production cause and deployed save behavior not verified; no changes
   to credentials, data schema, Durable Object bindings, billing or sessions.
+
+## v0.4.3 — Natural catalog no-match replies (2026-12-30)
+- 61 tests passed: previous 58 plus natural-language single-call style selection,
+  explicit miss synthetic request only, and invalid-style/free-budget fallback.
+- TypeScript and Wrangler dry run passed (9087.17 KiB / 1445.73 KiB gzip).
+  All non-root dependency metadata identical to the original lock.
+- Four offline workerd Gemini compatibility checks passed. No live Gemini or
+  WhatsApp request made; actual production deployment remains unverified.
+- No binding, migration, credential, billing or quota-limit changes.

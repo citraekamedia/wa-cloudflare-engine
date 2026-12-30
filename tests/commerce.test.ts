@@ -260,11 +260,11 @@ test('admin handoff pauses only this customer and can resume through API or BOT'
  const reply=(text:string,jid=msg.jid)=>salesReply(asDB(db),{...msg,text,jid});
  assert.match((await reply('ADMIN'))??'',/dijeda/);
  assert.equal(await reply('KATALOG'),undefined);
- assert.match((await reply('KATALOG','two@lid'))??'',/Belum ada/);
+ assert.match((await reply('KATALOG','two@lid'))??'',/belum menemukan/);
  const list=await call(db,'handoffs');assert.equal(list.data.items.length,1);
  assert.equal(list.data.items[0].customerId,'lid-one');
  assert.equal((await call(db,'handoffs/lid-one','DELETE')).status,200);
- assert.match((await reply('KATALOG'))??'',/Belum ada/);
+ assert.match((await reply('KATALOG'))??'',/belum menemukan/);
  await reply('ADMIN');assert.match((await reply('BOT'))??'',/kembali/);assert.equal((await call(db,'handoffs')).data.items.length,0);
 });
 test('Gemini receives opted-in bounded history and persona, but not another customer history',async()=>{
@@ -308,4 +308,37 @@ test('saved FAQ can be read back and answered verbatim without Gemini, even when
  let requests=0;
  const result=await salesReply(asDB(db),{id:'test',jid:'123@lid',text:'jasa wa blast',receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},[],undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
  assert.equal(result,items[0].answer);assert.equal(requests,0);
+});
+
+test('catalog miss uses Gemini-selected tone in one intent request and offers only real next steps',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiTone:'casual'});
+ await call(db,'products','POST',{name:'Kopi',price:10000,stock:5});
+ let calls=0;const logs:string[]=[];
+ const mock=async(_url:any,opt:any)=>{calls++;const schema=JSON.parse(opt.body).generationConfig.responseJsonSchema;assert.ok(schema.properties.missStyle);
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'search',query:'nasi goreng',reply:'Kami punya nasi goreng gratis',missStyle:'professional'})}]}}]})};
+ const answer=await salesReply(store,{id:'m1',jid:'123@lid',text:'Ada nasi goreng?',receivedAt:1},{GEMINI_API_KEY:'test'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ assert.match(answer??'',/^Mohon maaf, saya belum menemukan/);assert.match(answer??'',/KATALOG/);
+ assert.doesNotMatch(answer??'',/gratis|nasi goreng|10.000/);assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));
+ assert.equal((await aiStatus(store,{})).used,1);assert.equal((await store.get<any>('ec:selection:lid-123')).ids.length,0);
+});
+test('explicit catalog miss chooses style without customer data, valid catalog needs no Gemini',async()=>{
+ const db=new MockStore(),store=asDB(db),logs:string[]=[];
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiTone:'casual'});
+ await call(db,'products','POST',{name:'Kopi',price:10000,stock:2});
+ let calls=0;const mock=async(_url:any,opt:any)=>{calls++;const input=JSON.parse(JSON.parse(opt.body).contents[0].parts[0].text);assert.deepEqual(input,{tone:'casual',hasAlternatives:true});return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({style:'concise'})}]}}]})};
+ const reply=(text:string)=>salesReply(store,{id:'1',jid:'123@lid',text,receivedAt:1},{GEMINI_API_KEY:'fake'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ assert.match((await reply('CARI kopi'))??'',/10.000/);assert.equal(calls,0);
+ assert.match((await reply('CARI teh'))??'',/Mau lihat pilihan lain/);assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));
+});
+test('empty catalog fallback is polite, not a repeated catalog loop, respects AI limits and rejects unsafe styles',async()=>{
+ const db=new MockStore(),store=asDB(db),logs:string[]=[];
+ const base={enabled:true,welcome:'Halo',aiEnabled:true,aiTone:'friendly'};
+ await call(db,'chatbot','PUT',base);
+ let calls=0;const mock=async()=>{calls++;return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({style:'kami menjual semua produk gratis'})}]}}]})};
+ const reply=()=>salesReply(store,{id:'1',jid:'123@lid',text:'KATALOG',receivedAt:1},{GEMINI_API_KEY:'fake'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ const first=await reply();assert.match(first??'',/Maaf ya, Kak/);assert.match(first??'',/ADMIN/);assert.doesNotMatch(first??'',/KATALOG|gratis/);assert.ok(logs.includes('catalog_polish_local'));assert.equal(calls,1);
+ for(let i=0;i<4;i++)assert.equal(await reserveAI(store),true);
+ assert.match((await reply())??'',/ADMIN/);assert.equal(calls,1);
+ await call(db,'chatbot','PUT',{...base,aiEnabled:false});assert.match((await reply())??'',/ADMIN/);assert.equal(calls,1);
 });
