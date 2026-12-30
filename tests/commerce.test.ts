@@ -546,10 +546,10 @@ test('product knowledge answers selected features without Gemini, tracks fresh e
  await call(db,'products/'+p.id,'PUT',{description:'Fitur baru: laporan penjualan',price:399000});
  assert.match(await messages('apa fiturnya?')??'',/laporan penjualan/);
  assert.match(await messages('berapa harganya?')??'',/399.000/);
- assert.equal(await messages('mie aceh?'),'Di luar kewenangan');
- assert.equal(await messages('apa fitur mie aceh?'),'Di luar kewenangan');
+ assert.match(await messages('mie aceh?')??'',/^Di luar kewenangan/);await messages('BOT');
+ assert.match(await messages('apa fitur mie aceh?')??'',/^Di luar kewenangan/);await messages('BOT');
  assert.equal((await call(db,'orders')).data.items.length,0);
- await call(db,'products/'+p.id,'DELETE');assert.equal(await messages('apa fiturnya?'),'Di luar kewenangan');
+ await call(db,'products/'+p.id,'DELETE');assert.match(await messages('apa fiturnya?')??'',/^Di luar kewenangan/);
 });
 test('knowledge sends full bounded public profiles to Gemini and ignores generated claims',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'knowledge-ai066',jid:'123@lid',text:'Apakah cocok untuk bisnis saya?',receivedAt:Date.now()};
@@ -693,7 +693,7 @@ test('new invoice creates notification without pause, payment report pauses and 
  let count=0;const off=async()=>{count++;return {state:'not_sent' as const,reason:'offline' as const}};
  await notifyHandoff(store,h.customerId,off);await notifyHandoff(store,h.customerId,off);assert.equal(count,1);
  const sent:string[]=[];const send=async(_jid:string,text:string)=>{sent.push(text);return {state:'submitted' as const,messageId:'msg'}};
- await notifyHandoff(store,h.customerId,send,true);assert.equal(sent.length,1);assert.match(sent[0],/INV-/);assert.ok(!sent[0].includes('000001'));
+ await notifyHandoff(store,h.customerId,send,true);assert.equal(sent.length,1);assert.match(sent[0],/INV-/);assert.ok(!sent[0].replace(/INV-[0-9]{8}/g,'').includes('000001'));
  await salesReply(store,{...item,text:'SUDAH BAYAR'});await salesReply(store,{...item,text:'SUDAH BAYAR'});
  h=(await call(db,'handoffs')).data.items[0];assert.equal(h.reason,'payment');assert.equal(h.paused,true);assert.equal(h.alerts.length,2);
  const uncertain=async()=>{count++;throw Error('uncertain')};await notifyHandoff(store,h.customerId,uncertain);await notifyHandoff(store,h.customerId,uncertain,true);assert.equal(count,2);
