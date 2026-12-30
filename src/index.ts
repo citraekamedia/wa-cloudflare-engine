@@ -224,7 +224,7 @@ export class WhatsAppSession {
  }
  private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number):Promise<MediaOutcome>{
   if(this.mediaBusy){await this.log('catalog_photo_busy');return 'not_sent'}
-  this.mediaBusy=true;let attempted=false,submitted=false;
+  this.mediaBusy=true;let attempted=false,submitted=false,activeId:string|undefined;
   const online=()=>epoch===this.epoch&&this.status==='online';
   try{
    const items:CarouselItem[]=[];
@@ -240,8 +240,9 @@ export class WhatsAppSession {
    if(items.length>=2&&items.every(p=>p.choice.carousel&&p.choice.selectionToken)){
     const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,online);
     if(!online()||!correctRevision(items[0].choice,await getBusiness(this.ctx.storage)))return 'not_sent';
-    attempted=true;
-    await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+    activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+    await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+    await this.updateDelivery(activeId,'submitted');activeId=undefined;
     await this.log('catalog_carousel_submitted');return 'submitted';
    }
    for(const item of items){
@@ -249,16 +250,21 @@ export class WhatsAppSession {
     if(item.choice.selectionToken){
      const {content,bizNode}=await buildCatalogCard(item,sock.waUploadToServer,online);
      if(!online()||!correctRevision(item.choice,await getBusiness(this.ctx.storage)))return submitted?'submitted':'not_sent';
-     attempted=true;
-     await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+     activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+     await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+     await this.updateDelivery(activeId,'submitted');activeId=undefined;
      submitted=true;await this.log('catalog_card_submitted');
     }else{
-     attempted=true;await sock.sendMessage(jid,item.media,{mediaUploadTimeoutMs:10000});
+     activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+     const sent=await sock.sendMessage(jid,item.media,{messageId:activeId,mediaUploadTimeoutMs:10000});
+     if(sent?.key.id!==activeId)throw Error('Message ID mismatch');
+     await this.updateDelivery(activeId,'submitted');activeId=undefined;
      submitted=true;await this.log('catalog_photo_submitted');
     }
    }
    return submitted?'submitted':'not_sent';
   }catch(e){
+   if(activeId)await this.updateDelivery(activeId,'unknown');
    const code=(e as {output?:{statusCode?:number}})?.output?.statusCode;
    await this.log(attempted?'catalog_media_uncertain':'catalog_media_prepare_failed',code);
    return attempted?'uncertain':'not_sent';
