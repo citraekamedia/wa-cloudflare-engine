@@ -58,7 +58,7 @@ function productProfile(p:Product):ProductProfile{
 }
 
 const productCategory=(p:Product)=>p.category?.trim()||"Lainnya";
-export const SALES_HELP='Perintah: KATALOG, KATEGORI, LANJUT, CARI nama produk, FOTO nomor, DETAIL nomor, DEMO nomor, TAMBAH nomor jumlah, HAPUS nomor, KERANJANG, CHECKOUT, KONFIRMASI kode.';
+export const SALES_HELP='Perintah: KATALOG, KATEGORI, LANJUT, CARI nama produk, FOTO nomor, DETAIL nomor, DEMO nomor, TAMBAH nomor jumlah, KERANJANG, UBAH nomor jumlah, HAPUS KERANJANG nomor, BELANJA LAGI, CHECKOUT, KONFIRMASI kode, BATAL CHECKOUT.';
 const renderLines=(lines:OrderLine[])=>lines.map((p,i)=>(i+1)+'. '+p.name+' × '+p.quantity+' — '+money(p.subtotal)).join('\n');
 function matchingProducts(products:Product[],query:string){
  const terms=tokenize(query);
@@ -295,6 +295,15 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
+ const cartEdit=/^(?:ubah\s+([1-9]|1[0-9]|20)\s+([1-9][0-9]{0,2})|hapus keranjang\s+([1-9]|1[0-9]|20))$/.exec(input);
+ if(cartEdit&&direct)return db.transaction(async tx=>{
+  if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik KERANJANG kembali.';
+  const ck=catalogKey('cart',id,cfg.activeModule),cart=await tx.get<Cart>(ck),index=Number(cartEdit[1]??cartEdit[3])-1;
+  const line=cart?.items[index];if(!cart||!line)return 'Nomor tidak tersedia. Ketik KERANJANG.';
+  if(cartEdit[3])cart.items.splice(index,1);
+  else{const qty=Number(cartEdit[2]),p=await tx.get<Product>(key('product',line.productId));if(qty>100||!p||!inModule(p,cfg.activeModule)||!productAvailable(p,qty))return 'Jumlah melebihi stok atau batas 100 unit.';line.quantity=qty;}
+  cart.updatedAt=Date.now();await tx.put(ck,cart);await tx.delete(catalogKey('quote',id,cfg.activeModule));return 'Keranjang diperbarui. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
+ });
  const remove=/^hapus\s+([1-8])$/.exec(input);if(remove)return editCart(db,id,Number(remove[1]),0);
  if(input==='keranjang'||input==='checkout'){
   try{const reply=await db.transaction(async tx=>{
@@ -305,7 +314,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    }
    const quote=await cartQuote(tx,id),summary=renderLines(quote.items)+'\nTotal produk: '+money(quote.total);
    if(summary.length>1500)return 'Keranjang terlalu panjang untuk diringkas dalam satu pesan. Hubungi admin untuk memastikan rincian dan total pesanan.';
-   if(input==='keranjang')return ('Keranjang:\n'+summary+'\nKetik BELANJA LAGI atau CHECKOUT untuk melanjutkan.').slice(0,2000);
+   if(input==='keranjang')return ('🛒 Keranjang:\n'+quote.items.map((line,i)=>(i+1)+'. '+line.name+' × '+line.quantity+' — '+money(line.subtotal)).join('\n')+'\n\nTotal produk: '+money(quote.total)+'\n\nUBAH nomor jumlah / HAPUS KERANJANG nomor\nBELANJA LAGI / CHECKOUT').slice(0,2000);
    const token=crypto.randomUUID().slice(0,8);
    await tx.put(catalogKey('quote',id,cfg.activeModule),{moduleRevision:cfg.revision,token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
    await promoteCrmInTransaction(tx,id,'negotiation');
