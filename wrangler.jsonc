@@ -6,7 +6,10 @@
     "nodejs_compat"
   ],
   "durable_objects": {
-    "code_update_strategy": {"mode": "deferred", "max_delay": 60},
+    "code_update_strategy": {
+      "mode": "deferred",
+      "max_delay": 60
+    },
     "bindings": [
       {
         "name": "SESSION",
@@ -23,7 +26,11 @@
     }
   ],
   "workers_dev": true,
-  "triggers": { "crons": ["*/2 * * * *"] },
+  "triggers": {
+    "crons": [
+      "*/2 * * * *"
+    ]
+  },
   "build": {
     "command": "npm run patch"
   },
@@ -37,6 +44,16 @@
     },
     "traces": {
       "enabled": false
+    }
+  },
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "SESSION",
+          "class_name": "WhatsAppSession"
+        }
+      ]
     }
   }
 }

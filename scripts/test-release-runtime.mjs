@@ -21,10 +21,10 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.9.5');
+ assert.equal((await get('/health',{auth:false})).version,'0.9.6');
  await req('/status',{auth:false,status:401});
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.9.5');assert.equal(s.status,'offline');
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.6');assert.equal(s.status,'offline');
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/Efisiensi Cloudflare/);
@@ -42,7 +42,7 @@ try{
  await req('/api/v1/crm/customers',{auth:false,status:401});
  assert.match(await(await req('/',{auth:false})).text(),/Smart CRM/);
  const crm='/api/v1/crm/',defaults=await get(crm+'settings');
- assert.equal(defaults.askName,false);assert.equal(defaults.autoStage,true);assert.equal(defaults.saveOutgoing,false);
+ assert.equal(defaults.askName,true);assert.equal(defaults.autoStage,true);assert.equal(defaults.saveOutgoing,false);
  const updated={...defaults,askName:true};await get(crm+'settings',{method:'PUT',body:updated});assert.deepEqual(await get(crm+'settings'),updated);
  const contact=await get(crm+'customers',{method:'POST',body:{phone:'6281234567890',name:'Uji CRM'},status:201});assert.equal(contact.crm.stage,'prospect');
  const profile=crm+'customers/'+contact.id;await req(crm+'customers',{method:'POST',body:{phone:'6281234567890'},status:409});

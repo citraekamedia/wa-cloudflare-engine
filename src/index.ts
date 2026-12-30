@@ -28,7 +28,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.9.5',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.9.6',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -165,7 +165,7 @@ export class WhatsAppSession {
        if(reply&&moduleChanged&&!allowedDuringTakeover(item.text)){await this.log('chatbot_reply_suppressed_module_change')}
        else if(reply&&takeover){await this.log('chatbot_reply_suppressed_takeover')}
        else if(reply&&epoch===this.epoch&&this.status==='online'){
-        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
+        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');await this.sendTrackedText(sock,jid,text,'bot','chatbot_reply')});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
        if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
@@ -216,16 +216,15 @@ export class WhatsAppSession {
   const sock=this.socket;
   if(!sock||this.status!=='online'||!sock.ws.isOpen){await this.log(event+'_offline');return {state:'not_sent',reason:'offline'}}
   if((pnFromJid(jid)&&pnFromJid(jid)===pnFromJid(sock.user?.id))||(normalizeLid(jid)&&normalizeLid(jid)===normalizeLid(sock.user?.id))){await this.log('notice_self_recipient');return {state:'not_sent',reason:'recipient_unavailable'}}
-  const id=generateMessageIDV2(sock.user?.id);
   try{
-   const msg=await sock.sendMessage(jid,{text},{messageId:id});
-   if(msg?.key.id!==id)throw Error('Message ID mismatch');
-   await this.log(event+'_submitted');return {state:'submitted',messageId:id};
-  }catch{await this.log(event+'_unknown');return {state:'unknown'}}
+   const actor=event.startsWith('followup')?'followup':event.startsWith('order')?'order':'admin';
+   const result=await this.sendTrackedText(sock,jid,text,actor,event);
+   return {state:'submitted',messageId:result.id};
+  }catch{return {state:'unknown'}}
  }
  private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number):Promise<MediaOutcome>{
   if(this.mediaBusy){await this.log('catalog_photo_busy');return 'not_sent'}
-  this.mediaBusy=true;let attempted=false,submitted=false;
+  this.mediaBusy=true;let attempted=false,submitted=false,activeId:string|undefined;
   const online=()=>epoch===this.epoch&&this.status==='online';
   try{
    const items:CarouselItem[]=[];
@@ -241,8 +240,10 @@ export class WhatsAppSession {
    if(items.length>=2&&items.every(p=>p.choice.carousel&&p.choice.selectionToken)){
     const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,online);
     if(!online()||!correctRevision(items[0].choice,await getBusiness(this.ctx.storage)))return 'not_sent';
-    attempted=true;
-    await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+    activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+    const relayedId=await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+    if(relayedId!==activeId)throw Error('Relay message ID mismatch');
+    await this.updateDelivery(activeId,'submitted');activeId=undefined;
     await this.log('catalog_carousel_submitted');return 'submitted';
    }
    for(const item of items){
@@ -250,16 +251,22 @@ export class WhatsAppSession {
     if(item.choice.selectionToken){
      const {content,bizNode}=await buildCatalogCard(item,sock.waUploadToServer,online);
      if(!online()||!correctRevision(item.choice,await getBusiness(this.ctx.storage)))return submitted?'submitted':'not_sent';
-     attempted=true;
-     await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+     activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+     const relayedId=await sock.relayMessage(jid,content,{messageId:activeId,additionalNodes:[bizNode]});
+     if(relayedId!==activeId)throw Error('Relay message ID mismatch');
+     await this.updateDelivery(activeId,'submitted');activeId=undefined;
      submitted=true;await this.log('catalog_card_submitted');
     }else{
-     attempted=true;await sock.sendMessage(jid,item.media,{mediaUploadTimeoutMs:10000});
+     activeId=generateMessageIDV2(sock.user?.id);await this.registerOutgoing(activeId,jid,'bot');attempted=true;
+     const sent=await sock.sendMessage(jid,item.media,{messageId:activeId,mediaUploadTimeoutMs:10000});
+     if(sent?.key.id!==activeId)throw Error('Message ID mismatch');
+     await this.updateDelivery(activeId,'submitted');activeId=undefined;
      submitted=true;await this.log('catalog_photo_submitted');
     }
    }
    return submitted?'submitted':'not_sent';
   }catch(e){
+   if(activeId)await this.updateDelivery(activeId,'unknown');
    const code=(e as {output?:{statusCode?:number}})?.output?.statusCode;
    await this.log(attempted?'catalog_media_uncertain':'catalog_media_prepare_failed',code);
    return attempted?'uncertain':'not_sent';
@@ -276,6 +283,27 @@ export class WhatsAppSession {
    this.status='blocked';if(this.reason===401)await this.ctx.storage.put(BLOCKED_CODE,401);await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();return;
   }
   this.status='retrying';await this.log('retry_scheduled',this.reason);const due=Date.now()+retryWait(this.attempts++,this.reason);await this.ctx.storage.put({attempts:this.attempts,retryAt:due});await this.ctx.storage.setAlarm(due);
+ }
+ private async registerOutgoing(id:string,jid:string,actor:'bot'|'admin'|'order'|'followup'){
+  const now=Date.now();
+  await this.ctx.storage.transaction(async txn=>{
+   const rows=await txn.get<Outgoing[]>('outgoing:v1')??[];
+   if(rows.some(row=>row.id===id))return;
+   await txn.put('outgoing:v1',[{id,phone:pnFromJid(jid)??'',jid,actor,createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
+  });
+ }
+ private async sendTrackedText(sock:WASocket,jid:string,text:string,actor:'bot'|'admin'|'order'|'followup',event:string){
+  const id=generateMessageIDV2(sock.user?.id);
+  await this.registerOutgoing(id,jid,actor);
+  try{
+   const msg=await sock.sendMessage(jid,{text},{messageId:id});
+   if(msg?.key.id!==id)throw Error('Message ID mismatch');
+   const status=await this.updateDelivery(id,'submitted');
+   await this.log(event+'_submitted');
+   return {id,status};
+  }catch{
+   await this.updateDelivery(id,'unknown');await this.log(event+'_unknown');throw Error('Send outcome unknown; verify before retry');
+  }
  }
  private async updateDelivery(id:string,next:DeliveryState){
   return this.ctx.storage.transaction(async txn=>{
@@ -353,7 +381,7 @@ export class WhatsAppSession {
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.9.5',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
+  return {backendVersion:'0.9.6',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
@@ -475,7 +503,7 @@ export class WhatsAppSession {
    const now=Date.now();
    await this.ctx.storage.transaction(async txn=>{
     const rows=await txn.get<Outgoing[]>('outgoing:v1')??[];
-    await txn.put('outgoing:v1',[{id,phone:body.phone,createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
+    await txn.put('outgoing:v1',[{id,phone:body.phone,actor:'test',createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
    });
    try{
     const msg=await sock.sendMessage(body.phone+'@s.whatsapp.net',{text:body.text},{messageId:id});
