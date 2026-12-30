@@ -1,6 +1,6 @@
 import {MODULES,getBusiness,isDirectModule,productModule,productPrice,moduleItem,productPage,catalogKey,faqKey,memoryCustomer,correctRevision,sameBusiness,moduleDetails,type BusinessSettings,type ModuleId} from './business-modules.ts';
 import {followCommand} from './followup.ts';
-import {crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
+import {type Customer,crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {inModule,saveInquiry,canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
@@ -8,10 +8,12 @@ import {parseCatalogAction} from './catalog-action.ts';
 import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 const norm=(s:string)=>s.toLocaleLowerCase('id-ID').normalize('NFKC').trim();
+// WhatsApp copy/paste may preserve bold markers and invisible directional marks.
+const paymentInput=(s:string)=>norm(s).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,'').replace(/\*/g,'').trim();
 // Payment/status inquiries remain available while a human is handling the chat.
 export function allowedDuringTakeover(text:string){
  const input=norm(text);
- return !!followCommand(text)||/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input)||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
+ return !!followCommand(text)||/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(paymentInput(text))||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
 }
 
 const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));
@@ -238,15 +240,18 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return (fallback||bot.handoffReply?.trim()||'Maaf, Kak. Admin kami akan membantu.')+'\nChatbot dijeda sementara. Ketik BOT untuk kembali.';
  };
  // Explicit payment reports are recorded even during handoff, never sent to AI.
- const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-(?:[0-9]{8}|[a-f0-9]{16})))?[.!]?$/.exec(input);
+ const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-(?:[0-9]{8}|[a-f0-9]{16})))?[.!]?$/.exec(paymentInput(item.text));
  if(paid){
   const order=await claimInvoice(db,id,paid[1]);
   if(!order?.invoice)return 'Invoice tidak ditemukan untuk chat ini, Kak. Silakan hubungi ADMIN.';
   if(order.status==='cancelled')return 'Invoice sudah dibatalkan. Jangan transfer; hubungi admin jika sudah membayar.';
   if(order.status==='confirmed'||order.status==='processing'||order.status==='fulfilled')return 'Invoice '+order.invoice.code+' sudah diverifikasi admin. Status: '+orderStatusLabel(order.status)+'.';
-  onHandoff?.();return 'Terima kasih, Kak. Konfirmasi '+order.invoice.code+' tercatat dan menunggu verifikasi admin. '+(order.total?'Silakan kirim bukti transfer di chat ini. ':'')+'Tidak perlu transfer ulang.';
+  onHandoff?.();
+  const name=(await db.get<Customer>(key('customer',id)))?.name?.trim();
+  await diagnostic?.('payment_confirmation_received');
+  return 'Terima kasih, Kak'+(name?' '+name:'')+'! 😊\n\nKonfirmasi pembayaran untuk invoice *'+order.invoice.code+'* akan saya teruskan ke Admin untuk segera memeriksa pembayaran Kakak. Mohon ditunggu ya.';
  }
- if(/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input))return 'Ketik SUDAH BAYAR diikuti kode INV pada invoice Anda, atau ketik INVOICE untuk melihat tagihan.';
+ if(/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(paymentInput(item.text)))return 'Ketik SUDAH BAYAR diikuti kode INV pada invoice Anda, atau ketik INVOICE untuk melihat tagihan.';
  if(/^(?:invoice|tagihan|status pesanan|status order)$/.test(input)){
   const order=await latestInvoice(db,id);
   if(order?.status==='pending')return invoiceText(order);
