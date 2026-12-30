@@ -10,7 +10,7 @@ import {authStore} from './auth.ts';
 import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,type Outgoing,type DeliveryState} from './stability.ts';
-import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
+import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type Order,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
@@ -367,9 +367,62 @@ export class WhatsAppSession {
   return {backendVersion:'0.9.5',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
+ // One-time, explicitly authorized cleanup of the five completed test invoices.
+ private testInvoiceCleanupChecked=false;
+ private async cleanTestInvoicesOnce(){
+  if(this.testInvoiceCleanupChecked)return;
+  const marker='ec:maintenance:clear-test-invoices-20261230';
+  const expected=new Map<string,number>([
+   ['INV-80CBD061B4AA4A76',500000],['INV-EFC364A7231940E7',500000],
+   ['INV-A2FEB58A35444F74',299000],['INV-538F317B430E4746',299000],
+   ['INV-FD8778DE4EB149C4',299000]
+  ]);
+  const result=await this.ctx.storage.transaction(async tx=>{
+   if(await tx.get(marker))return 'already_checked';
+   const indexes=await tx.list<string>({prefix:'ec:invoice-list:',limit:6});
+   const rows:Order[]=[];
+   // Fail closed if the invoice set changed, including any newly issued invoice.
+   if(indexes.size!==expected.size){
+    await tx.put(marker,{status:'blocked',reason:'invoice_count_changed',at:Date.now()});return 'blocked';
+   }
+   for(const [index,id] of indexes){
+    const order=await tx.get<Order>(key('order',id));
+    const code=order?.invoice?.code;
+    if(!order||!code||order.status!=='fulfilled'||expected.get(code)!==order.total||
+       await tx.get<string>(key('invoice-code',code))!==id||
+       index!==key('invoice-list',String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+id)||
+       rows.some(row=>row.id===id||row.invoice?.code===code)){
+     await tx.put(marker,{status:'blocked',reason:'invoice_mismatch',at:Date.now()});return 'blocked';
+    }
+    rows.push(order);
+   }
+   const customers=new Set(rows.map(row=>row.customerId));
+   if(customers.size!==1){await tx.put(marker,{status:'blocked',reason:'customer_mismatch',at:Date.now()});return 'blocked'}
+   const ids=new Set(rows.map(row=>row.id));
+   for(const customer of customers){
+    const latest=key('latest-invoice',customer);
+    const prior=await tx.get<string>(latest);
+    if(prior&&!ids.has(prior)){await tx.put(marker,{status:'blocked',reason:'latest_invoice_changed',at:Date.now()});return 'blocked'}
+   }
+   for(const [index,id] of indexes){await tx.delete(index);await tx.delete(key('order',id))}
+   for(const row of rows)await tx.delete(key('invoice-code',row.invoice!.code));
+   for(const customer of customers){
+    await tx.delete(key('latest-invoice',customer));
+    const hk=key('handoff',customer),handoff=await tx.get<Handoff>(hk);
+    if(handoff?.alerts){
+     const alerts=handoff.alerts.filter(alert=>!((alert.invoiceCode&&expected.has(alert.invoiceCode))||[...ids].some(id=>alert.id==='order:'+id||alert.id==='payment:'+id)));
+     if(alerts.length!==handoff.alerts.length)await tx.put(hk,{...handoff,alerts});
+    }
+   }
+   // Do not restore fulfilled stock, alter CRM stages, or rewind a used sequence.
+   await tx.put(marker,{status:'completed',removed:rows.length,at:Date.now()});return 'completed';
+  });
+  this.testInvoiceCleanupChecked=true;
+  if(result!=='already_checked')await this.log('test_invoice_cleanup_'+result);
+ }
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');if(result==='healthy')await this.followupCron();return json({result})}
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy')await this.followupCron();return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
