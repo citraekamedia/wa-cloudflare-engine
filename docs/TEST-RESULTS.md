@@ -221,3 +221,18 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   All non-root dependency metadata identical to original lockfile.
 - Production browser, live WhatsApp and Cloudflare deployment not tested.
   No new bindings, migrations, billing or credentials.
+
+## v0.4.2 — FAQ save reliability (2026-12-30)
+- User reported unable to save a short FAQ; no production HTTP error supplied.
+  Identified silent global busy guard and off-panel save feedback as possible
+  UX causes. FAQ now uses its own operation guard and verified readback.
+- 58 tests passed including simulated dashboard save while globally busy,
+  failed PUT/GET with draft retained, validation, and exact FAQ sales reply
+  without a Gemini call.
+- TypeScript and Wrangler dry run passed (9083.44 KiB / 1444.88 KiB gzip).
+  All non-root npm dependency entries still equal original lockfile.
+- Eight actual local workerd SQLite FAQ checks passed using a temporary token:
+  health, FAQ panel, auth rejection, valid PUT, response, GET readback,
+  invalid PUT rejection and unchanged data after invalid request.
+- Production cause and deployed save behavior not verified; no changes
+  to credentials, data schema, Durable Object bindings, billing or sessions.

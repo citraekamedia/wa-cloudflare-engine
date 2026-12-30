@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.4.1 — experimental
+# WA Cloudflare Engine v0.4.2 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -174,3 +174,10 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
   a different item rather than repurposing its existing ID.
 - Remove photos independently, cancel edits and page through products.
 - Existing product APIs and SQLite Durable Object configuration unchanged.
+
+## v0.4.2 — FAQ save reliability
+- FAQ editor now runs independently from unrelated dashboard operations,
+  disables controls during the request, and shows inline progress/errors.
+- Successful save requires matching PUT response and GET readback; failed
+  writes/readbacks retain the draft. Reload warns about unsaved changes.
+- Existing FAQ storage, session, bindings, and Free configuration unchanged.

@@ -297,3 +297,15 @@ test('product edit preserves earlier order snapshot and image; archive hides pro
  const restored=await call(db,'products/'+p.id,'PUT',{active:true});assert.equal(restored.data.active,true);assert.equal(restored.data.hasImage,true);
  assert.match((await chatbotReply(asDB(db),'katalog'))??'',/Kopi Gayo/);
 });
+
+test('saved FAQ can be read back and answered verbatim without Gemini, even when AI is enabled',async()=>{
+ const db=new MockStore();
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ const items=[{question:'jasa wa blast',answer:'maaf jasa wa blast sementara closed.'}];
+ assert.equal((await call(db,'knowledge','PUT',{items})).status,200);
+ const persisted=(await call(db,'knowledge')).data.items;
+ assert.deepEqual(persisted.map(({question,answer}:any)=>({question,answer})),items);
+ let requests=0;
+ const result=await salesReply(asDB(db),{id:'test',jid:'123@lid',text:'jasa wa blast',receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},[],undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
+ assert.equal(result,items[0].answer);assert.equal(requests,0);
+});

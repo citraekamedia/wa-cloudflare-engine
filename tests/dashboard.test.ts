@@ -108,3 +108,31 @@ test('product manager edits existing product, archives/restores and removes phot
  assert.ok(requests.some(r=>r.method==='DELETE'&&r.url===path+'/image'));
  assert.ok(!requests.some(r=>r.method==='POST'));
 });
+
+test('FAQ dashboard shows verified save, survives unrelated busy actions and keeps draft on failure',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ function node(){return {value:'',textContent:'',className:'',disabled:false,children:[] as any[],listeners:{} as Record<string,Function>,append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}
+ let stored:any[]=[];let failWrite=false,failVerify=false;
+ const ctx={TextEncoder,document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
+  const method=opt?.method??'GET';calls.push(method+' '+path);
+  if(path==='/health')return Response.json({ok:true,version:'0.4.2'});
+  if(path!=='/api/v1/knowledge')return Response.json({error:'Not found'},{status:404});
+  if(method==='PUT'){if(failWrite)return Response.json({error:'Storage operation failed'},{status:500});stored=JSON.parse(opt.body).items;return Response.json({items:stored})}
+  if(failVerify)return Response.json({error:'Unavailable'},{status:503});
+  return Response.json({items:stored});
+ }};
+ runInNewContext(dashboardJs+'\n;active=true;busy=true;',ctx);
+ await get('faq-load').listeners.click();assert.equal(get('faq-save').disabled,false);
+ get('faq-add').listeners.click();const row=get('faq-rows').children[0];row.children[0].value='jasa wa blast';row.children[1].value='maaf jasa wa blast sementara closed.';
+ await get('faq-save').listeners.click();
+ assert.match(get('faq-result').textContent,/1 FAQ berhasil disimpan dan terverifikasi/);assert.deepEqual(stored,[{question:'jasa wa blast',answer:'maaf jasa wa blast sementara closed.'}]);
+ assert.deepEqual(calls.filter(c=>c.endsWith('/api/v1/knowledge')),['GET /api/v1/knowledge','PUT /api/v1/knowledge','GET /api/v1/knowledge']);
+ row.children[1].value='Jawaban yang diubah';row.children[1].listeners.input();
+ failWrite=true;await get('faq-save').listeners.click();
+ assert.match(get('faq-result').textContent,/HTTP 500/);assert.equal(row.children[1].value,'Jawaban yang diubah');assert.equal(get('faq-save').disabled,false);
+ failWrite=false;failVerify=true;await get('faq-save').listeners.click();
+ assert.match(get('faq-result').textContent,/verifikasi belum berhasil/);assert.equal(row.children[1].value,'Jawaban yang diubah');
+ failVerify=false;await get('faq-save').listeners.click();assert.match(get('faq-result').textContent,/terverifikasi/);
+ row.children[0].value='';const count=calls.length;await get('faq-save').listeners.click();assert.equal(calls.length,count);assert.match(get('faq-result').textContent,/Lengkapi pertanyaan/);
+});
