@@ -36,6 +36,9 @@ export const getBusiness=async(db:Store)=>await db.get<BusinessSettings>(KEY)??d
 export const correctRevision=(value:{moduleRevision?:number}|undefined,cfg:BusinessSettings)=>!!value&&(value.moduleRevision??0)===cfg.revision;
 export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision&&!!a.unified===!!b.unified;
 export const visibleProduct=(p:Product,cfg:BusinessSettings)=>!!cfg.unified||productModule(p)===cfg.activeModule;
+export const checkoutEnabled=(cfg:BusinessSettings)=>!!cfg.unified||isDirectModule(cfg.activeModule);
+export const cartModule=(cfg:BusinessSettings):ModuleId=>cfg.unified?'digital':cfg.activeModule;
+export const purchasable=(p:Product,cfg:BusinessSettings)=>visibleProduct(p,cfg)&&isDirectModule(productModule(p));
 export async function visibleProductPage(db:Store,cfg:BusinessSettings,limit:number,cursor?:string){
  if(!cfg.unified)return productPage(db,cfg.activeModule,limit,cursor);
  const prefix='ec:product:';if(cursor&&!cursor.startsWith(prefix))throw Error('Invalid product cursor');
@@ -65,10 +68,10 @@ export async function productPage(db:Store,module:ModuleId,limit:number,cursor?:
  if(cursor&&(!cursor.startsWith(prefix)||(module==='digital'&&cursor.startsWith('ec:product:zmod-'))))throw Error('Invalid product cursor');
  return db.list<Product>({prefix,limit,...(module==='digital'?{end:'ec:product:zmod-'}:{}),...(cursor?{startAfter:cursor}:{})});
 }
-export async function changeBusiness(db:DB,module:ModuleId){
+export async function changeBusiness(db:DB,module:ModuleId,unified?:boolean){
  return db.transaction(async tx=>{
-  const old=await getBusiness(tx);if(old.activeModule===module)return {settings:old,clearedFollowups:0,followupDisabled:false};
-  const next={activeModule:module,revision:old.revision+1};
+  const old=await getBusiness(tx);if(old.activeModule===module&&(unified===undefined||!!old.unified===unified))return {settings:old,clearedFollowups:0,followupDisabled:false};
+  const next:BusinessSettings={activeModule:module,revision:old.revision+1,...(unified??old.unified?{unified:true}:{})};
   const queue=await tx.get<unknown[]>('ec:fu-queue')??[],fu=await tx.get<FollowSettings>('ec:fu-settings');
   await tx.put(KEY,next);
   // Old scheduled messages may refer to the previous business. Stop them
