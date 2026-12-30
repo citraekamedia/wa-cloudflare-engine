@@ -68,7 +68,7 @@ export async function nextCatalogImage(db:DB,choice:CatalogPhoto){
 export async function reserveMediaQuota(db:DB,units=1){
  return db.transaction(async tx=>{
   const day=new Date().toISOString().slice(0,10),k='ec:media-budget',usage=await tx.get<{day:string;count:number}>(k),count=usage?.day===day?usage.count:0;
-  if(!Number.isInteger(units)||units<1||units>3||count+units>100)return false;
+  if(!Number.isInteger(units)||units<1||units>5||count+units>100)return false;
   await tx.put(k,{day,count:count+units});return true;
  });
 }

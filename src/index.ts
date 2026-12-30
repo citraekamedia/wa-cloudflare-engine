@@ -249,7 +249,7 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
   const online=()=>epoch===this.epoch&&this.status==='online';
   try{
    const items:CarouselItem[]=[];
-   for(const choice of photos.slice(0,3)){
+   for(const choice of photos.slice(0,5)){
     if(!online())return 'not_sent';
     const media=await nextCatalogImage(this.ctx.storage,choice);if(media)items.push({choice,media});
    }

@@ -107,7 +107,7 @@ async function catalog(db:DB,id:string,bot:Bot,cfg:BusinessSettings,page:Catalog
  const pairs=[...rows],batch=pairs.slice(0,100),products=batch.map(([,p])=>p).filter(p=>visibleProduct(p,cfg));
  const matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
  const carousel=!!bot.catalogCarousel&&!forcePhotos;
- const images=!!bot.catalogImages&&!forceText,limit=images?(carousel?3:2):8;
+ const images=!!bot.catalogImages&&!forceText,limit=images?(carousel?5:2):8;
  const shown=matches.slice(0,limit),last=shown.at(-1);
  const nextCursor=matches.length>limit&&last?batch.find(([,p])=>p.id===last.id)?.[0]:pairs.length>100?batch.at(-1)?.[0]:undefined;
  const token=crypto.randomUUID().replaceAll('-','');

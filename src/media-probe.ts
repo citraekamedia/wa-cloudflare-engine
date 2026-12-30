@@ -20,7 +20,7 @@ import {buildCatalogCarousel} from './catalog-carousel.ts';
 import {catalogButtonText} from './incoming-text.ts';
 export async function probeCarousel(){
  const image=Buffer.from(MEDIA_FIXTURE,'base64'),token='a'.repeat(32);let uploads=0;
- const {content,bizNode}=await buildCatalogCarousel([1,2,3].map(number=>({
+ const {content,bizNode}=await buildCatalogCarousel([1,2,3,4,5].map(number=>({
   choice:{number,productId:'test-'+number,selectionToken:token},
   media:{image:Buffer.from(image),jpegThumbnail:image,width:16,height:16,mimetype:'image/jpeg',caption:'Test '+number}
  })),async path=>{
@@ -31,7 +31,7 @@ export async function probeCarousel(){
  const cards=decoded.interactiveMessage?.carouselMessage?.cards??[];
  const id='waec:add:'+token+':2';
  const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id}),version:1}}});
- if(decoded.interactiveMessage?.footer?.text||cards.some(c=>c.footer?.text)||uploads!==3||cards.length!==3||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
+ if(decoded.interactiveMessage?.footer?.text||cards.some(c=>c.footer?.text)||uploads!==5||cards.length!==5||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
  return {cards:cards.length,uploads,encoding:true,buttons:true,bizNode:true,mockUpload:true,liveUpload:false};
 }
 

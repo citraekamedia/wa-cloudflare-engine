@@ -10,7 +10,7 @@ function salesButtons(choice:CatalogPhoto){
 // Sequential encryption/upload, preserving the precomputed JPEG thumbnail and
 // dimensions; the upstream interactive builder would otherwise omit them.
 export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageContentGenerationOptions['upload'],stillOnline=()=>true){
- if(items.length<2||items.length>3)throw Error('Carousel requires 2–3 cards');
+ if(items.length<2||items.length>5)throw Error('Carousel requires 2–5 cards');
  const prepared=new Map<unknown,WAMessageContent>();
  for(const {choice,media} of items){
   if(!choice.selectionToken||!stillOnline())throw Error('Carousel selection or connection unavailable');
