@@ -108,7 +108,8 @@ test('product manager edits existing product, archives/restores and removes phot
  await get('product-form').listeners.submit({preventDefault(){}});
  assert.deepEqual(requests.filter(r=>r.method==='PUT').at(-1).body,{digitalType:'Software',license:'Lifetime',platform:'Windows',unlimitedStock:true});
  await find('Edit').listeners.click();assert.equal(get('product-license').value,'Lifetime');assert.equal(get('product-unlimited').checked,true);get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
- await find('Hapus').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
+ await find('Hapus').listeners.click();assert.equal(item.active,true);assert.ok(!requests.some(r=>r.method==='DELETE'&&r.url===path+'/permanent'));
+ await find('Arsipkan').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
  await find('Aktifkan kembali').listeners.click();assert.equal(item.active,true);
  await find('Hapus Foto').listeners.click();assert.equal(item.hasImage,false);
  assert.ok(requests.some(r=>r.method==='DELETE'&&r.url===path));
