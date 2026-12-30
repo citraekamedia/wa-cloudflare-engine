@@ -9,6 +9,12 @@ export const MODULES={
  dealer:{label:'Dealer / Otomotif',item:'kendaraan',checkout:false,fields:[['brand','Merek'],['model','Model / tipe'],['year','Tahun'],['condition','Baru / bekas'],['transmission','Transmisi'],['mileage','Kilometer'],['location','Lokasi unit']]},
  finance:{label:'Finance / Pembiayaan',item:'layanan pembiayaan',checkout:false,fields:[['provider','Penyedia resmi'],['financeType','Jenis layanan'],['tenor','Informasi tenor'],['requirements','Syarat umum'],['terms','Informasi biaya / ketentuan']]},
  services:{label:'Jasa / Service',item:'layanan jasa',checkout:false,fields:[['package','Paket layanan'],['serviceArea','Area layanan'],['duration','Durasi / estimasi'],['booking','Cara membuat janji']]},
+ restaurant:{label:'Restoran / Kuliner',item:'menu makanan dan minuman',checkout:true,fields:[['menuType','Jenis menu'],['portion','Porsi / ukuran'],['ingredients','Komposisi'],['allergens','Informasi alergen'],['serving','Makan di tempat / bawa pulang'],['preparation','Estimasi penyajian']]},
+ clinic:{label:'Klinik / Kesehatan',item:'layanan klinik',checkout:false,fields:[['serviceType','Jenis layanan'],['specialty','Spesialisasi'],['location','Lokasi klinik'],['schedule','Jadwal layanan'],['booking','Cara pendaftaran']]},
+ pharmacy:{label:'Apotek',item:'produk apotek',checkout:false,fields:[['productType','Jenis produk'],['dosageForm','Bentuk sediaan'],['package','Kemasan'],['registration','Nomor izin edar'],['prescription','Ketentuan resep'],['pharmacist','Informasi konsultasi apoteker']]},
+ beauty:{label:'Salon / Kecantikan',item:'layanan kecantikan',checkout:false,fields:[['serviceType','Jenis perawatan'],['duration','Durasi'],['location','Lokasi'],['booking','Cara reservasi']]},
+ education:{label:'Pendidikan / Pelatihan',item:'program pendidikan',checkout:false,fields:[['program','Program'],['level','Tingkat'],['schedule','Jadwal'],['duration','Durasi'],['registration','Cara pendaftaran']]},
+ travel:{label:'Travel / Pariwisata',item:'paket perjalanan',checkout:false,fields:[['destination','Tujuan'],['duration','Durasi'],['schedule','Jadwal'],['includes','Fasilitas'],['booking','Cara reservasi']]},
  general:{label:'Lainnya / Umum',item:'penawaran',checkout:false,fields:[['specification','Spesifikasi'],['location','Lokasi / jangkauan'],['terms','Ketentuan']]}
 } as const;
 export type ModuleId=keyof typeof MODULES;
