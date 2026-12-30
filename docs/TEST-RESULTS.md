@@ -168,3 +168,17 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - No real provider key/request, deployed worker, or WhatsApp AI reply verified.
   Production may have additional issues after this fix. Existing compatibility
   date, sessions, credentials, migration, watchdog and Free plan unchanged.
+
+## v0.3.10 — Installation lockfile hotfix (2026-12-30)
+- Cloudflare build failed at Installing; full remote npm error not supplied.
+  GitHub diff and original v0.1.0 lockfile revealed release-number replacement
+  mistakenly modified three third-party entries and one dependent pin.
+- Restored every non-root package entry exactly from the original lockfile:
+  real-require 0.2.0, youch-core 0.3.3 and trace-mapping 0.3.9 plus dependent
+  trace-mapping pin. Original and current root dependency sets are identical.
+  Kept engine root version 0.3.10. Added lockfile metadata regression test.
+- npm ci --dry-run --offline --ignore-scripts succeeded (127 packages).
+  Full isolated offline npm ci could not download zod from empty npm cache;
+  real clean install on Cloudflare remains to be verified.
+- 49 unit tests, TypeScript and Wrangler build on preinstalled packages passed
+  (9066.80 KiB / 1440.62 KiB gzip). No runtime code or configuration changes.
