@@ -84,7 +84,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.6.2'});
+  if(url==='/status')return Response.json({backendVersion:'0.6.3'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -151,7 +151,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
-  if(path==='/status')return Response.json({backendVersion:'0.6.2'});
+  if(path==='/status')return Response.json({backendVersion:'0.6.3'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -166,7 +166,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
 test('reset session requires an explicit dashboard confirmation and the matching disconnected backend',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,removeAttribute(){},listeners:{} as Record<string,Function>,addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- let approved=false,enabled=false,version='0.6.2';
+ let approved=false,enabled=false,version='0.6.3';
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>approved,fetch:async(path:string,opt:any)=>{requests.push({path,method:opt?.method??'GET',body:opt?.body?JSON.parse(opt.body):undefined});
  if(path==='/health')return Response.json({ok:true,version});
  if(path==='/status')return Response.json({backendVersion:version,enabled});
@@ -176,9 +176,31 @@ test('reset session requires an explicit dashboard confirmation and the matching
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('reset-session').listeners.click();assert.equal(requests.filter(r=>r.path==='/session/reset').length,0);
  approved=true;enabled=true;await assert.rejects(get('reset-session').listeners.click(),/Disconnect/);
- enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.6.2/);
- version='0.6.2';await get('reset-session').listeners.click();
+ enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.6.3/);
+ version='0.6.3';await get('reset-session').listeners.click();
  assert.deepEqual(requests.filter(r=>r.path==='/session/reset'),[{path:'/session/reset',method:'POST',body:{confirm:'RESET_SESSION'}}]);
  assert.match(get('notice').textContent,/Klik Connect/);
  assert.ok(!requests.some(r=>r.path==='/start')); // never auto connect
+});
+
+test('sidebar pages and AI subtabs preserve existing forms, IDs, and draft state',async()=>{
+ const ids=[...dashboardHtml.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
+ assert.equal(new Set(ids).size,ids.length);
+ const pages=['dashboard','whatsapp','inbox','catalog','ai','faq','handoff','diagnostics'];
+ for(const id of pages){assert.ok(ids.includes('nav-'+id));assert.ok(ids.includes('page-'+id))}
+ for(const id of ['product-form','bot-form','send-form','faq-save','probe','card-probe','reset-session','logs','delivery'])assert.ok(ids.includes(id));
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,attrs:{} as Record<string,string>,listeners:{} as Record<string,Function>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.6.3'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({showPage,selectAiTab})',ctx);
+ ui.showPage('dashboard',false);
+ assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['dashboard']);
+ get('menu-toggle').listeners.click();assert.equal(get('sidebar').attrs['data-open'],'true');
+ get('nav-ai').listeners.click();await new Promise(r=>setImmediate(r));
+ assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['ai']);assert.equal(get('page-title').textContent,'AI Sales Assistant');assert.equal(get('nav-ai').attrs['aria-current'],'page');assert.equal(get('sidebar').attrs['data-open'],'false');
+ assert.equal(get('ai-system-prompt').value,'Saved prompt');get('ai-tab-prompt').listeners.click();assert.equal(get('ai-panel-prompt').hidden,false);assert.equal(get('ai-panel-identity').hidden,true);assert.equal(get('ai-tab-prompt').attrs['aria-pressed'],'true');
+ get('ai-system-prompt').value='Unsaved draft';
+ ui.showPage('dashboard');ui.showPage('ai');await new Promise(r=>setImmediate(r));
+ assert.equal(get('ai-system-prompt').value,'Unsaved draft');assert.equal(calls.filter(p=>p==='/api/v1/chatbot').length,1);
+ ui.showPage('no-such-page');assert.equal(get('page-title').textContent,'AI Sales Assistant');
 });

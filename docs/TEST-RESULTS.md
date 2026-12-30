@@ -283,3 +283,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Local full Worker/workerd: both versions 0.6.2, authenticated reset returns success immediately, fresh auth storage probe passes and test product/AI preferences preserved.
 - Separate local SQLite-backed workerd harness seeded 3000 legacy auth keys and a v0.6.1 pending marker. Reset instantly opened new namespace; retired key cleanup deleted exactly 128 keys, next immediate cron attempt was throttled, active auth keys, fresh credentials and business record preserved. Unit test also seeds 6000 keys and protects subsequent active namespaces.
 - Old Signal session keys remain isolated in storage until cleanup completes. No live WhatsApp QR scan, production reset, or actual production cleanup was performed.
+
+## v0.6.3
+- 75 automated tests passed; TypeScript and Wrangler dry run passed (9129.78 KiB / 1455.85 KiB gzip). Root lock version only, no dependency/binding/migration changes.
+- Dashboard navigation tests cover unique HTML IDs, one visible page, active menu state, collapsed mobile menu state, AI tabs, and preservation of unsaved prompt when switching pages. Existing catalog/FAQ/reset/API tests pass.
+- Local workerd verified both version identifiers, sidebar HTML, CSS/JS assets and CSP. A real desktop/mobile screenshot could not be captured because the local Chromium wrapper had no installed browser binary; responsive layout needs live visual verification.

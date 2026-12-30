@@ -227,3 +227,8 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 
 ### v0.6.2 — Fast Reset / Retired-key Cleanup
 A confirmed reset now rotates the Signal key and LID cache namespace atomically, deletes the old top-level credentials, and unlocks Connect immediately. This also resolves a partial reset left by v0.6.1. Old Signal keys/cache cannot be read or written by the new auth store; physical deletion runs independently (one immediate batch of up to 128 rows, then up to 128 rows each five minutes via the existing cron). The dashboard displays the cleanup count, not a misleading reset failure. Legacy sessions keep their original key namespace until the owner explicitly resets. No new billing, binding or migration; no automatic connect.
+
+### v0.6.3 — Sidebar Dashboard
+- Desktop sidebar and collapsible mobile menu organize Dashboard, WhatsApp, Inbox, Produk digital, AI Sales Assistant, Knowledge Base, Permintaan admin and Diagnostik into individual views. Connection status stays visible in the sidebar; overview remains lightweight.
+- Product list is the default catalog view; open the editor for add/edit and close on cancel/save. AI settings are split into Identity, Instructions, Replies, and Gemini & Catalog tabs with one save operation. Views remain mounted so unsaved input survives navigation.
+- First visits load data as appropriate; subsequent visits preserve drafts and use explicit refresh controls. Existing authenticated endpoints, Cloudflare Free infrastructure, session handling and business data are unchanged.
