@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,STABLE_MS,HANDSHAKE_MS,MAX_RETRIES} from '../src/stability.ts';
+test('bounded retry uses jitter and quick first 515 restart',()=>{
+ assert.equal(retryWait(0,515,0),1000);assert.equal(retryWait(0,428,0),5000);assert.equal(retryWait(1,428,.5),11000);
+ assert.ok(retryWait(99,428,1)<=360000);assert.equal(MAX_RETRIES,6);assert.equal(STABLE_MS,60000);assert.ok(HANDSHAKE_MS>20000);
+});
+test('delivery distinguishes submit, server ack, recipient receipt and read',()=>{
+ assert.equal(statusFromAck(1),undefined);assert.equal(statusFromAck(2),'server_ack');assert.equal(statusFromAck(3),'delivered');assert.equal(statusFromAck(4),'read');assert.equal(statusFromAck(0),'failed');
+ assert.equal(statusFromReceipt({receiptTimestamp:1}),'delivered');assert.equal(statusFromReceipt({readTimestamp:2,receiptTimestamp:1}),'read');
+ assert.equal(statusFromReceipt({receiptTimestamp:0}),undefined);
+});
+test('late optimistic send and duplicate receipts cannot downgrade confirmed delivery',()=>{
+ assert.equal(advanceDelivery('read','submitted'),'read');assert.equal(advanceDelivery('delivered','server_ack'),'delivered');assert.equal(advanceDelivery('delivered','unknown'),'delivered');
+ assert.equal(advanceDelivery('pending','unknown'),'unknown');assert.equal(advanceDelivery('unknown','delivered'),'delivered');
+});
+test('LID is opaque identity and a valid PN is explicit WhatsApp phone JID only',()=>{
+ assert.equal(normalizeLid('67452494975133:2@lid'),'67452494975133@lid');assert.equal(pnFromJid('67452494975133@lid'),undefined);
+ assert.equal(pnFromJid('6281234567890:3@s.whatsapp.net'),'6281234567890');assert.equal(pnFromJid('6281234567890@g.us'),undefined);assert.equal(normalizeLid('6281234567890@s.whatsapp.net'),undefined);
+});

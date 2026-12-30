@@ -27,3 +27,32 @@ test('adapter handles failed upgrade',async()=>{
   const failed=once(client,'error');client.connect();assert.match((await failed)[0].message,/403/);assert.equal(client.isClosed,true);
  }finally{globalThis.fetch=old}
 });
+test('accepted WebSocket never inherits handshake timeout',async()=>{
+ const old=globalThis.fetch; const socket=new FakeSocket(); let signal;
+ globalThis.fetch=async(_url,opts)=>{signal=opts.signal;return {status:101,webSocket:socket}};
+ try{
+  const client=new WebSocketClient(new URL('wss://web.whatsapp.com/ws/chat'),{connectTimeoutMs:20});
+  const opened=once(client,'open');client.connect();await opened;
+  await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(signal.aborted,false);assert.equal(client.isOpen,true);
+  await client.close();assert.equal(client.isClosed,true);assert.equal(signal.aborted,false);
+ }finally{globalThis.fetch=old}
+});
+test('pending handshake times out and emits error',async()=>{
+ const old=globalThis.fetch;
+ globalThis.fetch=async(_url,{signal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+ try{
+  const client=new WebSocketClient(new URL('wss://web.whatsapp.com/ws/chat'),{connectTimeoutMs:15});
+  const failed=once(client,'error');client.connect();assert.match((await failed)[0].message,/handshake timeout/);assert.equal(client.isClosed,true);
+ }finally{globalThis.fetch=old}
+});
+test('intentional close cancels pending handshake without late open',async()=>{
+ const old=globalThis.fetch;let signal,resolve;const socket=new FakeSocket();
+ globalThis.fetch=async(_url,opts)=>{signal=opts.signal;return new Promise(r=>resolve=r)};
+ try{
+  const client=new WebSocketClient(new URL('wss://web.whatsapp.com/ws/chat'),{connectTimeoutMs:1000});
+  let opened=false;client.on('open',()=>opened=true);client.connect();await client.close();
+  assert.equal(signal.aborted,true);resolve({status:101,webSocket:socket});await new Promise(r=>setTimeout(r,5));
+  assert.equal(opened,false);assert.equal(socket.readyState,3);assert.equal(client.isClosed,true);
+ }finally{globalThis.fetch=old}
+});

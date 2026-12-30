@@ -18,3 +18,14 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Wrangler dry-run: 8984.23 KiB upload (1418.30 KiB gzip), existing SESSION binding and SQLite migration unchanged.
 - Local workerd HTTP smoke: dashboard HTML/CSS/JS and health 200; all nine protected routes rejected missing token (401); authenticated status, probe (crypto:true, storage:true), diagnostics, inbox and offline disconnect returned 200; QR SVG when offline and send offline returned 409. Local-only sandbox networkInterfaces shim used again.
 - Synthetic QR SVG generation passed; browser interaction and actual WhatsApp QR, send/receive, reconnect and 24-hour Free runtime remain unverified. No live messaging performed; no cloud paid service configured.
+
+
+## v0.2.1 — Connection Stability (2026-12-30)
+- User-reported v0.2.0 production evidence: QR and pairing succeeded; inbox received text from a LID; send returned submitted. Repeated 428 around 20 seconds; 515 during pairing. No actual delivery ACK established by that report.
+- Investigation: old adapter passed an automatic timeout signal into Upgrade fetch. The observed interval is consistent with post-upgrade cancellation but does not conclusively establish the cause. New adapter clears handshake timeout at response, aborts pending upgrade on manual stop; Baileys connection timeout 45s and keepalive 25s. Backoff reset requires 60s stable connection; 515 first retry accelerated; max six consecutive retry attempts. Raw transport close/error logged separately.
+- npm test: 19 passed, 0 failed, including mock transport timeout/cancel, retry, receipt progression and LID tests.
+- npm run typecheck: exit 0.
+- Wrangler dry-run: 8993.82 KiB upload / 1420.52 KiB gzip. Existing SESSION SQLite migration unchanged.
+- Local workerd HTTP smoke: 24 checks passed. HTML/CSS/JS, health version 0.2.1, 11 protected routes rejected missing token, status/uptime, probe, delivery, inbox, logs, offline QR/send rejection, stop and repeated probe. Test-only temporary secret and networkInterfaces loopback shim. No outbound WhatsApp connection.
+- Production v0.2.1 pairing/reconnect/ACK and 24-hour Free soak remain unverified. No billing or Cloudflare account changes; no stored session deletion. Delivery retains last 50 submissions, no auto-resend; runtime uptime/reconnect count reset on instance restart.
+
