@@ -8,18 +8,26 @@ import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery
 import {commerceRequest,captureIncoming,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
 import {salesReply} from './sales.ts';
+import {recoveryDecision} from './recovery.ts';
 interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
-type Status='offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
+type Status='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.2',experimental:true});
+  if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.3',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
   return env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req);
+ },
+ async scheduled(_controller:ScheduledController,env:Env){
+  // Internal stub only; public fetch rejects this route before authentication.
+  const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch('https://internal.invalid/__internal/watchdog',{method:'POST'});
+  if(!response.ok)throw Error('Watchdog Durable Object returned '+response.status);
+  await response.body?.cancel();
  }
 };
 export class WhatsAppSession {
@@ -34,6 +42,8 @@ export class WhatsAppSession {
  private lastClosedAt?:number;
  private lastCloseCode?:number;
  private reconnectCount=0;
+ private lastWatchdogAt?:number;
+ private connectingSince?:number;
  private operation:Promise<unknown>=Promise.resolve();
  constructor(private ctx:DurableObjectState,private env:Env){}
  private track(task:Promise<unknown>){
@@ -52,10 +62,10 @@ export class WhatsAppSession {
  private async enable(){
   if(this.socket||this.starting)return;
   this.attempts=0;this.reason=undefined;await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0);
-  await this.ctx.storage.put('enabled',true);await this.log('connect_requested');await this.start();
+  await this.ctx.storage.delete('retryAt');await this.ctx.storage.put('enabled',true);await this.log('connect_requested');await this.start();
  }
  private async disable(){
-  ++this.epoch;await this.ctx.storage.put('enabled',false);await this.ctx.storage.deleteAlarm();
+  ++this.epoch;await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();
   const sock=this.socket;this.socket=undefined;this.qr=undefined;this.status='offline';this.reason=undefined;this.connectedSince=undefined;this.attempts=0;await this.ctx.storage.put('attempts',0);
   if(sock)try{await sock.destroy()}catch{await this.log('disconnect_cleanup_failed')}
   await this.log('disconnected');
@@ -68,11 +78,11 @@ export class WhatsAppSession {
  }
  private async connect(){
   const epoch=++this.epoch;
-  this.status='connecting';this.qr=undefined;this.connectedSince=undefined;this.attempts=await this.ctx.storage.get<number>('attempts')??0;await this.log('connecting');
+  this.status='connecting';this.connectingSince=Date.now();this.qr=undefined;this.connectedSince=undefined;this.attempts=await this.ctx.storage.get<number>('attempts')??0;await this.log('connecting');
   try{
    const auth=await authStore(this.ctx.storage);
    if(epoch!==this.epoch)return;
-   await this.ctx.storage.setAlarm(Date.now()+STABLE_MS);
+   await this.ctx.storage.delete('retryAt');await this.ctx.storage.setAlarm(Date.now()+STABLE_MS);
    const sock=makeWASocket({auth:auth.state,logger:pino({level:'silent'}),markOnlineOnConnect:false,connectTimeoutMs:HANDSHAKE_MS,defaultQueryTimeoutMs:45000,keepAliveIntervalMs:25000,syncFullHistory:false});
    this.socket=sock;
    sock.ws.on('close',(code:unknown)=>{if(epoch===this.epoch)this.track(this.log('transport_closed',typeof code==='number'?code:undefined))});
@@ -81,9 +91,9 @@ export class WhatsAppSession {
    sock.ev.on('connection.update',update=>{
     if(epoch!==this.epoch)return;
     if(update.qr){const first=this.status!=='qr';this.qr=update.qr;this.status='qr';if(first)this.track(this.log('qr_available'))}
-    if(update.connection==='open'){this.status='online';this.qr=undefined;this.connectedSince=Date.now();this.reason=undefined;this.track(this.log('connected'));this.track(this.serial(async()=>{if(epoch===this.epoch&&this.status==='online')await this.ctx.storage.setAlarm(Date.now()+STABLE_MS)}))}
+    if(update.connection==='open'){this.status='online';this.connectingSince=undefined;this.qr=undefined;this.connectedSince=Date.now();this.reason=undefined;this.track(this.log('connected'));this.track(this.serial(async()=>{if(epoch===this.epoch&&this.status==='online')await this.ctx.storage.setAlarm(Date.now()+STABLE_MS)}))}
     if(update.connection==='close'){
-     this.socket=undefined;this.qr=undefined;
+     this.socket=undefined;this.qr=undefined;this.connectingSince=undefined;
      const error=update.lastDisconnect?.error as {output?:{statusCode?:number}}|undefined;
      const stable=this.connectedSince!==undefined&&Date.now()-this.connectedSince>=STABLE_MS;
      this.connectedSince=undefined;this.status='retrying';
@@ -152,12 +162,12 @@ export class WhatsAppSession {
   this.attempts=await this.ctx.storage.get<number>('attempts')??0;
   if(shouldRetry(this.reason)&&this.attempts>=MAX_RETRIES){
    const cycles=await this.ctx.storage.get<number>('recoveryCycles')??0;
-   if(cycles<3){await this.ctx.storage.put('recoveryCycles',cycles+1);await this.ctx.storage.put('attempts',0);this.attempts=0;this.status='retrying';await this.log('recovery_cooldown',this.reason);await this.ctx.storage.setAlarm(Date.now()+30*60_000);return}
+   if(cycles<3){await this.ctx.storage.put('recoveryCycles',cycles+1);await this.ctx.storage.put('attempts',0);this.attempts=0;this.status='retrying';await this.log('recovery_cooldown',this.reason);const due=Date.now()+30*60_000;await this.ctx.storage.put('retryAt',due);await this.ctx.storage.setAlarm(due);return}
   }
   if(!shouldRetry(this.reason)||this.attempts>=MAX_RETRIES){
-   this.status='blocked';await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.deleteAlarm();return;
+   this.status='blocked';await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();return;
   }
-  this.status='retrying';await this.log('retry_scheduled',this.reason);await this.ctx.storage.put('attempts',this.attempts+1);await this.ctx.storage.setAlarm(Date.now()+retryWait(this.attempts++,this.reason));
+  this.status='retrying';await this.log('retry_scheduled',this.reason);const due=Date.now()+retryWait(this.attempts++,this.reason);await this.ctx.storage.put({attempts:this.attempts,retryAt:due});await this.ctx.storage.setAlarm(due);
  }
  private async updateDelivery(id:string,next:DeliveryState){
   return this.ctx.storage.transaction(async txn=>{
@@ -179,22 +189,54 @@ export class WhatsAppSession {
   }catch{/* no guessed number */}
   return undefined;
  }
- async alarm(){
-  await this.serial(async()=>{
-   if(!(await this.ctx.storage.get<boolean>('enabled')))return;
-   if(!this.socket){this.reconnectCount++;await this.start();}
-   else {
-    if(this.connectedSince!==undefined&&Date.now()-this.connectedSince>=STABLE_MS&&(this.attempts>0||(await this.ctx.storage.get<number>('recoveryCycles')??0)>0)){
-     this.attempts=0;await this.ctx.storage.put('attempts',0);await this.ctx.storage.put('recoveryCycles',0);await this.log('connection_stable');
+ private async watchdog(source:'cron'|'alarm'){
+  return this.serial(async()=>{
+   const now=Date.now();this.lastWatchdogAt=now;
+   const enabled=!!await this.ctx.storage.get<boolean>('enabled');if(!enabled)return 'disabled';
+   if(this.socket){
+    // If the transport has vanished without the expected close event, recover
+    // through the same bounded retry policy; a live QR is never recycled.
+    const dead=this.socket.ws.isClosed||((this.status==='online'||this.status==='qr')&&!this.socket.ws.isOpen);
+    const stuck=this.status==='connecting'&&this.connectingSince!==undefined&&now-this.connectingSince>HANDSHAKE_MS+60000;
+    if(dead||stuck){
+     const sock=this.socket;++this.epoch;this.socket=undefined;this.connectedSince=undefined;this.connectingSince=undefined;this.qr=undefined;this.reason=undefined;
+     try{await sock.destroy()}catch{/* old socket already closed */}
+     await this.log(dead?'watchdog_transport_lost':'watchdog_handshake_stuck');await this.scheduleRetry();return 'retrying';
     }
-    await this.ctx.storage.setAlarm(Date.now()+WATCHDOG_MS);
+    if(source==='alarm'){
+     if(this.connectedSince!==undefined&&now-this.connectedSince>=STABLE_MS&&(this.attempts>0||(await this.ctx.storage.get<number>('recoveryCycles')??0)>0)){
+      this.attempts=0;await this.ctx.storage.put({attempts:0,recoveryCycles:0});await this.log('connection_stable');
+     }
+     await this.ctx.storage.setAlarm(now+WATCHDOG_MS);
+    }
+    return 'healthy';
    }
+   const [retryAt,attempts,cycles,oldAlarmAt]=await Promise.all([this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryCycles'),this.ctx.storage.getAlarm()]);
+   this.attempts=attempts??0;
+   const decision=recoveryDecision({enabled,hasSocket:false,starting:!!this.starting,retryAt,oldAlarmAt,attempts:this.attempts,cycles:cycles??0,now});
+   if(decision==='waiting'){
+    this.status='retrying';if(source==='alarm')await this.ctx.storage.setAlarm(retryAt??oldAlarmAt!);return decision;
+   }
+   if(decision==='retry-limit'){this.reason=undefined;await this.scheduleRetry();return decision}
+   if(decision!=='resume')return decision;
+   // An unexpected instance restart may not emit connection.close. Count it
+   // against the same bounded retry budget, not as an unlimited new attempt.
+   if(retryAt===undefined){this.attempts++;await this.ctx.storage.put('attempts',this.attempts)}
+   this.reconnectCount++;const total=await this.ctx.storage.get<number>('recoveryTotal')??0;
+   await this.ctx.storage.put({recoveryTotal:total+1,lastRecoveryAt:now});
+   await this.log('watchdog_recovery_'+source);await this.start();return 'recovering';
   });
  }
- private async readStatus(){return {backendVersion:'0.3.2',status:this.status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:this.attempts,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!await this.ctx.storage.get('enabled')};}
+ async alarm(){await this.watchdog('alarm')}
+ private async readStatus(){
+  const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt')]);
+  const status=enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
+  return {backendVersion:'0.3.3',status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null};
+ }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
+  if(req.method==='POST'&&path==='/__internal/watchdog')return json({result:await this.watchdog('cron')});
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);

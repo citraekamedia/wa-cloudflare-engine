@@ -57,3 +57,10 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
   AI quota and production deployment remain unverified. No production order or
   message was created, no external API invoked. Existing SESSION migration and
   API_TOKEN unchanged. No paid services, frontend site or D1 created.
+
+## v0.3.3 — Always-on recovery watchdog (2026-12-30)
+- User reported Offline with session enabled and zero reconnect/retry in screenshot v0.3.1; possible restart of in-memory DO state or waiting for existing alarm, not proven.
+- One minute Cron Trigger + existing alarm; private internal route rejected at public Worker, durable retryAt and cooldown respected, unexpected restart bounded, manual disable remains authoritative. Status indicates Auto Recovery and last watchdog when available.
+- 34 unit tests passed (4 new recovery decision tests), typecheck passed, Wrangler dry-run 9031.40 KiB upload / 1430.38 KiB gzip.
+- 10 local workerd HTTP checks passed including actual simulated scheduled event using --test-scheduled, disabled session remains offline/non-recovered, internal route rejected both with/without token, runtime probe storage passes.
+- No live WhatsApp pairing or reconnect invoked, production Cron propagation and 24-hour duration/usage remain unverified. Existing SQLite migration and API_TOKEN retained. One Free cron slot requested in config; no paid plan or new paid service configured.
