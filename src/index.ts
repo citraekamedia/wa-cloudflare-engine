@@ -165,7 +165,7 @@ export class WhatsAppSession {
        if(reply&&moduleChanged&&!allowedDuringTakeover(item.text)){await this.log('chatbot_reply_suppressed_module_change')}
        else if(reply&&takeover){await this.log('chatbot_reply_suppressed_takeover')}
        else if(reply&&epoch===this.epoch&&this.status==='online'){
-        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
+        try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!allowedDuringTakeover(item.text)&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');await this.sendTrackedText(sock,jid,text,'bot','chatbot_reply')});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
        if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
@@ -216,12 +216,11 @@ export class WhatsAppSession {
   const sock=this.socket;
   if(!sock||this.status!=='online'||!sock.ws.isOpen){await this.log(event+'_offline');return {state:'not_sent',reason:'offline'}}
   if((pnFromJid(jid)&&pnFromJid(jid)===pnFromJid(sock.user?.id))||(normalizeLid(jid)&&normalizeLid(jid)===normalizeLid(sock.user?.id))){await this.log('notice_self_recipient');return {state:'not_sent',reason:'recipient_unavailable'}}
-  const id=generateMessageIDV2(sock.user?.id);
   try{
-   const msg=await sock.sendMessage(jid,{text},{messageId:id});
-   if(msg?.key.id!==id)throw Error('Message ID mismatch');
-   await this.log(event+'_submitted');return {state:'submitted',messageId:id};
-  }catch{await this.log(event+'_unknown');return {state:'unknown'}}
+   const actor=event.startsWith('followup')?'followup':event.startsWith('order')?'order':'admin';
+   const result=await this.sendTrackedText(sock,jid,text,actor,event);
+   return {state:'submitted',messageId:result.id};
+  }catch{return {state:'unknown'}}
  }
  private async sendCatalogMedia(sock:WASocket,jid:string,photos:CatalogPhoto[],epoch:number):Promise<MediaOutcome>{
   if(this.mediaBusy){await this.log('catalog_photo_busy');return 'not_sent'}
@@ -276,6 +275,27 @@ export class WhatsAppSession {
    this.status='blocked';if(this.reason===401)await this.ctx.storage.put(BLOCKED_CODE,401);await this.log('retry_blocked',this.reason);await this.ctx.storage.put('enabled',false);await this.ctx.storage.delete('retryAt');await this.ctx.storage.deleteAlarm();return;
   }
   this.status='retrying';await this.log('retry_scheduled',this.reason);const due=Date.now()+retryWait(this.attempts++,this.reason);await this.ctx.storage.put({attempts:this.attempts,retryAt:due});await this.ctx.storage.setAlarm(due);
+ }
+ private async registerOutgoing(id:string,jid:string,actor:'bot'|'admin'|'order'|'followup'){
+  const now=Date.now();
+  await this.ctx.storage.transaction(async txn=>{
+   const rows=await txn.get<Outgoing[]>('outgoing:v1')??[];
+   if(rows.some(row=>row.id===id))return;
+   await txn.put('outgoing:v1',[{id,phone:pnFromJid(jid)??'',jid,actor,createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
+  });
+ }
+ private async sendTrackedText(sock:WASocket,jid:string,text:string,actor:'bot'|'admin'|'order'|'followup',event:string){
+  const id=generateMessageIDV2(sock.user?.id);
+  await this.registerOutgoing(id,jid,actor);
+  try{
+   const msg=await sock.sendMessage(jid,{text},{messageId:id});
+   if(msg?.key.id!==id)throw Error('Message ID mismatch');
+   const status=await this.updateDelivery(id,'submitted');
+   await this.log(event+'_submitted');
+   return {id,status};
+  }catch{
+   await this.updateDelivery(id,'unknown');await this.log(event+'_unknown');throw Error('Send outcome unknown; verify before retry');
+  }
  }
  private async updateDelivery(id:string,next:DeliveryState){
   return this.ctx.storage.transaction(async txn=>{
