@@ -14,7 +14,7 @@ type Status='offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.0',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.3.1',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -190,7 +190,7 @@ export class WhatsAppSession {
    }
   });
  }
- private async readStatus(){return {status:this.status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:this.attempts,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!await this.ctx.storage.get('enabled')};}
+ private async readStatus(){return {backendVersion:'0.3.1',status:this.status,qrAvailable:!!this.qr,reason:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:this.attempts,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!await this.ctx.storage.get('enabled')};}
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
   const path=new URL(req.url).pathname;

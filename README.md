@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.3.0 — experimental
+# WA Cloudflare Engine v0.3.1 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -90,3 +90,11 @@ Dashboard statis dan /health publik; semua API sesi memerlukan Bearer token mini
 - Reconnect dibatasi, 515 pertama dipercepat, penutupan transport dicatat terpisah dari disconnect reason Baileys. Tidak ada pengiriman ulang otomatis.
 - Delivery ditelusuri menggunakan ID yang dibuat sebelum submit serta events messages.update dan message-receipt.update. ACK yang hilang tidak diasumsikan berhasil. LID dipetakan hanya dari pasangan JID resmi yang diterima Baileys atau Signal repository; jika tidak tersedia, tampilkan LID apa adanya.
 - Deploy/restart mungkin memutus socket sementara; auth:*, SESSION, nama DO, migration v1 dan API_TOKEN tetap dipertahankan.
+
+## v0.3.1 — Dashboard compatibility hotfix
+If the combined overview endpoint returns HTTP 404 during a version mismatch,
+the dashboard uses legacy status/log/delivery endpoints and retries the new
+endpoint after 60 seconds. Missing optional panels and polling errors are shown
+separately from Runtime Test and action feedback. Actual API failures include
+their path/status. Backend /status reports backendVersion. No schema, session,
+token or billing changes. This release is not the planned AI chatbot release.

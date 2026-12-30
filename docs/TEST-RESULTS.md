@@ -36,3 +36,9 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Local workerd: 32 HTTP checks passed (auth rejection for 7 ecommerce paths, health, repeated runtime probe, combined overview, disabled bot, product/customer/cart creation, list pagination, checkout rollback and stock validation, successful order, same idempotency key, cart clearing, cancellation repeated, invalid transition, product soft-disable, empty events, offline send rejection). Local-only secret and networkInterfaces shim, no WhatsApp connection.
 - Commerce uses ec: records in existing SQLite-backed DO, not separate D1. No binding or resource created. No paid service enabled, no live webhook sent; no production connection, checkout, bot or 24-hour soak verified.
 - Auto recovery and combined overview added; actual reconnect/usage and webhook destination remain production test items.
+
+## v0.3.1 — Dashboard compatibility hotfix (2026-12-30)
+- User reported generic Not found while WhatsApp remained online. The actual failing endpoint was not captured; mixed Worker/DO versions or missing route are plausible, not confirmed.
+- Dashboard fallback on overview 404; optional legacy panel 404 handled separately. Other HTTP failures remain visible with path and code. Polling warnings no longer overwrite action feedback. Four new VM-based dashboard tests (combined, legacy, missing optional panel, 503).
+- Unit tests: 27 passed; TypeScript check passed; Wrangler dry-run succeeded, 9012.74 KiB upload / 1425.21 KiB gzip.
+- No changes to stored WhatsApp credentials, migration, API_TOKEN, or account plan. Actual Cloudflare deployment and production diagnostic still require user verification.
