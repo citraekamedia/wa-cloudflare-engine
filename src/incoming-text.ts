@@ -26,6 +26,14 @@ export function incomingText(message:WAMessageContent|null|undefined){
  if(typeof text==='string'&&text.trim())return text;
  return catalogButtonText(content);
 }
+// Recognize a private user reply without downloading or storing attachments.
+export function incomingMediaActivity(message:WAMessageContent|null|undefined){
+ const c=unwrap(message);if(!c)return false;
+ return !!(c.imageMessage||c.videoMessage||c.audioMessage||c.documentMessage||c.stickerMessage||c.contactMessage||c.contactsArrayMessage||c.locationMessage||c.liveLocationMessage||c.reactionMessage||c.buttonsResponseMessage||c.templateButtonReplyMessage||c.listResponseMessage||c.interactiveResponseMessage);
+}
+export function incomingMediaCaption(message:WAMessageContent|null|undefined){
+ const c=unwrap(message);return c?.imageMessage?.caption??c?.videoMessage?.caption??c?.documentMessage?.caption;
+}
 export function isCatalogRequest(text:string){
  return /^(?:katalog(?:\s+(?:foto|teks))?|catalog|kategori(?:\s+.+)?|lanjut|lihat lainnya|produk berikutnya|produk|lihat\s+katalog|(?:foto|detail|cari)\s+.+|waec:.*)$/i.test(text.trim());
 }

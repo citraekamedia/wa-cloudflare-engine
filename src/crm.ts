@@ -92,7 +92,7 @@ export async function crmWelcome(db:DB,id:string,welcome:string,ask=true){
   return greeting+'\n\n'+settings.namePrompt+' Balas NAMA Budi (ganti Budi dengan nama Anda), atau LEWATI.';
  });
 }
-type Outgoing={id:string;at:number;direction:'out';actor:'bot'|'admin'|'order';text:string;state:'submitted'|'unknown';format:'text'|'media'};
+type Outgoing={id:string;at:number;direction:'out';actor:'bot'|'admin'|'order'|'followup';text:string;state:'submitted'|'unknown';format:'text'|'media'};
 export async function recordCrmOutgoing(db:DB,id:string,actor:Outgoing['actor'],text:string,state:Outgoing['state'],format:Outgoing['format']='text'){
  // History failure must never turn a submitted WA send into a failed send.
  try{

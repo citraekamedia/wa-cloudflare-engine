@@ -84,7 +84,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.8.0'});
+  if(url==='/status')return Response.json({backendVersion:'0.9.0'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -151,7 +151,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
-  if(path==='/status')return Response.json({backendVersion:'0.8.0'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.0'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -166,7 +166,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
 test('reset session requires an explicit dashboard confirmation and the matching disconnected backend',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,removeAttribute(){},listeners:{} as Record<string,Function>,addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- let approved=false,enabled=false,version='0.8.0';
+ let approved=false,enabled=false,version='0.9.0';
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>approved,fetch:async(path:string,opt:any)=>{requests.push({path,method:opt?.method??'GET',body:opt?.body?JSON.parse(opt.body):undefined});
  if(path==='/health')return Response.json({ok:true,version});
  if(path==='/status')return Response.json({backendVersion:version,enabled});
@@ -176,8 +176,8 @@ test('reset session requires an explicit dashboard confirmation and the matching
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('reset-session').listeners.click();assert.equal(requests.filter(r=>r.path==='/session/reset').length,0);
  approved=true;enabled=true;await assert.rejects(get('reset-session').listeners.click(),/Disconnect/);
- enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.8.0/);
- version='0.8.0';await get('reset-session').listeners.click();
+ enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.9.0/);
+ version='0.9.0';await get('reset-session').listeners.click();
  assert.deepEqual(requests.filter(r=>r.path==='/session/reset'),[{path:'/session/reset',method:'POST',body:{confirm:'RESET_SESSION'}}]);
  assert.match(get('notice').textContent,/Klik Connect/);
  assert.ok(!requests.some(r=>r.path==='/start')); // never auto connect
@@ -186,12 +186,12 @@ test('reset session requires an explicit dashboard confirmation and the matching
 test('sidebar pages and AI subtabs preserve existing forms, IDs, and draft state',async()=>{
  const ids=[...dashboardHtml.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
  assert.equal(new Set(ids).size,ids.length);
- const pages=['dashboard','whatsapp','inbox','catalog','ai','faq','handoff','diagnostics','payment','orders','crm'];
+ const pages=['dashboard','whatsapp','inbox','catalog','ai','faq','handoff','diagnostics','payment','orders','crm','followup'];
  for(const id of pages){assert.ok(ids.includes('nav-'+id));assert.ok(ids.includes('page-'+id))}
  for(const id of ['product-form','bot-form','send-form','faq-save','probe','card-probe','reset-session','logs','delivery'])assert.ok(ids.includes(id));
  const nodes=new Map<string,any>(),calls:string[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,attrs:{} as Record<string,string>,listeners:{} as Record<string,Function>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.8.0'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.9.0'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
  const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({showPage,selectAiTab})',ctx);
  ui.showPage('dashboard',false);
  assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['dashboard']);
@@ -211,7 +211,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
  let settings={methods:[{kind:'bank',provider:'BANK UJI',number:'000001',holder:'Uji'}],instructions:'Catatan'};
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/status')return Response.json({backendVersion:'0.8.0'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.0'});
   if(path==='/api/v1/payment'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -226,7 +226,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
 
 test('adaptive polling keeps QR fast, reduces stable polling, and backs off on errors',()=>{
  const node={addEventListener(){},textContent:''};
- const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.8.0'})};
+ const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.9.0'})};
  const delay=runInNewContext(dashboardJs+'\n;pollDelay',ctx);
  for(const s of ['qr','connecting','recovering','retrying',''])assert.equal(delay(s),10000);
  assert.equal(delay('online'),30000);assert.equal(delay('offline'),60000);assert.equal(delay('blocked'),60000);
@@ -242,7 +242,7 @@ test('Smart CRM dashboard loads, searches, saves profiles/settings and requests 
  let settings={askName:false,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama?'};
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.8.0',ok:true});if(path==='/status')return Response.json({backendVersion:'0.8.0'});
+  if(path==='/health')return Response.json({version:'0.9.0',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.0'});
   if(path==='/api/v1/crm/settings'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   if(path==='/api/v1/crm/customers/'+id){if(opt.method==='PUT'){const p=JSON.parse(opt.body);profile={...profile,name:p.name,crm:{stage:p.stage,tags:p.tags,notes:p.notes,stageLocked:p.stageLocked}}}return Response.json(profile)}
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
@@ -260,4 +260,36 @@ test('Smart CRM dashboard loads, searches, saves profiles/settings and requests 
  await get('crm-history-load').listeners.click();assert.equal(get('crm-history-feed').children[0].children[1].textContent,'<b>unsafe</b>');
  await get('crm-orders-load').listeners.click();assert.match(get('crm-orders-feed').children[0].textContent,/Belum ada/);
  ui.resetCrm();assert.equal(get('crm-detail').hidden,true);assert.equal(get('crm-history-feed').children.length,0);
+});
+
+test('follow-up dashboard loads rules, saves/readbacks, schedules one consenting contact, and cancels manually',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ function makeNode(){return {value:'',checked:false,textContent:'',disabled:false,hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,append(...items:any[]){this.children.push(...items)},replaceChildren(...items:any[]){this.children=items},setAttribute(){},removeAttribute(){},reset(){},addEventListener(t:string,cb:Function){this.listeners[t]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
+ const id='pn-6281234567890',settingsBase='/api/v1/followup/settings',now=Date.now();let settings={enabled:false,dailyLimit:10,startHour:8,endHour:20,revision:0,rules:Object.fromEntries(['prospect','interested','negotiation','invoice','after_sale'].map(k=>[k,{enabled:true,delayMinutes:1440,template:'Halo {nama}'}]))};
+ let consent:any=null,pending:any=null,history:any[]=[];
+ const contact=()=>({id,name:'Budi',phone:id.slice(3),eligibleRecipient:true,consent,consentActive:consent?.status==='granted',consentExpiresAt:now+86400000,rule:'interested',reason:!consent?'consent_required':null,reasonMessage:!consent?'Persetujuan diperlukan':null,pending,lastAttemptAt:null});
+ const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
+  calls.push(opt.method+' '+path);
+  if(path==='/health')return Response.json({version:'0.9.0',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.0'});
+  if(path===settingsBase){if(opt.method==='PUT'){settings={...JSON.parse(opt.body),revision:settings.revision+1};return Response.json({settings,cleared:0})}return Response.json(settings)}
+  if(path==='/api/v1/followup/queue')return Response.json({items:pending?[pending]:[],queued:pending?1:0,capacity:100,dailyAttempted:0,dailyLimit:settings.dailyLimit,enabled:settings.enabled,insideWindow:true});
+  if(path.startsWith('/api/v1/followup/history'))return Response.json({items:history,nextCursor:null});
+  if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[{id,name:'Budi',phone:id.slice(3)}],nextCursor:null});
+  if(path==='/api/v1/followup/contacts/'+id){if(opt.method==='PUT'){const body=JSON.parse(opt.body);assert.equal(body.confirm,true);assert.ok(body.note);consent={status:body.status,source:'admin',at:now}}return Response.json(contact())}
+  if(path==='/api/v1/followup/schedule/'+id){pending={id:'test-job',customerId:id,rule:'interested',dueAt:now+3600000,expiresAt:now+86400000};return Response.json(pending,{status:201})}
+  if(path==='/api/v1/followup/cancel/'+id){history=[{...pending,state:'cancelled',at:now,reason:'manual'}];pending=null;return Response.json({cancelled:true})}
+  return Response.json({error:'Not found'},{status:404});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();notice=()=>{};({loadFollowupPage,fuOpen,resetFollowup})',ctx);
+ await ui.loadFollowupPage();assert.equal(get('fu-status').textContent,'Nonaktif');assert.equal(get('fu-settings-save').disabled,false);assert.equal(get('fu-delay-invoice').value,'1440');
+ get('fu-enabled').checked=true;get('fu-limit').value='5';get('fu-template-interested').value='Halo {nama}, apakah perlu bantuan?';
+ await get('fu-settings-form').listeners.submit({preventDefault(){}});assert.equal(settings.enabled,true);assert.equal(settings.dailyLimit,5);assert.match(get('fu-settings-result').textContent,/terverifikasi/);
+ get('fu-search').value='Budi & VIP';await get('fu-search-form').listeners.submit({preventDefault(){}});assert.ok(calls.some(c=>c.includes('q=Budi%20%26%20VIP')));
+ await ui.fuOpen(id);assert.equal(get('fu-schedule').disabled,true);get('fu-note').value='Izin eksplisit';get('fu-confirm').checked=true;
+ await get('fu-consent-form').listeners.submit({preventDefault(){}});assert.equal(consent.status,'granted');assert.equal(get('fu-schedule').disabled,false);
+ await get('fu-schedule').listeners.click();assert.equal(get('fu-queued').textContent,'1 / 100');assert.match(get('fu-contact-result').textContent,/Dijadwalkan/);assert.equal(get('fu-schedule').disabled,true);
+ await get('fu-cancel').listeners.click();assert.equal(get('fu-queued').textContent,'0 / 100');assert.equal(pending,null);
+ await get('fu-history-load').listeners.click();assert.match(get('fu-history').children[0].children[0].textContent,/Dibatalkan/);
+ ui.resetFollowup();assert.equal(get('fu-contact').hidden,true);assert.equal(get('fu-settings-save').disabled,true);
 });

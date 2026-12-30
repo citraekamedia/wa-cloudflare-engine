@@ -21,10 +21,10 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.8.0');
+ assert.equal((await get('/health',{auth:false})).version,'0.9.0');
  await req('/status',{auth:false,status:401});
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.8.0');assert.equal(s.status,'offline');
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.0');assert.equal(s.status,'offline');
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/Efisiensi Cloudflare/);
@@ -52,5 +52,21 @@ try{
  assert.deepEqual((await get(crm+'history/'+contact.id+'?direction=out')).items,[]);
  assert.deepEqual((await get(crm+'orders/'+contact.id)).items,[]);
  await req(profile,{method:'PUT',body:{stage:'invalid'},status:400});
- console.log('Full-worker local smoke passed: version, auth, runtime, savings, invoice/handoff, offline send, CRM settings, contact write/read, filters and history. No external sends.');
+ const fu='/api/v1/followup/';
+ await req(fu+'settings',{auth:false,status:401});
+ assert.match(await(await req('/',{auth:false})).text(),/Follow-Up &amp; Automation/);
+ const fcfg=await get(fu+'settings');assert.equal(fcfg.enabled,false);assert.equal(fcfg.dailyLimit,10);
+ assert.deepEqual((await get(fu+'queue')).items,[]);
+ const same=await get(fu+'settings',{method:'PUT',body:fcfg});assert.equal(same.cleared,0);assert.equal(same.settings.revision,fcfg.revision);
+ const fenabled={...fcfg,enabled:true,dailyLimit:5};
+ const fsave=await get(fu+'settings',{method:'PUT',body:fenabled});assert.equal(fsave.settings.enabled,true);assert.equal((await get(fu+'settings')).dailyLimit,5);
+ await req(fu+'settings',{method:'PUT',body:{...fenabled,dailyLimit:31},status:400});
+ const fcontact=await get(fu+'contacts/'+contact.id);assert.equal(fcontact.eligibleRecipient,false);assert.equal(fcontact.consentActive,false);
+ await req(fu+'contacts/'+contact.id,{method:'PUT',body:{status:'granted',confirm:true,note:'Synthetic'},status:409});
+ await req(fu+'schedule/'+contact.id,{method:'POST',body:{},status:409});
+ assert.equal((await get(fu+'cancel/'+contact.id,{method:'POST',body:{}})).cancelled,false);
+ assert.deepEqual((await get(fu+'history')).items,[]);
+ await req(fu+'run',{method:'POST',body:{},status:404});
+ await get(fu+'settings',{method:'PUT',body:{...fenabled,enabled:false}});
+ console.log('Full-worker local smoke passed: versions, auth, runtime, CRM, follow-up settings, consent and unsendable contact guards, queues, history and offline send. No external sends.');
 }finally{await mf.dispose()}

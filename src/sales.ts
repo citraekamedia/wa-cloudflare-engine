@@ -1,3 +1,4 @@
+import {followCommand} from './followup.ts';
 import {crmNameCommand,crmWelcome,isNameCommand,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,checkoutOrder,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
@@ -9,7 +10,7 @@ const norm=(s:string)=>s.toLocaleLowerCase('id-ID').normalize('NFKC').trim();
 // Payment/status inquiries remain available while a human is handling the chat.
 export function allowedDuringTakeover(text:string){
  const input=norm(text);
- return /^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input)||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
+ return !!followCommand(text)||/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(input)||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
 }
 
 const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));

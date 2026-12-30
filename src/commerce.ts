@@ -1,3 +1,4 @@
+import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
 // Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
 // All checkout/stock changes use an atomic storage transaction.
 import {validPhone} from './policy.ts';
@@ -101,6 +102,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
  const [resource,id,action]=parts;
  try{
   if(resource==='crm')return await crmRequest(req,db,body);
+  if(resource==='followup')return await followupRequest(req,db,body);
   if(parts.length>3)return json({error:'Not found'},404);
   if(resource==='products'){
    if(!id&&method==='GET')return json(await list<Product>(db,'product',url));
@@ -186,6 +188,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
       if(old.invoice&&isNoticeStatus(v.status))order.notifications={...old.notifications,[v.status]:{state:'not_sent',at:Date.now()}};
       await tx.put(k,order);if(v.status==='confirmed'||v.status==='fulfilled')await promoteCrmInTransaction(tx,order.customerId,'customer');return {order,changed:true};
      });
+     if(result.changed)await followupOrderChanged(db,result.order);
      // Status commit is independent of transport. A failed notification must
      // never roll back a real payment verification.
      if(result.changed&&result.order.invoice&&isNoticeStatus(result.order.status)&&sendNotice)return json(await notifyOrder(db,id,result.order.status,sendNotice));
@@ -261,7 +264,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
  }catch(e){return e instanceof ApiError?json({error:e.message},e.status):json({error:'Storage operation failed'},500)}
 }
 // Deduplicate before any reply. No re-send of an uncertain reply, and no group/history automation.
-export type CaptureStats={duplicate:boolean;customerWriteAvoided:boolean};
+export type CaptureStats={duplicate:boolean;customerWriteAvoided:boolean;followupEligible:boolean};
 export function incomingKeys(item:Incoming){
  // A verified PN/LID mapping lets the same WhatsApp message be recognized
  // across device suffixes and alternate addresses. Keep legacy raw keys readable.
@@ -274,7 +277,7 @@ export function incomingKeys(item:Incoming){
 export async function captureIncoming(db:DB,item:Incoming,onCapture:(stats:CaptureStats)=>void=()=>{}):Promise<CommerceEvent|undefined>{
  const keys=incomingKeys(item);
  const result=await db.transaction(async tx=>{
-  for(const k of keys)if(await tx.get(k))return {duplicate:true,customerWriteAvoided:false,event:undefined};
+  for(const k of keys)if(await tx.get(k))return {duplicate:true,customerWriteAvoided:false,followupEligible:false,event:undefined};
   await tx.put(keys[0],item);
   const customerId=customerIdOf(item),ck=key('customer',customerId),old=await tx.get<Customer>(ck);
   // Preserve the exact inbox/event times. Customer last activity is at most
@@ -282,11 +285,12 @@ export async function captureIncoming(db:DB,item:Incoming,onCapture:(stats:Captu
   const phone=item.phone??old?.phone,lid=normalizeLid(item.lid)??normalizeLid(item.jid)??old?.lid;
   const unchanged=!!old&&old.phone===phone&&old.lid===lid&&old.jid===item.jid&&item.receivedAt>=old.updatedAt&&item.receivedAt-old.updatedAt<60_000;
   if(!unchanged)await tx.put(ck,{...old,id:customerId,name:old?.name??'',phone,jid:item.jid,lid,...(old?{}:{firstSeenAt:item.receivedAt}),updatedAt:Math.max(item.receivedAt,old?.updatedAt??0)});
+  const followupEligible=await captureFollowupInbound(tx,customerId,item);
   const id=String(item.receivedAt).padStart(13,'0')+'-'+crypto.randomUUID();
   const event:CommerceEvent={id,type:'message.incoming',at:item.receivedAt,data:item};
-  await tx.put(key('event',id),event);return {duplicate:false,customerWriteAvoided:unchanged,event};
+  await tx.put(key('event',id),event);return {duplicate:false,customerWriteAvoided:unchanged,followupEligible,event};
  });
- onCapture({duplicate:result.duplicate,customerWriteAvoided:result.customerWriteAvoided});
+ onCapture({duplicate:result.duplicate,customerWriteAvoided:result.customerWriteAvoided,followupEligible:result.followupEligible});
  return result.event;
 }
 export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{

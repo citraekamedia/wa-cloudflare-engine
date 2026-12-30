@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.8.0 — experimental
+# WA Cloudflare Engine v0.9.0 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -286,3 +286,10 @@ In Permintaan admin, save the separate consenting admin number and click Tes not
 - Aktifkan **Tanya nama** di Smart CRM. Saat pelanggan tanpa nama mengirim sapaan, bot menanyakan nama satu kali. Balas `NAMA Budi`, `Nama saya Budi`, `nama: Budi` atau `LEWATI`. Sapaan dalam AI Sales Assistant mendukung placeholder `{nama}`. Pertanyaan lain tetap dilayani; tidak ditebak sebagai nama. Prompt dinonaktifkan secara default agar perilaku instalasi aktif tidak berubah tanpa persetujuan admin.
 - Riwayat masuk dan transaksi membaca pesan/order lama yang sudah ada. Riwayat keluar bot, balasan handoff dan notifikasi order bersifat opt-in sejak diaktifkan; media berupa ringkasan saja. Status submitted bukan bukti terkirim/diterima. Tidak ada rekonstruksi riwayat lama atau penggabungan PN/LID yang tidak dapat dibuktikan.
 - Tidak ada migrasi, database baru, perubahan konfigurasi Cloudflare atau dependency, cron/polling CRM tambahan maupun kirim pesan massal. Pencarian membatasi 100 record yang diperiksa per permintaan; gunakan Muat berikutnya sampai hasil lengkap. Pipeline menampilkan jumlah data yang sudah dimuat, bukan hitungan global. Lihat [panduan Smart CRM](docs/CRM.md).
+
+### v0.9.0 — Smart Follow-Up & Automation
+- Menu **Follow-Up & Automation**, terhubung ke profil Smart CRM. Lima aturan: Prospek, Tertarik, Negosiasi, pengingat invoice belum diklaim/diverifikasi, dan purnajual setelah invoice terbaru selesai. Aturan/jeda/template dapat diedit, jadwal per pelanggan dapat dibatalkan, riwayat percobaan dapat diperiksa.
+- Global nonaktif secara default; persetujuan eksplisit 90 hari diperlukan. Pelanggan ketik FOLLOWUP, SETUJU FOLLOWUP, STOP FOLLOWUP. Kontak dengan nomor belum terverifikasi/chat manual-only dikecualikan. Admin hanya boleh mencatat izin yang benar-benar diberikan dan tidak dapat mengabaikan opt-out.
+- Balasan teks/aktivitas lampiran privat yang dikenali membatalkan job yang menunggu pada fase tersebut; fase baru atau persetujuan ulang dapat menjadwalkan pengingat lain. Tidak menjadwalkan ulang setelah percobaan untuk fase/invoice yang sama. Handoff, status pembayaran, consent, jam WIB dan status koneksi diperiksa sebelum claim.
+- Cron existing dua menit; default 10 percobaan/hari (maksimal 30), 100 antrean, maksimum 2 percobaan per tick, jeda per pelanggan minimal 24 jam. Atomic claim mencegah resend saat proses terputus; submitted bukan bukti delivery. No bulk send, no new cron/migration/provider/AI calls.
+- Perubahan aturan membatalkan antrean lama, tanpa mereset consent/data. Tidak ada backfill otomatis. Panduan lengkap: [Smart Follow-Up](docs/FOLLOW-UP.md).

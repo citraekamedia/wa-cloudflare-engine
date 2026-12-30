@@ -1,3 +1,4 @@
+import {followCommand,followupEnabled,cancelFollowupMediaActivity,followupIncoming,runFollowupTick,scheduleFollowup} from './followup.ts';
 import {recordCrmOutgoing} from './crm.ts';
 import makeWASocket,{initAuthCreds,generateMessageIDV2,type WASocket} from '@whiskeysockets/baileys';
 import pino from 'pino';
@@ -11,7 +12,7 @@ import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandof
 import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
-import {incomingText,isCatalogRequest} from './incoming-text.ts';
+import {incomingText,incomingMediaActivity,incomingMediaCaption,isCatalogRequest} from './incoming-text.ts';
 import {buildCatalogCarousel,buildCatalogCard,type CarouselItem} from './catalog-carousel.ts';
 import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
@@ -26,7 +27,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.8.0',experimental:true});
+  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.9.0',experimental:true});
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
   if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
@@ -58,6 +59,7 @@ export class WhatsAppSession {
  private diagnostics=new DiagnosticLimiter();
  private conversations=new KeyedSerial();
  private lastHandoffRecoveryAt?:number;
+ private followupRunning=false;
  private operation:Promise<unknown>=Promise.resolve();
  constructor(private ctx:DurableObjectState,private env:Env){}
  private track(task:Promise<unknown>){
@@ -124,19 +126,25 @@ export class WhatsAppSession {
      const jid=m.key.remoteJid;
      // only private incoming text; no bulk sends, history or groups.
      if(m.key.fromMe||!m.key.id||!jid||!/@(s\.whatsapp\.net|lid)$/.test(jid))continue;
-     const text=incomingText(m.message);
-     if(typeof text!=='string')continue;
-     const item:InboxMessage={id:m.key.id,jid,text:text.slice(0,2000),receivedAt:Date.now()};
+     const caption=incomingMediaCaption(m.message);
+     const text=incomingText(m.message)??(typeof caption==='string'&&followCommand(caption)==='stop'?caption:undefined);
+     const mediaActivity=typeof text!=='string'&&incomingMediaActivity(m.message);
+     if(typeof text!=='string'&&!mediaActivity)continue;
+     const item:InboxMessage={id:m.key.id,jid,text:(text??'').slice(0,2000),receivedAt:Date.now()};
      const lid=normalizeLid(jid)??normalizeLid(m.key.remoteJidAlt);
      const phone=pnFromJid(jid)??pnFromJid(m.key.remoteJidAlt);
-     const catalogRequest=isCatalogRequest(text);
+     const catalogRequest=typeof text==='string'&&isCatalogRequest(text);
      this.track((async()=>{
+      if(mediaActivity&&!await followupEnabled(this.ctx.storage))return;
       if(lid&&phone)await this.saveLid(lid,phone,epoch);
       if(lid)item.lid=lid;
       const resolved=phone??(lid?await this.lookupLid(lid,sock,epoch):undefined);
       if(resolved)item.phone=resolved;
       await this.conversations.run(customerIdOf(item),async()=>{
+      if(mediaActivity){await cancelFollowupMediaActivity(this.ctx.storage,customerIdOf(item));return}
+      let followupEligible=false;
       const incoming=await captureIncoming(this.ctx.storage,item,result=>{
+       followupEligible=result.followupEligible;
        if(result.duplicate)this.savings.incomingDuplicates++;else this.savings.incomingAccepted++;
        if(result.customerWriteAvoided)this.savings.customerWritesAvoided++;
       });
@@ -144,8 +152,9 @@ export class WhatsAppSession {
       if(catalogRequest)await this.log('catalog_request_received');
       const stamp=Number(m.messageTimestamp);
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
+      const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
-       let handoff=false;const photos:CatalogPhoto[]=[];const reply=await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true});
+       let handoff=false;const photos:CatalogPhoto[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true});
        if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),'auto').catch(()=>this.log('handoff_notice_failed')));
        // A human may have taken over during Gemini generation. Recheck before
        // transport; never interrupt explicit invoice/payment/opt-out commands.
@@ -156,6 +165,7 @@ export class WhatsAppSession {
         try{const outcome=await deliverCatalogReply(reply,photos.length>0,()=>this.sendCatalogMedia(sock,jid,photos,epoch),async text=>{if(epoch!==this.epoch||this.status!=='online')throw Error('offline');await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
+       if(reply&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
       }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
       const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
       if(outcome!=='disabled')await this.log('webhook_'+outcome);
@@ -202,7 +212,7 @@ export class WhatsAppSession {
  private async sendBusinessNotice(jid:string,text:string,event:string):Promise<Awaited<ReturnType<NoticeSender>>>{
   const sock=this.socket;
   if(!sock||this.status!=='online'||!sock.ws.isOpen){await this.log(event+'_offline');return {state:'not_sent',reason:'offline'}}
-  if(pnFromJid(jid)&&pnFromJid(jid)===pnFromJid(sock.user?.id)){await this.log('notice_self_recipient');return {state:'not_sent',reason:'recipient_unavailable'}}
+  if((pnFromJid(jid)&&pnFromJid(jid)===pnFromJid(sock.user?.id))||(normalizeLid(jid)&&normalizeLid(jid)===normalizeLid(sock.user?.id))){await this.log('notice_self_recipient');return {state:'not_sent',reason:'recipient_unavailable'}}
   const id=generateMessageIDV2(sock.user?.id);
   try{
    const msg=await sock.sendMessage(jid,{text},{messageId:id});
@@ -328,16 +338,24 @@ export class WhatsAppSession {
   });
  }
  async alarm(){await this.watchdog('alarm')}
+ private async followupCron(){
+  const epoch=this.epoch,online=()=>epoch===this.epoch&&this.status==='online'&&!!this.socket?.ws.isOpen;
+  if(this.followupRunning||!online())return;
+  this.followupRunning=true;
+  try{await runFollowupTick(this.ctx.storage,(jid,text)=>online()?this.sendBusinessNotice(jid,text,'followup_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),online,(id,work)=>this.conversations.run(id,()=>this.serial(work)))}
+  catch{await this.log('followup_run_failed')}
+  finally{this.followupRunning=false}
+ }
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.8.0',status,loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
+  return {backendVersion:'0.9.0',status,loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog')return json({result:await this.watchdog('cron')});
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');if(result==='healthy')await this.followupCron();return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
@@ -375,6 +393,11 @@ export class WhatsAppSession {
     if(req.method==='PUT')await this.log(response.ok?'product_image_saved':'product_image_rejected',response.status);
     return response;
    }catch{await this.log('product_image_storage_failed');return json({error:'Penyimpanan foto gagal. Periksa log diagnostik dan kuota.'},500)}
+  }
+  if(path.startsWith('/api/v1/followup/')&&['POST','PUT'].includes(req.method)){
+   const customer=/^\/api\/v1\/followup\/(?:contacts|schedule|cancel)\/([^/]+)$/.exec(path)?.[1];
+   if(customer)return this.conversations.run(customer,()=>this.serial(()=>commerceRequest(req,this.ctx.storage)));
+   return this.serial(()=>commerceRequest(req,this.ctx.storage));
   }
   if(path.startsWith('/api/v1/')){
    // Serialize order changes and notification attempts, not unrelated reads.
