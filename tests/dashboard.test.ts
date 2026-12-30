@@ -330,3 +330,33 @@ test('active admin card replaces QR and clears identity when disconnected',()=>{
  render({status:'online'});assert.equal(element('admin-account').hidden,false);assert.equal(element('admin-phone').textContent,'Nomor belum tersedia');
  assert.match(dashboardHtml,/id="admin-account"/);
 });
+
+test('inbox groups contacts, resolves verified aliases, deduplicates and orders messages',()=>{
+ const elements=new Map<string,any>();
+ const get=(id:string)=>{if(!elements.has(id))elements.set(id,{addEventListener(){},textContent:'',value:'',className:''});return elements.get(id)};
+ const api=runInNewContext(dashboardJs+'\n;({groupInbox,inboxText,inboxMatches})',{document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}}});
+ const rows=[
+  {id:'1',jid:'628111111111@s.whatsapp.net',phone:'628111111111',lid:'123456@lid',text:'Halo',receivedAt:100},
+  {id:'2',jid:'123456:2@lid',text:'Produk',receivedAt:200},
+  {id:'2',jid:'628111111111@s.whatsapp.net',phone:'628111111111',text:'Produk',receivedAt:200},
+  {id:'3',jid:'628222222222@s.whatsapp.net',text:'Beli',receivedAt:300},
+  {id:'4',jid:'777888@lid',text:'waec:buy:secret:1',receivedAt:400},
+ ];
+ const groups=api.groupInbox(rows);
+ assert.equal(groups.length,3);assert.equal(groups[0].key,'lid-777888');assert.equal(groups[1].title,'+628222222222');
+ assert.equal(groups[2].key,'pn-628111111111');assert.equal(groups[2].messages.length,2);assert.equal(groups[2].messages[0].text,'Halo');assert.equal(groups[2].last.text,'Produk');
+ assert.equal(api.inboxText(groups[0].last),'Permintaan pembelian produk');assert.equal(api.inboxMatches(groups[2],'halo'),true);assert.equal(api.inboxMatches(groups[2],'beli'),false);
+});
+test('inbox layout shows a single action and chronological messages for selected contact',()=>{
+ const nodes=new Map<string,any>();
+ const make=(tag:string)=>({tag,value:'',children:[] as any[],textContent:'',hidden:false,className:'',handlers:{} as Record<string,()=>void>,addEventListener(k:string,fn:()=>void){this.handlers[k]=fn},setAttribute(){},append(...a:any[]){this.children.push(...a)},replaceChildren(){this.children=[]}});
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,make(id));return nodes.get(id)};
+ const api=runInNewContext(dashboardJs+'\n;({renderInbox,groupInbox,setRows:rows=>{inboxGroups=groupInbox(rows)},resetInbox})',{document:{getElementById:get,createElement:make,addEventListener(){}},window:{addEventListener(){}}});
+ api.setRows([{id:'1',phone:'628111111111',text:'Pertama',receivedAt:100},{id:'2',phone:'628111111111',text:'Kedua',receivedAt:200},{id:'3',phone:'628222222222',text:'Lain',receivedAt:50}]);
+ api.renderInbox();assert.equal(get('inbox-list').children.length,2);assert.equal(get('inbox-contact-name').textContent,'+628111111111');assert.equal(get('inbox-takeover').hidden,false);
+ const bubbles=get('inbox').children.filter((n:any)=>n.className==='inbox-bubble');assert.equal(bubbles.length,2);assert.equal(bubbles[0].children[0].textContent,'Pertama');assert.equal(bubbles[1].children[0].textContent,'Kedua');
+ get('inbox-list').children[1].handlers.click();assert.equal(get('inbox-contact-name').textContent,'+628222222222');
+ get('inbox-search').value='kedua';api.renderInbox();assert.equal(get('inbox-list').children.length,1);assert.equal(get('inbox-contact-name').textContent,'+628111111111');
+ api.resetInbox();assert.equal(get('inbox-chat-head').hidden,true);assert.equal(get('inbox-search').value,'');
+ assert.match(dashboardHtml,/id="inbox-list"/);assert.match(dashboardHtml,/id="inbox-takeover"/);
+});
