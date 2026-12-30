@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,STABLE_MS,HANDSHAKE_MS,MAX_RETRIES} from '../src/stability.ts';
+import {retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,STABLE_MS,HANDSHAKE_MS,MAX_RETRIES,type Outgoing} from '../src/stability.ts';
 test('bounded retry uses jitter and quick first 515 restart',()=>{
  assert.equal(retryWait(0,515,0),1000);assert.equal(retryWait(0,428,0),5000);assert.equal(retryWait(1,428,.5),11000);
  assert.ok(retryWait(99,428,1)<=360000);assert.equal(MAX_RETRIES,6);assert.equal(STABLE_MS,60000);assert.ok(HANDSHAKE_MS>20000);
@@ -25,4 +25,9 @@ test('admin identity uses active linked account, never an opaque LID or disconne
  assert.deepEqual(activeAdmin('online',{id:'67452494975133@lid',phoneNumber:'+6281234567890'}),{phone:'6281234567890',name:null});
  assert.equal(activeAdmin('offline',{id:'6281234567890@s.whatsapp.net'}),null);
  assert.equal(activeAdmin('online',undefined),null);
+});
+
+test('manual test sends are represented in the delivery actor model',()=>{
+ const row:Outgoing={id:'test-id',phone:'6281234567890',actor:'test',createdAt:1,updatedAt:1,status:'pending'};
+ assert.equal(row.actor,'test');
 });
