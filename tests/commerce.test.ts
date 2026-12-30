@@ -423,7 +423,7 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  const photos:CatalogPhoto[]=[];
  const reply=await salesReply(store,item,{},photos);
  assert.match(reply??'',/Chatbot.*299.000/);assert.doesNotMatch(reply??'',/Kuota habis|tanpa batas stok|Lifetime|Admin mengirim akses/);assert.equal(photos.length,1);
- const card=await nextCatalogImage(store,photos[0]);assert.equal(card?.caption,'1. Chatbot\nRp299.000');assert.equal(photos[0].salesCard,true);
+ const card=await nextCatalogImage(store,photos[0]);assert.equal(card?.caption,'*Chatbot*\n\n*Rp299.000*');assert.equal(photos[0].salesCard,true);
  const detailMedia:CatalogPhoto[]=[];const detail=await salesReply(store,{...item,text:'waec:detail:'+photos[0].selectionToken+':1'},{},detailMedia);
  assert.match(detail??'',/Lisensi: Lifetime/);assert.match(detail??'',/Akses: Admin mengirim akses/);assert.match(detail??'',/tanpa batas stok/);assert.equal(detailMedia.length,0);
  const photoOnly:CatalogPhoto[]=[];const photoReply=await salesReply(store,{...item,text:'FOTO 1'},{},photoOnly);
@@ -516,7 +516,7 @@ test('category carousel pagination spans all matching records, keeps each page b
   const choices:CatalogPhoto[]=[];
   const reply=await salesReply(store,{...item,text:page===0?'KATEGORI Software':'LANJUT'},{},choices);
   assert.ok(choices.length<=5);assert.doesNotMatch(reply??'',/15 menit|Ebook|long description/);
-  for(const choice of choices){assert.ok(!seen.has(choice.productId));seen.add(choice.productId);assert.match((await nextCatalogImage(store,choice))?.caption??'',/Kategori: Software/)}
+  for(const choice of choices){assert.ok(!seen.has(choice.productId));seen.add(choice.productId);assert.doesNotMatch((await nextCatalogImage(store,choice))?.caption??'',/Kategori:/)}
   if(page===0){oldToken=choices[0].selectionToken;const selection=await store.get<any>('ec:selection:lid-123');assert.ok(selection.expiresAt>Date.now()+23*60*60_000)}
   if(page===1)assert.match(await salesReply(store,{...item,text:'waec:detail:'+oldToken+':1'})??'',/Pilihan tidak tersedia/);
  }
