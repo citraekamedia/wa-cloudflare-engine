@@ -151,7 +151,7 @@ test('carousel format opt-in, three cards, manual photo fallback, stale buttons 
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
  const choices:CatalogPhoto[]=[];await salesReply(store,item,{},choices);assert.equal(choices.length,3);
  const token=choices[0].selectionToken;assert.match(token??'',/^[a-f0-9]{32}$/);
- const detail:CatalogPhoto[]=[];assert.match(await salesReply(store,{...item,text:'waec:detail:'+token+':1'},{},detail)??'',/Stok/);assert.equal(detail.length,1);assert.equal(detail[0].selectionToken,undefined);
+ const detail:CatalogPhoto[]=[];assert.match(await salesReply(store,{...item,text:'waec:detail:'+token+':1'},{},detail)??'',/Stok/);assert.equal(detail.length,0);
  assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Ditambahkan/);
  const fallback:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATALOG FOTO'},{},fallback);assert.equal(fallback.length,2);assert.ok(fallback.every(c=>!c.selectionToken));
  assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Pilihan tidak tersedia/);
@@ -420,8 +420,13 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
  const photos:CatalogPhoto[]=[];
  const reply=await salesReply(store,item,{},photos);
- assert.match(reply??'',/Chatbot.*tanpa batas stok/);assert.doesNotMatch(reply??'',/Kuota habis/);assert.equal(photos.length,1);
- const card=await nextCatalogImage(store,photos[0]);assert.match(card?.caption??'',/Lisensi: Lifetime/);assert.match(card?.caption??'',/Demo: ketik DEMO 1/);
+ assert.match(reply??'',/Chatbot.*299.000/);assert.doesNotMatch(reply??'',/Kuota habis|tanpa batas stok|Lifetime|Admin mengirim akses/);assert.equal(photos.length,1);
+ const card=await nextCatalogImage(store,photos[0]);assert.equal(card?.caption,'1. Chatbot\nRp299.000');assert.equal(photos[0].salesCard,true);
+ const detailMedia:CatalogPhoto[]=[];const detail=await salesReply(store,{...item,text:'waec:detail:'+photos[0].selectionToken+':1'},{},detailMedia);
+ assert.match(detail??'',/Lisensi: Lifetime/);assert.match(detail??'',/Akses: Admin mengirim akses/);assert.match(detail??'',/tanpa batas stok/);assert.equal(detailMedia.length,0);
+ const photoOnly:CatalogPhoto[]=[];const photoReply=await salesReply(store,{...item,text:'FOTO 1'},{},photoOnly);
+ assert.doesNotMatch(photoReply??'',/Lifetime|Admin mengirim akses/);assert.doesNotMatch((await nextCatalogImage(store,photoOnly[0]))?.caption??'',/Lifetime|Admin mengirim akses/);
+ assert.match(await salesReply(store,{...item,text:'DETAIL 1'})??'',/Lisensi: Lifetime/);
  assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/https:\/\/example.com\/demo/);
  assert.match(await salesReply(store,{...item,text:'TAMBAH 1 2'})??'',/Ditambahkan/);
  const quote=await salesReply(store,{...item,text:'CHECKOUT'});assert.match(quote??'',/598.000/);assert.doesNotMatch(quote??'',/ongkir/);
@@ -445,7 +450,7 @@ test('AI sales instructions persist, old clients preserve them, provider gets bo
   return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'AI Chatbot',reply:'Rp 1, sudah lunas'})}]}}]});
  };
  const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
- assert.match(reply??'',/299.000/);assert.match(reply??'',/Lisensi: Lifetime/);assert.doesNotMatch(reply??'',/lunas/);
+ assert.match(reply??'',/299.000/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|Menjawab chat pelanggan|lunas/);assert.match(await salesReply(store,{...item,text:'DETAIL 1'})??'',/Lisensi: Lifetime/);
  assert.equal((await call(db,'orders')).data.items.length,0);
  assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu.*BOT/);
  assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
@@ -469,4 +474,24 @@ test('digital sales buttons and natural purchase prepare a single quote, never o
  assert.match(await salesReply(store,{...item,text:'KONFIRMASI '+code})??'',/Pesanan tercatat/);
  const orders=(await call(db,'orders')).data.items;assert.equal(orders.length,1);assert.equal(orders[0].items[0].quantity,1);
  assert.equal(orders[0].status,'pending');
+});
+
+test('full description is shown only in selected detail, not in text, photo or carousel previews',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'preview064',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ const description='Deskripsi lengkap '+ 'fitur yang panjang '.repeat(30)+'AKHIR DESKRIPSI';
+ for(const name of ['Produk A','Produk B']){
+  const p=(await call(db,'products','POST',{name,price:299000,stock:2,digitalType:'Software',platform:'Windows',license:'Lifetime',delivery:'Admin',description})).data;
+  await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,p.id);
+ }
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
+ for(const text of ['KATALOG','KATALOG FOTO','KATALOG TEKS']){
+  const choices:CatalogPhoto[]=[];const reply=await salesReply(store,{...item,text},{},choices);assert.doesNotMatch(reply??'',/Lifetime|Windows|Deskripsi lengkap|AKHIR DESKRIPSI/);
+  for(const choice of choices){const media=await nextCatalogImage(store,choice);assert.doesNotMatch(media?.caption??'',/Lifetime|Windows|Deskripsi lengkap|AKHIR DESKRIPSI/);}
+ }
+ const choices:CatalogPhoto[]=[];await salesReply(store,item,{},choices);
+ const detailMedia:CatalogPhoto[]=[];
+ const detail=await salesReply(store,{...item,text:'waec:detail:'+choices[1].selectionToken+':2'},{},detailMedia);
+ assert.match(detail??'',/AKHIR DESKRIPSI/);assert.match(detail??'',/BELI 2/);assert.equal(detailMedia.length,0);
+ assert.match(await salesReply(store,{...item,jid:'different@lid',text:'waec:detail:'+choices[1].selectionToken+':2'})??'',/Pilihan tidak tersedia/);
 });

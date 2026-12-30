@@ -288,3 +288,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 75 automated tests passed; TypeScript and Wrangler dry run passed (9129.78 KiB / 1455.85 KiB gzip). Root lock version only, no dependency/binding/migration changes.
 - Dashboard navigation tests cover unique HTML IDs, one visible page, active menu state, collapsed mobile menu state, AI tabs, and preservation of unsaved prompt when switching pages. Existing catalog/FAQ/reset/API tests pass.
 - Local workerd verified both version identifiers, sidebar HTML, CSS/JS assets and CSP. A real desktop/mobile screenshot could not be captured because the local Chromium wrapper had no installed browser binary; responsive layout needs live visual verification.
+
+## v0.6.4
+- 76 automated tests passed; TypeScript and Wrangler dry run passed (9129.29 KiB / 1455.79 KiB gzip).
+- Verified text/photo/carousel previews omit long descriptions and metadata; detail action returns full description and exact metadata with no media plan; customer-bound selection and legacy quantity IDs still work.
+- Local full workerd card and carousel protocol probes passed with mock uploads. Actual WhatsApp rendering and delivery in production remain unverified for this release. No new dependencies or billing changes.

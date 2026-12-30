@@ -232,3 +232,7 @@ A confirmed reset now rotates the Signal key and LID cache namespace atomically,
 - Desktop sidebar and collapsible mobile menu organize Dashboard, WhatsApp, Inbox, Produk digital, AI Sales Assistant, Knowledge Base, Permintaan admin and Diagnostik into individual views. Connection status stays visible in the sidebar; overview remains lightweight.
 - Product list is the default catalog view; open the editor for add/edit and close on cancel/save. AI settings are split into Identity, Instructions, Replies, and Gemini & Catalog tabs with one save operation. Views remain mounted so unsaved input survives navigation.
 - First visits load data as appropriate; subsequent visits preserve drafts and use explicit refresh controls. Existing authenticated endpoints, Cloudflare Free infrastructure, session handling and business data are unchanged.
+
+### v0.6.4 — Compact Product Cards
+- Every new interactive catalog card displays the product photo, name and price, with Beli Sekarang, Lihat Detail and Lihat Demo when a demo exists. Existing quantity-button action IDs remain supported.
+- Product descriptions, license, platform, stock/availability and delivery details are omitted from card, carousel, photo-only and text previews. A validated Lihat Detail button or the explicit DETAIL number command sends a single complete text response, without re-uploading the photo. AI product intents now show the preview rather than bypassing the detail action.
