@@ -210,3 +210,14 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - Eight local full-worker checks with SQLite Durable Objects passed: health,
   dashboard, unauthenticated handoff rejection, persona write/read,
   FAQ write/read and empty handoff list, using a temporary test token.
+
+## v0.4.1 — Product Manager (2026-12-30)
+- Dashboard editing uses existing authenticated PUT/DELETE routes; archive and
+  restore retain historical order lines. Product image removal uses existing
+  image DELETE. Omit unchanged stock/fields so routine edits preserve current data.
+- 56 tests passed including simulated dashboard edit/cancel/archive/restore/
+  image removal and API order snapshot/archive/cart regression.
+- TypeScript and Wrangler dry run passed (9080.45 KiB / 1444.06 KiB gzip).
+  All non-root dependency metadata identical to original lockfile.
+- Production browser, live WhatsApp and Cloudflare deployment not tested.
+  No new bindings, migrations, billing or credentials.

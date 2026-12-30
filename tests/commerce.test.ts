@@ -277,3 +277,23 @@ test('Gemini receives opted-in bounded history and persona, but not another cust
  await reply('Apa kabar','two@lid');assert.deepEqual(seen[2].memory,[]);
  await reply('LUPA CHAT');await reply('Terima kasih');assert.deepEqual(seen[3].memory,[]);
 });
+
+test('product edit preserves earlier order snapshot and image; archive hides product and blocks new checkout',async()=>{
+ const db=new MockStore();
+ const p=(await call(db,'products','POST',{name:'Kopi',price:10000,stock:5})).data;
+ const c=(await call(db,'customers','POST',{name:'Uji',phone:'6281234567890'})).data;
+ await db.put('ec:product:'+p.id,{...p,hasImage:true});
+ await call(db,'carts/'+c.id,'PUT',{items:[{productId:p.id,quantity:1}]});
+ const order=(await call(db,'orders','POST',{customerId:c.id},'old-order')).data;
+ const updated=await call(db,'products/'+p.id,'PUT',{name:'Kopi Gayo',price:15000,description:'Baru'});
+ assert.equal(updated.data.stock,4);assert.equal(updated.data.hasImage,true);assert.equal(updated.data.price,15000);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ await call(db,'products/'+p.id,'DELETE');
+ assert.match((await chatbotReply(asDB(db),'katalog'))??'',/Belum ada/);
+ await call(db,'carts/'+c.id,'PUT',{items:[{productId:p.id,quantity:1}]});
+ assert.equal((await call(db,'orders','POST',{customerId:c.id},'new-order')).status,409);
+ const history=(await call(db,'orders/'+order.id)).data;
+ assert.equal(history.items[0].name,'Kopi');assert.equal(history.total,10000);
+ const restored=await call(db,'products/'+p.id,'PUT',{active:true});assert.equal(restored.data.active,true);assert.equal(restored.data.hasImage,true);
+ assert.match((await chatbotReply(asDB(db),'katalog'))??'',/Kopi Gayo/);
+});

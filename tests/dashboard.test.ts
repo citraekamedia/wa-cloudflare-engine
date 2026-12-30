@@ -75,3 +75,36 @@ test('photo upload does not report success when server readback differs or is mi
  const missing=photoHarness({'/health':()=>Response.json({ok:true,version:'0.3.5'}),[path]:(method)=>method==='PUT'?Response.json({hasImage:true}):Response.json({error:'Not found'},{status:404})});
  await assert.rejects(missing.save('test',{image:bytes.toString('base64'),thumbnail:'test'}),/HTTP 404/);
 });
+
+test('product manager edits existing product, archives/restores and removes photo through correct routes',async()=>{
+ const nodes=new Map<string,any>(),requests:any[]=[];
+ function makeNode(){return {value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
+ let item={id:'test-product',name:'Kopi',category:'Minuman',description:'Kopi Aceh',price:12000,stock:5,active:true,hasImage:true};
+ const path='/api/v1/products/test-product';
+ const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
+  const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
+  if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
+  if(url===path&&method==='GET')return Response.json(item);
+  if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
+  if(url===path&&method==='DELETE'){item.active=false;return Response.json({active:false})}
+  if(url===path+'/image'&&method==='DELETE'){item.hasImage=false;return Response.json({hasImage:false})}
+  return Response.json({error:'unexpected'},{status:404});
+ }};
+ const manager=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({loadProducts,productPayload})',ctx);
+ const find=(text:string):any=>{const all=(n:any):any[]=>[n,...n.children.flatMap(all)];return all(get('catalog-feed')).find(n=>n.textContent===text)};
+ await manager.loadProducts();
+ await find('Edit').listeners.click();
+ assert.equal(get('product-name').value,'Kopi');assert.equal(get('product-description').value,'Kopi Aceh');assert.equal(get('product-save').textContent,'Simpan perubahan');
+ get('product-name').value='Kopi Gayo';get('product-price').value='18000';
+ await get('product-form').listeners.submit({preventDefault(){}});
+ const edit=requests.find(r=>r.method==='PUT');assert.equal(edit.url,path);assert.deepEqual(edit.body,{name:'Kopi Gayo',price:18000});assert.equal(item.hasImage,true);
+ assert.equal(get('product-save').textContent,'Tambah produk');
+ await find('Edit').listeners.click();get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
+ await find('Hapus').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
+ await find('Aktifkan kembali').listeners.click();assert.equal(item.active,true);
+ await find('Hapus Foto').listeners.click();assert.equal(item.hasImage,false);
+ assert.ok(requests.some(r=>r.method==='DELETE'&&r.url===path));
+ assert.ok(requests.some(r=>r.method==='DELETE'&&r.url===path+'/image'));
+ assert.ok(!requests.some(r=>r.method==='POST'));
+});

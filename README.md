@@ -1,4 +1,4 @@
-# WA Cloudflare Engine v0.4.0 — experimental
+# WA Cloudflare Engine v0.4.1 — experimental
 Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
 
 ## Ecommerce Backend Preview
@@ -166,3 +166,11 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - Human handoff: ADMIN pauses chatbot for that customer, BOT or dashboard resumes.
 - Existing product/stock/order commands, credential storage, Free-tier watchdog,
   and Gemini model/budget remain unchanged. See docs/SALES-ASSISTANT.md.
+
+## v0.4.1 — Product Manager
+- Product dashboard: edit name, category, description, price, stock and photo.
+- Hapus archives a product from the customer catalog; Aktifkan kembali restores it.
+  Historical order line snapshots remain intact. Use archive + new product for
+  a different item rather than repurposing its existing ID.
+- Remove photos independently, cancel edits and page through products.
+- Existing product APIs and SQLite Durable Object configuration unchanged.
