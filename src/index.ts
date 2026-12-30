@@ -1,3 +1,4 @@
+import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
 import {getBusiness,sameBusiness,correctRevision} from './business-modules.ts';
 import {followCommand,followupEnabled,cancelFollowupMediaActivity,followupIncoming,runFollowupTick,scheduleFollowup} from './followup.ts';
@@ -466,6 +467,10 @@ export class WhatsAppSession {
    if(customer)return this.conversations.run(customer,()=>this.serial(()=>commerceRequest(req,this.ctx.storage,path.startsWith('/api/v1/followup/manual/')&&this.status==='online'&&this.socket?.ws.isOpen?((jid,text)=>this.sendBusinessNotice(jid,text,'followup_notice')):undefined)));
    return this.serial(()=>commerceRequest(req,this.ctx.storage));
   }
+  if(path.startsWith('/api/v1/data/'))return this.serial(async()=>{
+   if(req.method!=='GET'&&(this.socket||this.starting||this.followupRunning||await this.ctx.storage.get<boolean>('enabled')))return json({error:'Disconnect WhatsApp terlebih dahulu; sesi login tetap tersimpan.'},409);
+   return dataManagement(req,this.ctx.storage);
+  });
   if(path==='/api/v1/analytics'&&req.method==='GET')return analyticsResponse(req,this.ctx.storage);
   if(path==='/api/v1/business-module'&&req.method==='PUT')return this.serial(()=>commerceRequest(req,this.ctx.storage));
   if(path.startsWith('/api/v1/')){
