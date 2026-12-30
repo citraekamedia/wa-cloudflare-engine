@@ -6,13 +6,13 @@ test('bounded retry uses jitter and quick first 515 restart',()=>{
  assert.ok(retryWait(99,428,1)<=360000);assert.equal(MAX_RETRIES,6);assert.equal(STABLE_MS,60000);assert.ok(HANDSHAKE_MS>20000);
 });
 test('delivery distinguishes submit, server ack, recipient receipt and read',()=>{
- assert.equal(statusFromAck(1),undefined);assert.equal(statusFromAck(2),'server_ack');assert.equal(statusFromAck(3),'delivered');assert.equal(statusFromAck(4),'read');assert.equal(statusFromAck(0),'failed');
- assert.equal(statusFromReceipt({receiptTimestamp:1}),'delivered');assert.equal(statusFromReceipt({readTimestamp:2,receiptTimestamp:1}),'read');
+ assert.equal(statusFromAck(1),undefined);assert.equal(statusFromAck(2),'server_ack');assert.equal(statusFromAck(3),'delivered');assert.equal(statusFromAck(4),'read');assert.equal(statusFromAck(5),'played');assert.equal(statusFromAck(0),'failed');
+ assert.equal(statusFromReceipt({receiptTimestamp:1}),'delivered');assert.equal(statusFromReceipt({readTimestamp:2,receiptTimestamp:1}),'read');assert.equal(statusFromReceipt({playedTimestamp:3,readTimestamp:2}),'played');
  assert.equal(statusFromReceipt({receiptTimestamp:0}),undefined);
 });
 test('late optimistic send and duplicate receipts cannot downgrade confirmed delivery',()=>{
  assert.equal(advanceDelivery('read','submitted'),'read');assert.equal(advanceDelivery('delivered','server_ack'),'delivered');assert.equal(advanceDelivery('delivered','unknown'),'delivered');
- assert.equal(advanceDelivery('pending','unknown'),'unknown');assert.equal(advanceDelivery('unknown','delivered'),'delivered');
+ assert.equal(advanceDelivery('pending','unknown'),'unknown');assert.equal(advanceDelivery('unknown','delivered'),'delivered');assert.equal(advanceDelivery('failed','submitted'),'failed');assert.equal(advanceDelivery('server_ack','failed'),'server_ack');
 });
 test('LID is opaque identity and a valid PN is explicit WhatsApp phone JID only',()=>{
  assert.equal(normalizeLid('67452494975133:2@lid'),'67452494975133@lid');assert.equal(pnFromJid('67452494975133@lid'),undefined);
