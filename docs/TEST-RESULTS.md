@@ -303,3 +303,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 - 81 automated tests pass: selected product follow-up, ambiguous selection clarification, fresh edits, unknown products, archive safety, AI profile context, verified extractive descriptions, no media or order side effects.
 - TypeScript and Wrangler dry run passed. Local workerd health/status, AI status and card/carousel mock-upload protocol probes also passed before the final excerpt-validation tightening; real Gemini requests and WhatsApp replies in production remain unverified.
 - No new dependencies, storage migrations, paid services, or changes to API_TOKEN or WhatsApp auth.
+
+## v0.7.0
+- 84 automated tests pass, including payment method validation/readback, customer-bound invoice codes, duplicate buy/claim handling, immutable account and price snapshots, finite inventory cancellation and dashboard form save.
+- TypeScript and Wrangler dry run passed (9155.35 KiB / 1462.58 KiB gzip); local workerd authenticated payment save/readback and empty invoice list passed; unauthenticated access rejected. No real transaction or WhatsApp customer message was sent.
+- Existing storage binding, auth credentials, secrets and dependencies unchanged. Production invoice delivery and manual verification UI need live user testing.

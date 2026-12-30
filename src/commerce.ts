@@ -9,7 +9,11 @@ export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
 export type OrderLine=CartLine & {name:string;unitPrice:number;subtotal:number;stockReserved?:false};
 type OrderStatus='pending'|'confirmed'|'fulfilled'|'cancelled';
-export type Order={id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;holder:string};
+export type PaymentSettings={methods:PaymentMethod[];instructions:string};
+export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number};
+export const defaultPayment:PaymentSettings={methods:[],instructions:''};
+export type Order={invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type Handoff={customerId:string;requestedAt:number};
@@ -59,6 +63,18 @@ export function validateItems(v:unknown):CartLine[]{
   return {productId,quantity:line.quantity as number};
  });
 }
+export function validatePayment(v:Record<string,unknown>):PaymentSettings{
+ if(!Array.isArray(v.methods)||v.methods.length>4||!plain(v.instructions??'',0,300))return fail(400,'Maksimal 4 rekening/e-wallet dan 300 karakter instruksi.');
+ const seen=new Set<string>();
+ const line=(v:unknown,max:number)=>plain(v,1,max)&&!/[\r\n\x00-\x1f]/.test(v as string);
+ const methods:PaymentMethod[]=v.methods.map(m=>{
+  if(!obj(m)||!['bank','wallet'].includes(m.kind as string)||!line(m.provider,40)||!line(m.holder,60)||!line(m.number,40)||!/^\+?[\d -]{5,39}$/.test((m.number as string).trim())||((m.number as string).match(/\d/g)??[]).length<5)return fail(400,'Lengkapi jenis, bank/e-wallet, nomor dan nama pemilik yang valid.');
+  const method={kind:m.kind as PaymentMethod['kind'],provider:(m.provider as string).trim(),number:(m.number as string).trim(),holder:(m.holder as string).trim()};
+  const id=method.provider.toLowerCase()+':'+method.number.replace(/[^\d]/g,'');
+  if(seen.has(id))return fail(400,'Metode pembayaran duplikat.');seen.add(id);return method;
+ });
+ return {methods,instructions:((v.instructions??'') as string).trim()};
+}
 export function nextOrderStatus(from:OrderStatus,to:unknown):to is OrderStatus{
  return to===from||(from==='pending'&&(to==='confirmed'||to==='cancelled'))||(from==='confirmed'&&(to==='fulfilled'||to==='cancelled'));
 }
@@ -99,6 +115,15 @@ export async function commerceRequest(req:Request,db:DB):Promise<Response>{
    ensureId(id);await requireCustomer(db,id);const k=key('cart',id);
    if(method==='GET')return json(await db.get<Cart>(k)??{customerId:id,items:[],updatedAt:0});
    if(method==='PUT'){const v=await body(req),items=validateItems(v.items);const cart={customerId:id,items,updatedAt:Date.now()};await db.put(k,cart);return json(cart)}
+  }
+  if(resource==='payment'&&!id){
+   if(method==='GET')return json(await db.get<PaymentSettings>('ec:payment')??defaultPayment);
+   if(method==='PUT'){const settings=validatePayment(await body(req));await db.put('ec:payment',settings);return json(settings)}
+  }
+  if(resource==='invoices'&&!id&&method==='GET'){
+   const indexed=await list<string>(db,'invoice-list',url);
+   const rows=await Promise.all(indexed.items.map(id=>db.get<Order>(key('order',id))));
+   return json({items:rows.filter(o=>o?.invoice),nextCursor:indexed.nextCursor});
   }
   if(resource==='orders'){
    if(!id&&method==='GET')return json(await list<Order>(db,'order',url));
@@ -201,13 +226,47 @@ export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmT
    const quote=await tx.get<Quote>(key('quote',customerId));
    if(!quote||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
   }
-  for(const line of actual.items){
-   const pk=key('product',line.productId),p=await tx.get<Product>(pk);
-   if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
-   if(line.stockReserved===false)continue;
-   await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
-  }
-  const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now};
-  await tx.put(key('order',order.id),order);await tx.put(ik,order.id);await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
+  const order=await persistOrder(tx,customerId,actual);
+  await tx.put(ik,order.id);return order;
+ });
+}
+
+
+async function persistOrder(tx:DurableObjectTransaction,customerId:string,actual:{items:OrderLine[];total:number},invoice?:Invoice){
+ if(!(await tx.get<Customer>(key('customer',customerId))))return fail(404,'Customer not found');
+ for(const line of actual.items){
+  const pk=key('product',line.productId),p=await tx.get<Product>(pk);
+  if(!p||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
+  if(line.stockReserved===false)continue;
+  await tx.put(pk,{...p,stock:p.stock-line.quantity,updatedAt:Date.now()});
+ }
+ const now=Date.now(),order:Order={id:crypto.randomUUID(),customerId,...actual,currency:'IDR',status:'pending',createdAt:now,updatedAt:now,...(invoice?{invoice}:{})};
+ await tx.put(key('order',order.id),order);await tx.delete(key('cart',customerId));await tx.delete(key('quote',customerId));return order;
+}
+export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:string){
+ const id=await tx.get<string>(key('latest-invoice',customerId));
+ const o=id?await tx.get<Order>(key('order',id)):undefined;return o?.customerId===customerId&&o.invoice?o:undefined;
+}
+// One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
+export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string){
+ const active=await latestInvoice(tx,customerId);
+ if(active?.status==='pending')return active;
+ if(!payment.methods.length)return fail(409,'Payment methods not configured');
+ const actual=await cartQuote(tx,customerId);
+ if(actual.items.reduce((n,line)=>n+line.name.length+60,0)>950)return fail(409,'Invoice too long');
+ const code='INV-'+crypto.randomUUID().replaceAll('-','').slice(0,16).toUpperCase();
+ if(await tx.get(key('invoice-code',code)))return fail(409,'Invoice code collision');
+ const invoice:Invoice={code,payment,storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
+ const order=await persistOrder(tx,customerId,actual,invoice);
+ const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
+ await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);return order;
+}
+export async function claimInvoice(db:DB,customerId:string,code?:string){
+ return db.transaction(async tx=>{
+  const id=code?await tx.get<string>(key('invoice-code',code.toUpperCase())):await tx.get<string>(key('latest-invoice',customerId));
+  const order=id?await tx.get<Order>(key('order',id)):undefined;
+  if(!order?.invoice||order.customerId!==customerId)return undefined;
+  if(order.status==='pending'&&!order.invoice.claimedAt){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order)}
+  return order;
  });
 }
