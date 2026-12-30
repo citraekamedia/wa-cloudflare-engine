@@ -212,3 +212,9 @@ AI handles natural queries first. If it returns unknown, fails or uses an unmatc
 - New dashboard products default to unlimited stock; existing products retain their finite stock unless the owner explicitly changes it. Limited license quotas still use atomic checkout and cancellation.
 - Product photos/descriptions and existing interactive catalog flows are retained. Customers can use DEMO followed by a catalog number; digital checkout no longer mentions shipping charges.
 - Demo URLs are customer-visible previews, not private download links. This release does not implement payment validation, automatic license generation or file fulfillment.
+
+### v0.6.0 — AI Sales Assistant
+- Configure the assistant's system prompt, sales/recommendation and objection-handling preferences, closing instructions, and admin handoff reply directly in the dashboard. Preferences persist in the existing Durable Object; blank uses built-in defaults.
+- Gemini can select a product for a grounded text detail response from the stored catalog, and sees bounded public product profiles when recommending products. Only the engine renders official facts and prepares orders; AI never executes cart/order changes.
+- Digital cards offer Beli Sekarang, Lihat Detail and Lihat Demo when a demo URL exists. Older unclassified finite-stock products retain their quantity buttons. The experimental interactive transport still requires real-client validation.
+- Explicit natural phrases such as "saya mau beli" prepare a quote only when a single product is selected (or a validated card/number is chosen). A separate KONFIRMASI code remains mandatory. DEMO and Lihat Demo return a public demo URL from storage. No payment or automatic delivery in this release.

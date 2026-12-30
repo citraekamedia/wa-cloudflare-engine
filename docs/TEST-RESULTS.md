@@ -267,3 +267,8 @@ Environment: Node v24.24.0, npm 11.21.3, Wrangler 4.177.0, Workers local workerd
 ## v0.5.0
 - 68 automated tests, TypeScript and Wrangler dry run passed. Digital catalog tests cover field validation, product editing, unlimited checkout and cancellation after mode change, legacy limited inventory, demo selection, photo caption and checkout without shipping text.
 - No new dependency, binding, storage migration, paid plan or production data changes. Real WhatsApp rendering/delivery requires live user testing.
+
+## v0.6.0
+- 71 automated tests passed; TypeScript and Wrangler dry run passed (9109.80 KiB / 1450.88 KiB gzip). No dependency or binding changes.
+- Local full Worker/workerd smoke: health and backend both 0.6.0; authenticated AI settings write/read matched; card runtime probe passed old quantity card and new digital buy/demo/detail native-flow card using mock uploads.
+- No live Gemini generation or WhatsApp client rendering/delivery was performed in these local tests. Production deployment and actual client interoperability must be verified separately.

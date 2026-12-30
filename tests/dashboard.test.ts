@@ -84,7 +84,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.5.0'});
+  if(url==='/status')return Response.json({backendVersion:'0.6.0'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -151,13 +151,14 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
+  if(path==='/status')return Response.json({backendVersion:'0.6.0'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('bot-load').listeners.click();assert.equal(get('bot-catalog-miss').value,'Lama');assert.equal(get('bot-catalog-empty').value,'Kosong');
- get('bot-catalog-miss').value='Maaf Kak, produk tidak ditemukan.';get('bot-catalog-empty').value='Hubungi ADMIN.';
+ get('bot-catalog-miss').value='Maaf Kak, produk tidak ditemukan.';get('bot-catalog-empty').value='Hubungi ADMIN.';get('ai-system-prompt').value='Gali kebutuhan';get('ai-sales-instructions').value='Sarankan produk yang cocok';get('ai-closing-instructions').value='Tawarkan demo';get('ai-handoff-reply').value='Admin akan membantu';
  await get('bot-form').listeners.submit({preventDefault(){}});
- assert.equal(stored.catalogMissReply,'Maaf Kak, produk tidak ditemukan.');assert.equal(stored.catalogEmptyReply,'Hubungi ADMIN.');assert.match(get('bot-result').textContent,/terverifikasi/);
+ assert.equal(stored.catalogMissReply,'Maaf Kak, produk tidak ditemukan.');assert.equal(stored.catalogEmptyReply,'Hubungi ADMIN.');assert.equal(stored.aiSystemPrompt,'Gali kebutuhan');assert.equal(stored.aiSalesInstructions,'Sarankan produk yang cocok');assert.equal(stored.aiClosingInstructions,'Tawarkan demo');assert.equal(stored.handoffReply,'Admin akan membantu');assert.match(get('bot-result').textContent,/terverifikasi/);
  assert.deepEqual(requests.filter(x=>x.endsWith('/api/v1/chatbot')),['GET /api/v1/chatbot','PUT /api/v1/chatbot','GET /api/v1/chatbot']);
 });

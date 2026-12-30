@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer';
 import {productAvailable,availabilityLabel,digitalDetails,key,type DB,type Product} from './commerce.ts';
 export const MAX_IMAGE=512*1024,MAX_THUMB=24*1024;
 export type ProductImage={bytes:Uint8Array;thumbnail:Uint8Array;width:number;height:number};
-export type CatalogPhoto={productId:string;number:number;selectionToken?:string;carousel?:boolean;more?:boolean};
+export type CatalogPhoto={productId:string;number:number;selectionToken?:string;carousel?:boolean;more?:boolean;salesCard?:boolean;hasDemo?:boolean};
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export function jpegDimensions(bytes:Uint8Array):{width:number;height:number}|undefined{
  if(bytes.length<12||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return;

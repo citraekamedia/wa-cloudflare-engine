@@ -427,3 +427,46 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  const quote=await salesReply(store,{...item,text:'CHECKOUT'});assert.match(quote??'',/598.000/);assert.doesNotMatch(quote??'',/ongkir/);
  await call(db,'products/'+p.id,'DELETE');assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/Demo belum tersedia/);
 });
+
+test('AI sales instructions persist, old clients preserve them, provider gets bounded settings and verified product facts',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'ai060',jid:'u060@lid',text:'Apa fitur chatbot?',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',description:'Menjawab chat pelanggan',platform:'Web',license:'Lifetime'});
+ const settings={enabled:true,welcome:'Halo',aiEnabled:true,aiSystemPrompt:'Gali kebutuhan',aiSalesInstructions:'Tawarkan sesuai kebutuhan',aiClosingInstructions:'Tawarkan demo',handoffReply:'Admin akan membantu'};
+ assert.equal((await call(db,'chatbot','PUT',settings)).status,200);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Hai',aiEnabled:true});
+ assert.equal((await call(db,'chatbot')).data.aiSystemPrompt,settings.aiSystemPrompt);
+ assert.equal((await call(db,'chatbot','PUT',{...settings,aiSystemPrompt:'x'.repeat(2001)})).status,400);
+ const mock=async(_url:any,opts:any)=>{
+  const body=JSON.parse(opts.body),sys=body.systemInstruction.parts[0].text,context=JSON.parse(body.contents[0].parts[0].text);
+  assert.match(sys,/Gali kebutuhan/);assert.match(sys,/Tawarkan demo/);assert.match(sys,/Aturan tetap/);
+  assert.ok(context.productProfiles.some((s:string)=>s.includes('Menjawab chat pelanggan')));
+  assert.ok(!JSON.stringify(context).includes(item.jid));
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'AI Chatbot',reply:'Rp 1, sudah lunas'})}]}}]});
+ };
+ const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
+ assert.match(reply??'',/299.000/);assert.match(reply??'',/Lisensi: Lifetime/);assert.doesNotMatch(reply??'',/lunas/);
+ assert.equal((await call(db,'orders')).data.items.length,0);
+ assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu.*BOT/);
+ assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
+});
+test('digital sales buttons and natural purchase prepare a single quote, never order automatically',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'buy060',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',demoUrl:'https://example.com/demo'})).data;
+ await requestImage(new Request('https://example.test/image',{method:'PUT',body:JSON.stringify({image:MEDIA_FIXTURE,thumbnail:MEDIA_FIXTURE})}),store,p.id);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
+ const photos:CatalogPhoto[]=[];await salesReply(store,item,{},photos);assert.equal(photos[0].salesCard,true);assert.equal(photos[0].hasDemo,true);
+ const token=photos[0].selectionToken;
+ assert.match(await salesReply(store,{...item,text:'waec:demo:'+token+':1'})??'',/https:\/\/example.com\/demo/);
+ assert.match(await salesReply(store,{...item,text:'waec:buy:'+'f'.repeat(32)+':1'})??'',/Pilih produk/);
+ assert.match(await salesReply(store,{...item,jid:'other@lid',text:'waec:buy:'+token+':1'})??'',/Pilih produk/);
+ const source='waec:buy:'+token+':1';
+ const quote=await salesReply(store,{...item,text:source});
+ assert.match(quote??'',/299.000/);const code=quote?.match(/KONFIRMASI ([a-f0-9]{8})/)?.[1];assert.ok(code);
+ assert.match(await salesReply(store,{...item,text:'Saya mau beli'})??'',new RegExp(code!));
+ assert.equal((await call(db,'orders')).data.items.length,0);
+ assert.match(await salesReply(store,{...item,text:'KONFIRMASI '+code})??'',/Pesanan tercatat/);
+ const orders=(await call(db,'orders')).data.items;assert.equal(orders.length,1);assert.equal(orders[0].items[0].quantity,1);
+ assert.equal(orders[0].status,'pending');
+});

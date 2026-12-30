@@ -50,5 +50,11 @@ export async function probeCard(){
  const expected='waec:add:'+token+':1:2';
  const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id:expected}),version:1}}});
  if(uploads!==1||!decoded?.header?.imageMessage?.mediaKey||!decoded.header.imageMessage.jpegThumbnail||buttons.length!==3||!buttons.some(b=>b.buttonParamsJson?.includes(expected))||bizNode.tag!=='biz'||response!==expected)throw Error('Single card probe failed');
- return {cards:1,uploads,encoding:true,buttons:buttons.length,bizNode:true,mockUpload:true,liveUpload:false};
+ const digital=await buildCatalogCard({choice:{number:1,productId:'test-digital',selectionToken:token,salesCard:true,hasDemo:true},media:{image:Buffer.from(image),jpegThumbnail:image,width:16,height:16,mimetype:'image/jpeg',caption:'Digital product'}},async path=>{
+  const bytes=await fs.readFile(path);if(bytes.length<=image.length||bytes.equals(image))throw Error('Encryption missing');
+  return {mediaUrl:'https://example.invalid/digital',directPath:'/test-digital'};
+ });
+ const digitalButtons=proto.Message.decode(proto.Message.encode(digital.content).finish()).interactiveMessage?.nativeFlowMessage?.buttons??[];
+ if(digitalButtons.length!==3||!['buy','demo','detail'].every(action=>digitalButtons.some(b=>b.buttonParamsJson?.includes('waec:'+action+':'+token+':1'))))throw Error('Digital sales card probe failed');
+ return {cards:1,uploads,encoding:true,buttons:buttons.length,salesButtons:true,bizNode:true,mockUpload:true,liveUpload:false};
 }

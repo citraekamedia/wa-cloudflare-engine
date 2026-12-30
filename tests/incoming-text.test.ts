@@ -25,3 +25,12 @@ test('quantity buttons parse bounded IDs, wrapped or legacy responses remain sup
  assert.equal(catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{paramsJson:JSON.stringify({id:base+':4'})}}}),undefined);
  assert.equal(isCatalogRequest('KATALOG TEKS'),true);
 });
+
+test('digital demo and buy buttons decode only bounded selection IDs',()=>{
+ const base='a'.repeat(32);
+ for(const action of ['buy','demo']){
+  const id='waec:'+action+':'+base+':1';
+  assert.equal(catalogButtonText({buttonsResponseMessage:{selectedButtonId:id}}),id);
+  assert.equal(catalogButtonText({buttonsResponseMessage:{selectedButtonId:id+':2'}}),undefined);
+ }
+});

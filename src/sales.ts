@@ -49,9 +49,30 @@ async function catalog(db:DB,id:string,bot:Bot,query='',photos:CatalogPhoto[]=[]
  const products=[...rows.values()],matches=searchProducts(products,query);
  const token=crypto.randomUUID().replaceAll('-',''),carousel=!!bot.catalogCarousel&&!forcePhotos;
  await db.put(key('selection',id),{ids:matches.map(p=>p.id),expiresAt:Date.now()+15*60_000,token} satisfies Selection);
- if(bot.catalogImages&&!forceText){const selected=matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2);photos.push(...selected.map(({p,number})=>({productId:p.id,number,...(!forcePhotos?{selectionToken:token,carousel}:{}),more:selected.length<matches.length})));}
+ if(bot.catalogImages&&!forceText){const selected=matches.map((p,i)=>({p,number:i+1})).filter(({p})=>p.hasImage).slice(0,carousel?3:2);photos.push(...selected.map(({p,number})=>({productId:p.id,number,...(!forcePhotos?{selectionToken:token,carousel,salesCard:!!p.digitalType||p.unlimitedStock===true,hasDemo:!!p.demoUrl}:{}),more:selected.length<matches.length})));}
  if(!matches.length){const available=products.some(p=>productAvailable(p));return onMiss?onMiss(available):catalogMiss(available,'warm',bot)}
  return ('Katalog produk digital'+(query?' — '+query.slice(0,80):'')+':\n'+matches.map((p,i)=>(i+1)+'. '+p.name+' — '+money(p.price)+' ('+availabilityLabel(p)+')'+(p.digitalType?' · '+p.digitalType:'')+(p.demoUrl?' · Demo: DEMO '+(i+1):'')).join('\n')+'\n\nUntuk memilih: TAMBAH nomor jumlah (contoh TAMBAH 1 2). Nomor berlaku 15 menit.'+(bot.catalogImages?'\nKetik FOTO nomor untuk meminta foto produk. Ketik KATALOG FOTO untuk format foto biasa.':'')+(bot.catalogUrl?'\nKatalog lengkap: '+bot.catalogUrl:'')).slice(0,2000);
+}
+// An explicit purchase choice prepares a quote only. No order until the
+// existing customer confirmation command verifies price, stock and expiry.
+async function prepareBuy(db:DB,id:string,index?:number,token?:string){
+ try{return await db.transaction(async tx=>{
+  const chosen=await tx.get<Selection>(key('selection',id));
+  if(!chosen||chosen.expiresAt<Date.now()||(token!==undefined&&chosen.token!==token))return 'Pilih produk terlebih dahulu, Kak. Ketik KATALOG.';
+  const productId=index===undefined?(chosen.ids.length===1?chosen.ids[0]:undefined):chosen.ids[index-1];
+  if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Beli Sekarang pada kartu produk atau ketik BELI diikuti nomor produk.';
+  const p=await tx.get<Product>(key('product',productId));if(!p||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
+  const cart=await tx.get<Cart>(key('cart',id));
+  if(cart?.items.length&&!(cart.items.length===1&&cart.items[0].productId===productId))return 'Keranjang memuat produk lain. Ketik KERANJANG untuk memeriksa sebelum melanjutkan.';
+  if(!cart?.items.length)await tx.put(key('cart',id),{customerId:id,items:[{productId,quantity:1}],updatedAt:Date.now()} satisfies Cart);
+  const quote=await cartQuote(tx,id),old=await tx.get<Quote>(key('quote',id));
+  const code=old&&old.expiresAt>Date.now()&&old.total===quote.total&&JSON.stringify(old.items)===JSON.stringify(quote.items)?old.token:crypto.randomUUID().slice(0,8);
+  if(code!==old?.token)await tx.put(key('quote',id),{token:code,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
+  return 'Baik, Kak. Berikut rincian pesanan:\n'+renderLines(quote.items)+'\nTotal: '+money(quote.total)+'\nKetik KONFIRMASI '+code+' untuk membuat pesanan (berlaku 10 menit). Belum ada pembayaran.';
+ })}catch{return 'Pesanan belum dapat disiapkan. Periksa KERANJANG atau hubungi ADMIN.'}
+}
+function productDetails(p:Product){
+ return (p.name+' — '+money(p.price)+'\n'+availabilityLabel(p)+(digitalDetails(p)?'\n'+digitalDetails(p):'')+(p.description?'\n'+p.description:'')+'\n'+(p.demoUrl?'Ketik DEMO untuk melihat demo. ':'')+'Ketik BELI untuk menyiapkan pesanan.').slice(0,1800);
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
  return db.transaction(async tx=>{
@@ -91,9 +112,9 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return catalogMiss(available,style??(bot.aiTone==='professional'?'professional':bot.aiTone==='casual'?'concise':'warm'),bot);
  });
  const hk=key('handoff',id);
- if(['admin','hubungi admin','bicara dengan admin','minta admin'].includes(input)){
+ if(/^(?:(?:saya )?(?:mau |ingin |boleh )?(?:hubungi|bicara (?:dengan|sama)|minta|chat) admin|admin)[.!?]?$/.test(input)){
   if(!await db.get<Handoff>(hk))await db.put(hk,{customerId:id,requestedAt:Date.now()} satisfies Handoff);
-  return 'Permintaan admin tercatat. Chatbot dijeda untuk chat ini. Ketik BOT untuk kembali ke chatbot.';
+  return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+' Ketik BOT untuk kembali ke chatbot.';
  }
  if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){await forgetMemory(db,id);return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
@@ -107,8 +128,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(['halo','hai','hi','menu','start','bantuan'].includes(input))return (bot.welcome+'\n'+SALES_HELP).slice(0,2000);
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
- const demo=/^demo\s+([1-8])$/.exec(input);
- if(demo){const chosen=await db.get<Selection>(key('selection',id)),number=Number(demo[1]);if(!chosen||chosen.expiresAt<Date.now()||!chosen.ids[number-1])return 'Pilihan tidak tersedia. Ketik KATALOG lagi.';const p=await db.get<Product>(key('product',chosen.ids[number-1]));return p&&productAvailable(p)&&p.demoUrl?'Demo '+p.name+': '+p.demoUrl:'Demo belum tersedia. Ketik ADMIN untuk informasi.'}
+ const buy=/^beli\s+([1-8])$/.exec(input);
+ if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input))return prepareBuy(db,id,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);
+ const demo=/^demo(?:\s+([1-8]))?$/.exec(input);
+ if(button?.action==='demo'||demo||/^(?:boleh |mau |saya mau )?(?:lihat|coba|minta) demo[.!?]?$/.test(input)){
+  const chosen=await db.get<Selection>(key('selection',id)),number=button?.action==='demo'?button.number:demo?.[1]?Number(demo[1]):chosen?.ids.length===1?1:0;
+  if(!chosen||chosen.expiresAt<Date.now()||(button?.action==='demo'&&chosen.token!==button.token)||!chosen.ids[number-1])return 'Pilih produk untuk melihat demo. Ketik KATALOG, lalu DEMO diikuti nomor produk.';
+  const p=await db.get<Product>(key('product',chosen.ids[number-1]));return p&&productAvailable(p)&&p.demoUrl?'Demo '+p.name+': '+p.demoUrl:'Demo belum tersedia. Ketik ADMIN untuk informasi.';
+ }
  const photo=/^(?:foto|detail)\s+([1-8])$/.exec(input);
  if(photo||button?.action==='detail'){
   const number=button?.number??Number(photo?.[1]),chosen=await db.get<Selection>(key('selection',id));
@@ -157,13 +184,18 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const selected=selection&&selection.expiresAt>Date.now()?selection.ids.map(id=>products.find(p=>p.id===id)?.name).filter((name):name is string=>!!name):[];
   const faqs=await faq();
   const history=bot.aiMemory?await readMemory(db,id):[];
-  const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,products:products.map(p=>p.name+(p.category?' / '+p.category:'')+(p.digitalType?' / '+p.digitalType:'')),faq:faqs.map(f=>f.question),selected},request);
+  const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,systemPrompt:bot.aiSystemPrompt,salesInstructions:bot.aiSalesInstructions,closingInstructions:bot.aiClosingInstructions,productProfiles:products.slice(0,12).map(p=>[p.name,p.category,p.digitalType,p.platform,p.description].filter(Boolean).join(' / ').slice(0,120)),products:products.map(p=>p.name+(p.category?' / '+p.category:'')+(p.digitalType?' / '+p.digitalType:'')),faq:faqs.map(f=>f.question),selected},request);
   if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
   if(bot.aiMemory)await rememberTurn(db,id,item.text);
   await diagnostic?.('ai_reply_ready');
   const intent=result.intent;missStyle=intent.missStyle;
   if(intent.kind==='catalog')return renderCatalog(localQuery??'');
   if(intent.kind==='search'&&intent.query){if(searchProducts(products,intent.query).length||localQuery===undefined)return renderCatalog(intent.query);return recover()}
+  if(intent.kind==='product'&&intent.query){
+   const exact=products.find(p=>norm(p.name)===norm(intent.query));
+   if(exact){await db.put(key('selection',id),{ids:[exact.id],expiresAt:Date.now()+15*60_000,token:crypto.randomUUID().replaceAll('-','')} satisfies Selection);return productDetails(exact)}
+   return renderCatalog(intent.query);
+  }
   if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
   if(intent.kind==='chat'&&intent.reply&&localQuery===undefined)return intent.reply;
   if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
