@@ -53,7 +53,8 @@ test('switch cancels pending follow-ups and invalidates UI/FAQ revision without 
  await s.put('ec:fu-queue',[{id:'pending'}]);await s.put('ec:fu-settings',{enabled:true,revision:4});await s.put('ec:fu-consent:sample',{status:'granted'});
  const same=await changeBusiness(db,'digital');assert.equal(same.clearedFollowups,0);assert.equal(same.settings.revision,0);
  await chat('KATALOG');await chat('TAMBAH 1 1');
- const quote=await chat('CHECKOUT'),code=/KONFIRMASI ([a-f0-9]{8})/.exec(quote??'')?.[1];assert.ok(code);
+ await call(s,'payment','PUT',{methods:[{kind:'bank',provider:'Test Bank',number:'123456789',holder:'Test'}]});
+ const quote=await chat('CHECKOUT');assert.match(quote??'',/KONFIRMASI PESANAN/);const code=(await s.get<{token:string}>(key('quote',customer)))?.token;assert.ok(code);
  const selection=await s.get<{token:string}>(key('selection',customer));assert.ok(selection);
  const change=await changeBusiness(db,'property');assert.equal(change.clearedFollowups,1);assert.equal(change.followupDisabled,true);assert.deepEqual(await s.get('ec:fu-queue'),[]);
  assert.equal((await s.get<any>('ec:fu-settings')).enabled,false);assert.deepEqual(await s.get('ec:fu-consent:sample'),{status:'granted'});
@@ -79,7 +80,7 @@ test('retail has separate inventory/cart, invoice stays payable after module cha
  assert.equal((await call(s,'carts/'+customer,'PUT',{items:[{productId:d.id,quantity:1}]})).status,409);
  await call(s,'payment','PUT',{methods:[{kind:'bank',provider:'Test Bank',number:'123456789',holder:'Test'}]});
  assert.match(await chat('KATALOG')??'',/Kaos/);
- assert.match(await chat('BELI 1')??'',/INVOICE/);
+ assert.match(await chat('BELI 1')??'',/keranjang/);await chat('CHECKOUT');assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
  const invoice=(await call(s,'invoices')).data.items[0];
  assert.equal(invoice.module,'retail');assert.equal(invoice.total,80000);
  assert.equal((await call(s,'products/'+p.id)).data.stock,2);
