@@ -38,7 +38,7 @@ export async function requestImage(req:Request,db:DB,id:string):Promise<Response
  if(req.method==='GET'){
   const image=await db.get<ProductImage>(key('image',id));
   if(!image)return json({error:'Image not found'},404);
-  return new Response(new Uint8Array(image.bytes),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+  return new Response(new Uint8Array(new URL(req.url).searchParams.get('thumbnail')==='1'?image.thumbnail:image.bytes),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
  }
  if(req.method==='DELETE'){
   const found=await db.transaction(async tx=>{
