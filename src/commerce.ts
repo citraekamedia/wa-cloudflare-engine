@@ -591,7 +591,7 @@ export async function recoverHandoffAlerts(db:DB,send:NoticeSender,isOnline:()=>
   if(!h.alerts?.some(a=>canAutoRetryHandoff(a,now)))continue;
   recovered++;await notifyHandoff(db,h.customerId,send,'auto');
  }
- if(visited||!rows.size)await db.put(cursorKey,visited===rows.size&&rows.size<50?'':last);
+ if(visited||!rows.size){const next=visited===rows.size&&rows.size<50?'':last;if(next!==(cursor??''))await db.put(cursorKey,next);}
  return recovered;
 }
 
@@ -606,7 +606,7 @@ export async function recoverOrderNotices(db:DB,retry:(id:string,status:NotifySt
   if(!order||!isNoticeStatus(order.status)||!canAutoRetryOrder(order,now))continue;
   recovered++;await retry(order.id,order.status);
  }
- if(visited||!ids.size)await db.put(cursorKey,visited===ids.size&&ids.size<30?'':last);
+ if(visited||!ids.size){const next=visited===ids.size&&ids.size<30?'':last;if(next!==(cursor??''))await db.put(cursorKey,next);}
  return recovered;
 }
 
@@ -631,6 +631,6 @@ export async function expireInvoice(db:DB,id:string,now=Date.now()){
 export async function expireInvoicePage(db:DB,now=Date.now()){
  const ck='wa-recovery:expiry-cursor',cursor=await db.get<string>(ck);
  const rows=await db.list<string>({prefix:'ec:invoice-list:',limit:30,...(cursor?{startAfter:cursor}:{})});let count=0,last='';
- for(const [k,id] of rows){last=k;if(await expireInvoice(db,id,now))count++;}
- await db.put(ck,rows.size===30?last:'');return count;
+ for(const [k,id] of rows){last=k;const o=await db.get<Order>(key('order',id));if(o?.status==='pending'&&o.invoice?.claimedAt===undefined&&Number.isSafeInteger(o.invoice?.expiresAt)&&o.invoice!.expiresAt!<=now&&await expireInvoice(db,id,now))count++;}
+ const next=rows.size===30?last:'';if(next!==(cursor??''))await db.put(ck,next);return count;
 }

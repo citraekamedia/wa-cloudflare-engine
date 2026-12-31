@@ -899,3 +899,12 @@ test('P0: late payment report on expired invoice is recorded without restoring o
  const second=await claimInvoice(store,customer,'INV-00000001');assert.equal(second?.invoice?.claimedAt,first?.invoice?.claimedAt);
  assert.equal((await db.get<any>(key('handoff',customer))).alerts.length,1);
 });
+
+test('empty recovery scans avoid redundant cursor writes',async()=>{
+ const {recoverHandoffAlerts,recoverOrderNotices,expireInvoicePage,defaultHandoff}=await import('../src/commerce.ts');const db=new MockStore(),store=asDB(db);
+ await db.put('ec:handoff-settings',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ assert.equal(await recoverHandoffAlerts(store,async()=>{throw Error('unexpected send')},()=>true),0);
+ assert.equal(await recoverOrderNotices(store,async()=>{throw Error('unexpected send')},()=>true),0);
+ assert.equal(await expireInvoicePage(store),0);
+ for(const name of ['handoff','order','expiry'])assert.equal(await db.get('wa-recovery:'+name+'-cursor'),undefined);
+});

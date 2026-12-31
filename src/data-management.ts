@@ -100,6 +100,14 @@ async function inspectBackup(backup:any){
   if(typeof backup.checksum!=='string'||!/^[a-f0-9]{64}$/.test(backup.checksum)||backup.checksum!==await checksum({format:backup.format,version:backup.version,createdAt:backup.createdAt,rows:backup.rows}))throw Error('Checksum backup tidak cocok.');
  }
  const rows=decode(backup.rows);
+ const records=new Map(rows);
+ // Only hard relationships with unambiguous semantics. Historical order lines
+ // may reference deleted products; do not reject those legitimate archives.
+ for(const [k,v] of rows){
+  if(k.startsWith('ec:invoice-code:')){const o=records.get('ec:order:'+String(v)) as Order|undefined;if(typeof v!=='string'||!o?.invoice||k!=='ec:invoice-code:'+o.invoice.code)throw Error('Relasi kode invoice backup tidak valid.');}
+  if(k.startsWith('ec:latest-invoice:')){const o=records.get('ec:order:'+String(v)) as Order|undefined;if(typeof v!=='string'||!o?.invoice||k!=='ec:latest-invoice:'+o.customerId)throw Error('Relasi invoice pelanggan backup tidak valid.');}
+  if(k.startsWith('ec:invoice-list:')){const o=records.get('ec:order:'+String(v)) as Order|undefined;if(typeof v!=='string'||!o?.invoice)throw Error('Indeks invoice backup tidak valid.');}
+ }
  const counts={products:0,contacts:0,orders:0,images:0,messages:0};
  for(const [key] of rows){
   if(key.startsWith('ec:product:'))counts.products++;

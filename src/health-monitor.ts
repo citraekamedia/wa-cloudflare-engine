@@ -27,8 +27,8 @@ export function healthSummary(old:HealthHistory|undefined,now:number){
 
 // Scenario, not billed usage: a single always-active 128 MB object and a
 // rolling 24-hour online sample proxy. Missing/offline slots may still bill.
-export function resourceEstimate(history:HealthHistory|undefined,now:number){
- const day=healthSummary(history,now)['1'];
+export function resourceEstimate(history:HealthHistory|undefined,now:number,summary=healthSummary(history,now)){
+ const day=summary['1'];
  const continuous=estimatedDuration(24),onlineSample=estimatedDuration(day.online/30);
  return {dailyDurationBudget:FREE_BUDGET,continuousGBSeconds:continuous,continuousPercent:100*continuous/FREE_BUDGET,onlineSampleGBSeconds:onlineSample,observed:day.observed,expected:day.expected,actualUsage:null,window:'rolling_24h',model:'single_object_128mb'};
 }
