@@ -87,7 +87,14 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
- return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
+ const exact=faqs.find(f=>norm(f.question)===q);if(exact)return exact;
+ const compact=(s:string)=>tokenize(s).join('');
+ const phraseMatches=faqs.filter(f=>{
+  const target=compact(f.question);if(!target)return false;
+  return words.some((_,start)=>{let phrase='';for(let end=start;end<words.length&&phrase.length<target.length;end++){phrase+=words[end];if(phrase===target)return true;}return false;});
+ }).sort((a,b)=>compact(b.question).length-compact(a.question).length);
+ if(phraseMatches.length)return phraseMatches[0];
+ return faqs.map(f=>({f,terms:tokenize(f.question)})).filter(({terms})=>terms.length>0&&terms.every(t=>words.includes(t))).sort((a,b)=>b.terms.length-a.terms.length)[0]?.f;
 }
 // Keep business facts and next steps renderable without any provider. Gemini
 // only selects the phrasing style; it never asserts that an item is available.
@@ -122,8 +129,8 @@ async function catalog(db:DB,id:string,bot:Bot,cfg:BusinessSettings,page:Catalog
  const token=crypto.randomUUID().replaceAll('-','');
  await db.delete(key('product-focus',id));
  await db.put(key('selection',id),{moduleRevision:cfg.revision,ids:shown.map(p=>p.id),expiresAt:Date.now()+SELECTION_TTL,token,page,nextCursor} satisfies Selection);
- // A mixed page falls back to text rather than hiding products without images.
- if(images&&shown.length&&shown.every(p=>p.hasImage))photos.push(...shown.map((p,i)=>({productId:p.id,number:i+1,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p)),...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:!!nextCursor&&i===shown.length-1})));
+ // Carousel pages retain every product; missing media gets a labelled placeholder.
+ if(images&&shown.length&&(carousel||shown.every(p=>p.hasImage)))photos.push(...shown.map((p,i)=>({productId:p.id,number:i+1,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p)),...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:!!nextCursor&&i===shown.length-1})));
  if(!shown.length){
   if(nextCursor)return 'Belum menemukan pilihan di bagian ini, Kak. Ketik LANJUT untuk melihat produk lainnya.';
   if(cursor)return 'Itu semua pilihan yang tersedia, Kak. Ketik KATEGORI atau KATALOG untuk melihat pilihan lain.';
@@ -138,7 +145,13 @@ async function listCategories(db:DB,cfg:BusinessSettings){
  const labels=[...categories.values()].sort((a,b)=>a.localeCompare(b,'id'));
  if(!labels.length)return 'Belum ada kategori produk yang tersedia, Kak. Ketik KATALOG atau ADMIN.';
  const listed=labels.slice(0,15);
- return 'Kategori produk:\n'+listed.map(label=>'• '+label).join('\n')+'\n\nKetik KATEGORI diikuti nama kategori, misalnya KATEGORI '+listed[0]+'.'+(labels.length>15||rows.size>100?'\nKategori lainnya bisa dicari langsung dengan nama kategori.':'');
+ const icon=(label:string)=>{
+  const key=norm(label);
+  const groups:[RegExp,string][]=[[/chatbot|\bai\b/,'🤖'],[/mobil|otomotif|dealer/,'🚘'],[/pelatihan|kursus|edukasi|pendidikan/,'🎓'],[/propert[yi]|rumah/,'🏡'],[/resto|restaurant|restoran|kuliner|makanan/,'🍽️'],[/salon|kecantikan|barber/,'💇'],[/klinik|apotek|kesehatan/,'🏥'],[/digital/,'💻'],[/retail|ritel/,'🛍️'],[/finance|keuangan/,'💰']];
+  return groups.find(([pattern])=>pattern.test(key))?.[1]??'📁';
+ };
+ const separator='━━━━━━━━━━━━━━━━━';
+ return '*📂 KATEGORI PRODUK*\n\n'+separator+'\n'+listed.map(label=>icon(label)+' '+label).join('\n')+'\n'+separator+'\n\n🔎 Ketik *KATEGORI [nama kategori]*\nContoh: _KATEGORI '+listed[0]+'_'+(labels.length>15||rows.size>100?'\nKategori lainnya bisa dicari langsung dengan nama kategori.':'');
 }
 function invoiceText(order:Order){
  const i=order.invoice!;
@@ -149,8 +162,6 @@ function invoiceText(order:Order){
 async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:number,token?:string){
  try{return await db.transaction(async tx=>{
   const cfg=await getBusiness(tx);if(!sameBusiness(cfg,expected))return 'Katalog berubah. Ketik KATALOG kembali.';if(!checkoutEnabled(cfg))return 'Modul ini menggunakan konsultasi. Ketik KATALOG lalu MINAT nomor.';
-  const pending=await latestInvoice(tx,id);
-  if(pending?.status==='pending')return 'Kak, masih ada invoice yang belum selesai. Berikut invoice sebelumnya:\n\n'+invoiceText(pending);
   const chosen=await tx.get<Selection>(key('selection',id)),valid=chosen&&correctRevision(chosen,cfg)&&chosen.expiresAt>=Date.now();
   let productId:string|undefined;
   if(index!==undefined){
@@ -169,6 +180,8 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
   if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Tambah ke Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!visibleProduct(p,cfg)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
   if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Mohon ditunggu ya.';}
+  const pending=await latestInvoice(tx,id);
+  if(pending?.status==='pending')return 'Kak, masih ada invoice yang belum selesai. Berikut invoice sebelumnya:\n\n'+invoiceText(pending);
   const cart=await readShoppingCart(tx,id,cfg)??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
   if(cart.items.length>=20)return 'Keranjang maksimal 20 produk berbeda.';
@@ -185,7 +198,7 @@ function productDetails(p:Product,number:number,canBuy:boolean){
  const availability=availabilityLabel(p).replace(/Tersedia \(tanpa batas stok\)/i,'Ready');
  const facts=digitalDetails(p).split('\n').filter(line=>line.trim()&&!/^\s*(?:Jenis(?: Produk)?|Tipe Produk):/i.test(line)).join('\n');
  const sections=['*'+p.name.replace(/\*/g,'')+'*',[price,discount?'🏷️ '+discount:'',saving?'💰 '+saving:'',period?'📅 '+period:'','🟢 '+availability].filter(Boolean).join('\n'),p.category?.trim()?'Kategori: '+p.category.trim():'',facts,p.description?.trim()?'*Deskripsi Produk*\n'+p.description.trim():''];
- const cta='\n\n'+(p.demoUrl?'Demo: ketik DEMO '+number+'.\n':'')+(canBuy?'Keranjang: ketik BELI '+number+'.':'Konsultasi: ketik MINAT '+number+'.')+'\nKetik KATALOG untuk melihat produk lain.';
+ const cta='\n\n'+(p.landingPageUrl?'🌐 Info lengkap: '+p.landingPageUrl+'\n':'')+(p.checkoutUrl?'🛒 Checkout eksternal: '+p.checkoutUrl+'\n':'')+(p.demoUrl?'Demo: ketik DEMO '+number+'.\n':'')+(canBuy?'Keranjang: ketik BELI '+number+'.':'Konsultasi: ketik MINAT '+number+'.')+'\nKetik KATALOG untuk melihat produk lain.';
  return sections.filter(Boolean).join('\n\n').slice(0,1800-cta.length)+cta;
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
@@ -279,6 +292,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin. Gunakan nomor pelanggan lain untuk menguji handoff.';onHandoff?.();
   return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik BOT untuk kembali ke chatbot.';
  };
+ if(/^tanya admin[.!?]?$/.test(input))return manualHandoff();
  if(/^(?:(?:(?:saya|aku|kak) |(?:mau|ingin|boleh|bisa|tolong|minta) |(?:langsung|dong) )*(?:(?:hubungi|hubungin|sambungkan(?: saya)?(?: ke| dengan)?|(?:bicara|ngobrol|chat)(?: dengan| sama| ke)?|minta|panggil|ketemu) )?(?:admin|cs|customer service|operator|agent manusia|agen manusia)(?: (?:dong|ya|aja|tolong|langsung|kak))*)[.!?]?$/.test(input))return manualHandoff();
  if(input==='bot'){await db.delete(hk);await diagnostic?.('chatbot_resumed');return '✅ AI Assistant kembali aktif. Ada yang bisa saya bantu, Kak? 😊\nKetik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){for(const module of Object.keys(MODULES) as ModuleId[])await forgetMemory(db,memoryCustomer(id,module));await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
@@ -306,6 +320,19 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
  const inquiry=/^(?:minat|konsultasi|survei|test drive|booking)(?:\s+([1-8]))?$/.exec(input);
+ // Legacy catalog buttons use buy for both consultation and cart. Resolve the selected product before checkout.
+ if(button?.action==='buy'&&cfg.unified){
+  const chosen=await db.get<Selection>(key('selection',id));
+  if(chosen&&correctRevision(chosen,cfg)&&chosen.expiresAt>=Date.now()&&chosen.token===button.token&&chosen.ids[button.number-1]){
+   const product=await db.get<Product>(key('product',chosen.ids[button.number-1]));
+   if(product&&visibleProduct(product,cfg)&&!isDirectModule(productModule(product))){
+    const reply=await prepareInquiry(db,id,cfg,button.number,button.token);
+    if(reply.startsWith('Minat pada ')){onHandoff?.();return reply;}
+    if(reply==='Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.')return manualHandoff();
+    return reply;
+   }
+  }
+ }
  if((cfg.unified&&inquiry)||(!direct&&(inquiry||button?.action==='buy'||/^beli(?: sekarang|\s+[1-8])?[.!]?$/.test(input)||/^(?:(?:saya|aku) )?(?:mau|ingin|jadi) beli[.!]?$/.test(input)))){
   const reply=await prepareInquiry(db,id,cfg,button?.action==='buy'?button.number:inquiry?.[1]?Number(inquiry[1]):/^beli [1-8]$/.test(input)?Number(input.slice(-1)):undefined,button?.action==='buy'?button.token:undefined);onHandoff?.();return reply;
  }
@@ -419,8 +446,9 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  if(input==='katalog teks')return renderCatalog('',false,true);
  if(/^katalog\s+foto$/.test(input))return renderCatalog('',true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return renderCatalog();
+ // Explicit CARI remains a catalog command; natural language checks FAQ first.
+ if(!/^cari\s+/.test(input)){const answer=findFaq(await faq(),input);if(answer){await diagnostic?.('faq_matched');return answer.answer;}}
  const search=(bot.aiEnabled||!direct?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return renderCatalog(search[1]);
- const answer=findFaq(await faq(),input);if(answer)return answer.answer;
  if(bot.aiEnabled||!direct){
   aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';

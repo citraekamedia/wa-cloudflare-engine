@@ -113,7 +113,7 @@ test('FAQ storage and exact knowledge retrieval, Gemini cannot create transactio
 });
 
 const MEDIA_FIXTURE='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDnKKKK5j5M/9k=';
-import {validateImage,requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from '../src/product-media.ts';
+import {validateImage,requestImage,nextCatalogImage,reserveMediaQuota,DAILY_MEDIA_LIMIT,type CatalogPhoto} from '../src/product-media.ts';
 test('product photo upload validates JPEG, stores with metadata, stays private and survives product edit',async()=>{
  const db=new MockStore(),store=asDB(db);
  const p=(await call(db,'products','POST',{name:'Kopi',stock:4,price:20000})).data;
@@ -141,7 +141,7 @@ test('catalog photo plan is opt-in, bounded to 2 and explicit detail uses prior 
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true});
  await salesReply(store,item,{},photos);assert.equal(photos.length,2);
  const detail:CatalogPhoto[]=[];await salesReply(store,{...item,text:'FOTO 2'},{},detail);assert.equal(detail.length,1);assert.equal(detail[0].number,2);
- for(let i=0;i<100;i++)assert.equal(await reserveMediaQuota(store),true);
+ for(let i=0;i<DAILY_MEDIA_LIMIT;i++)assert.equal(await reserveMediaQuota(store),true);
  assert.equal(await reserveMediaQuota(store),false);
 });
 test('carousel format opt-in, five cards, manual photo fallback, stale buttons cannot mutate cart',async()=>{
@@ -161,7 +161,7 @@ test('carousel format opt-in, five cards, manual photo fallback, stale buttons c
 });
 test('media quota reserves entire carousel or refuses it atomically',async()=>{
  const db=new MockStore(),store=asDB(db);
- for(let i=0;i<33;i++)assert.equal(await reserveMediaQuota(store,3),true);
+ for(let i=0;i<Math.floor(DAILY_MEDIA_LIMIT/3);i++)assert.equal(await reserveMediaQuota(store,3),true);
  assert.equal(await reserveMediaQuota(store,2),false);
  assert.equal(await reserveMediaQuota(store),true);
  assert.equal(await reserveMediaQuota(store),false);
@@ -311,6 +311,15 @@ test('saved FAQ can be read back and answered verbatim without Gemini, even when
  let requests=0;
  const result=await salesReply(asDB(db),{id:'test',jid:'123@lid',text:'jasa wa blast',receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},[],undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
  assert.equal(result,items[0].answer);assert.equal(requests,0);
+ for(const text of ['ada jasa wablast','ada jasa WA Blast?','jasa WA-Blast','apakah menyediakan jasa wablast?']){
+  const photos:CatalogPhoto[]=[];
+  const reply=await salesReply(asDB(db),{id:'test',jid:'123@lid',text,receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},photos,undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
+  assert.equal(reply,items[0].answer);assert.equal(photos.length,0);
+ }
+ assert.equal(requests,0);
+ assert.equal(findFaq(items,'jasa wa lain'),undefined);
+ assert.equal(findFaq(items,'jasa wablasting'),undefined);
+ assert.equal(findFaq(items,'KATALOG'),undefined);
 });
 
 test('catalog miss uses Gemini-selected tone in one intent request and offers only real next steps',async()=>{
@@ -398,7 +407,7 @@ test('custom catalog replies persist and override stock-safe miss wording; old A
 
 test('digital metadata and unlimited stock survive editing, checkout and cancellation',async()=>{
  const db=new MockStore(),store=asDB(db);
- const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo'})).data;
+ const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo',landingPageUrl:'https://example.com/info',checkoutUrl:'https://example.com/buy?ref=abc'})).data;
  assert.equal(p.unlimitedStock,true);assert.equal(p.digitalType,'Software');
  const c=(await call(db,'customers','POST',{name:'Uji',phone:'6281234567890'})).data;
  await call(db,'carts/'+c.id,'PUT',{items:[{productId:p.id,quantity:2}]});
@@ -408,10 +417,11 @@ test('digital metadata and unlimited stock survive editing, checkout and cancell
  await call(db,'products/'+p.id,'PUT',{price:300000,unlimitedStock:false,stock:4});
  await call(db,'orders/'+result.data.id+'/status','PUT',{status:'cancelled'});
  const updated=(await call(db,'products/'+p.id)).data;
- assert.equal(updated.stock,4);assert.equal(updated.license,'Lifetime');assert.equal(updated.demoUrl,'https://example.com/demo');
+ assert.equal(updated.stock,4);assert.equal(updated.license,'Lifetime');assert.equal(updated.demoUrl,'https://example.com/demo');assert.equal(updated.landingPageUrl,'https://example.com/info');assert.equal(updated.checkoutUrl,'https://example.com/buy?ref=abc');
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,unlimitedStock:'true'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,digitalType:'bad'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'javascript:alert(1)'})).status,400);
+ for(const field of ['landingPageUrl','checkoutUrl'])assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,[field]:'http://example.com'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'https://user:password@example.com'})).status,400);
 });
 test('digital catalog includes unlimited products, demo selection, metadata and media without shipping',async()=>{
@@ -527,11 +537,12 @@ test('category carousel pagination spans all matching records, keeps each page b
  const next:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATEGORI Ebook'},{},next);assert.equal(next.length,5);assert.ok(next.every(p=>Number(p.productId)>=103));
  const ebooks:CatalogPhoto[]=[];await salesReply(store,{...item,text:'LANJUT'},{},ebooks);assert.equal(ebooks.length,2);assert.ok(ebooks.every(p=>Number(p.productId)>=108));
 });
-test('mixed photo page falls back to text without hiding a product',async()=>{
+test('mixed photo page retains carousel with labelled placeholders',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'mixed',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
  for(const [id,hasImage] of [['a',true],['b',false]] as const)await store.put('ec:product:'+id,{id,name:'Produk '+id,description:'',category:'Software',price:1,stock:1,active:true,hasImage,updatedAt:1});
- const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,0);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
+ const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,2);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
+ for(const choice of photos){const media=await nextCatalogImage(store,choice);assert.ok(media);assert.match(media.caption,/Foto belum tersedia/);assert.ok(media.image.length>100);}
 });
 
 test('product knowledge answers selected features without Gemini, tracks fresh edits and never sends media or orders',async()=>{

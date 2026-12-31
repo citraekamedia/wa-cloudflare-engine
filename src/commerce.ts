@@ -7,7 +7,7 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
@@ -70,12 +70,13 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
  const discountType=v.discountType??'none',discountValue=v.discountValue??0,promoStart=v.promoStart??0,promoEnd=v.promoEnd??0;
  if(!['none','percent','amount'].includes(discountType as string)||!integer(discountValue,0,discountType==='percent'?100:price as number)||!integer(promoStart,0,8640000000000000)||!integer(promoEnd,0,8640000000000000)||(promoStart&&promoEnd&&Number(promoEnd)<=Number(promoStart))||(discountType!=='none'&&(mode==='ask'||Number(discountValue)<=0)))return fail(400,'Diskon atau periode promo tidak valid.');
  const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
- let demoUrl='';
- if(v.demoUrl!==undefined&&v.demoUrl!==''){
-  if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
-  try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
+ const links: {demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string}={};
+ for(const field of ['demoUrl','landingPageUrl','checkoutUrl'] as const){
+  const value=v[field];if(value===undefined||value===''){links[field]='';continue;}
+  if(!plain(value,1,500))return fail(400,'Invalid '+field+' URL');
+  try{const u=new URL(value as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,field+' must be public HTTPS');links[field]=u.href;}catch{return fail(400,field+' must be public HTTPS')}
  }
- return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',...links,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -473,7 +474,19 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
 // Notify only the recorded private chat for this invoice, never an admin-supplied target.
 function noticeText(o:Order,status:NotifyStatus,name?:string){
  const code=o.invoice!.code,salutation='Kak'+(name?.trim()?' '+name.trim():'');
- if(status==='confirmed')return '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, '+salutation+'! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+ if(status==='confirmed'){
+  const base= '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, '+salutation+'! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+  const modules=new Set<ModuleId>(o.items.map(item=>{
+   const match=/^zmod-([^-]+)-/.exec(item.productId);
+   return match&&isModule(match[1])?match[1]:o.module??'digital';
+  }));
+  if(!modules.size&&o.module)modules.add(o.module);
+  const sections:string[]=[];
+  if(modules.has('retail'))sections.push('📦 *Informasi Pengiriman*\nMohon kirimkan data berikut untuk pengiriman pesanan:\n\nNama penerima:\nNomor WhatsApp:\nAlamat lengkap (jalan, nomor rumah, RT/RW):\nKelurahan/Desa:\nKecamatan:\nKota/Kabupaten:\nProvinsi:\nKode pos:\nPatokan alamat (opsional):');
+  if(modules.has('digital'))sections.push('📲 *Pengiriman Produk Digital*\nProduk digital Kakak akan dikirimkan melalui chat WhatsApp ini. Mohon ditunggu ya, Kak.');
+  if([...modules].some(m=>m!=='retail'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
+  return [base,...sections].join('\n\n');
+ }
  if(status==='processing')return 'Halo, '+salutation+'! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
  return 'Kabar baik, '+salutation+'! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
 }
@@ -530,9 +543,7 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  const active=settings.enabled&&validPhone(settings.adminPhone);
  // Fallback always opens a paused admin request; notification settings only govern alerts.
  if(reason==='order'&&(!active||!settings.onOrder)||reason==='payment'&&(!active||!settings.onPayment))return undefined;
- const customer=await tx.get<Customer>(key('customer',customerId));
- // Do not create a notification loop if the designated admin chats with the bot.
- if(active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone))return undefined;
+ // The notification recipient may also be a customer. The transport guards against sending to the linked bot itself.
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
  const paused=reason==='manual'||(reason==='inquiry'&&settings.pauseOnInquiry!==false)||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
  const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;

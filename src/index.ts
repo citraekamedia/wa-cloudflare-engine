@@ -191,7 +191,16 @@ export class WhatsAppSession {
   await this.trackedSend(sock,jid,'bot',id=>sock.relayMessage(jid,prepared.content,{messageId:id,additionalNodes:[prepared.bizNode]}));return;
  }
 }
-await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessage(jid,{text},{messageId:id});if(msg?.key.id!==id)throw Error('Message ID mismatch')})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
+await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessage(jid,{text},{messageId:id});if(msg?.key.id!==id)throw Error('Message ID mismatch')})});if(outcome==='submitted'&&photos.some(p=>p.more)&&photos.every(p=>!p.detailCaption)){
+          try{
+           const navigation=await buildShoppingButtons('Masih ada produk lainnya. Pilih tombol berikut atau ketik LANJUT.',[{id:'waec:catalog-next',text:'Produk Berikutnya'},{id:'waec:catalog-category',text:'Pilih Kategori'}]);
+           const latestHandoff=await this.ctx.storage.get<Handoff>(key('handoff',customerIdOf(item)));
+           if(epoch===this.epoch&&this.status==='online'&&(!businessBefore||sameBusiness(businessBefore,await getBusiness(this.ctx.storage)))&&!(latestHandoff?.status==='handling'&&latestHandoff.paused!==false)){
+            await this.trackedSend(sock,jid,'bot',id=>sock.relayMessage(jid,navigation.content,{messageId:id,additionalNodes:[navigation.bizNode]}));
+            await this.log('catalog_navigation_submitted');
+           }
+          }catch{await this.log('catalog_navigation_failed')}
+         }await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
        if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
