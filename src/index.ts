@@ -12,7 +12,7 @@ import {authStore} from './auth.ts';
 import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,type Outgoing,type DeliveryState} from './stability.ts';
-import {commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type Order,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
+import {expireInvoicePage,commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type Order,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
@@ -454,7 +454,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
  }
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy'){if(this.lastHandoffRecoveryAt===undefined||Date.now()-this.lastHandoffRecoveryAt>=10*60_000)await this.recoverHandoffs(this.epoch);await this.followupCron()}return json({result})}
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{if(await this.ctx.storage.get<boolean>('enabled')&&(await this.ctx.storage.get<{expiryHours?:number}>('ec:payment'))?.expiryHours)await expireInvoicePage(this.ctx.storage)}catch{await this.log('invoice_expiry_scan_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy'){if(this.lastHandoffRecoveryAt===undefined||Date.now()-this.lastHandoffRecoveryAt>=10*60_000)await this.recoverHandoffs(this.epoch);await this.followupCron()}return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
