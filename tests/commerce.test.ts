@@ -311,6 +311,15 @@ test('saved FAQ can be read back and answered verbatim without Gemini, even when
  let requests=0;
  const result=await salesReply(asDB(db),{id:'test',jid:'123@lid',text:'jasa wa blast',receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},[],undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
  assert.equal(result,items[0].answer);assert.equal(requests,0);
+ for(const text of ['ada jasa wablast','ada jasa WA Blast?','jasa WA-Blast','apakah menyediakan jasa wablast?']){
+  const photos:CatalogPhoto[]=[];
+  const reply=await salesReply(asDB(db),{id:'test',jid:'123@lid',text,receivedAt:Date.now()},{GEMINI_API_KEY:'synthetic'},photos,undefined,(async()=>{requests++;throw Error('not needed')}) as typeof fetch);
+  assert.equal(reply,items[0].answer);assert.equal(photos.length,0);
+ }
+ assert.equal(requests,0);
+ assert.equal(findFaq(items,'jasa wa lain'),undefined);
+ assert.equal(findFaq(items,'jasa wablasting'),undefined);
+ assert.equal(findFaq(items,'KATALOG'),undefined);
 });
 
 test('catalog miss uses Gemini-selected tone in one intent request and offers only real next steps',async()=>{
