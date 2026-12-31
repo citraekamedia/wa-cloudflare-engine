@@ -1,0 +1,8 @@
+// Read-only guidance; no probes, credential access or automatic repair.
+export type DiagnosticInput={status:string;enabled:boolean;loginRequired:boolean;resetPending:boolean;lastWatchdogAt:number|null;cleanupPending?:boolean};
+export function systemDiagnostics(s:DiagnosticInput,now=Date.now()){
+ const connection=s.resetPending?{level:'warning',message:'Reset belum selesai. Periksa status pemulihan sesi.'}:s.loginRequired?{level:'warning',message:'Login ulang diperlukan. Buka Perangkat untuk memindai QR.'}:!s.enabled?{level:'info',message:'Sesi dinonaktifkan. Hubungkan melalui menu Perangkat bila diperlukan.'}:s.status==='online'?{level:'ok',message:'WhatsApp terhubung; status ini bukan bukti pesan terkirim.'}:s.status==='qr'?{level:'warning',message:'Pindai QR dari menu Perangkat.'}:s.status==='blocked'||s.status==='error'?{level:'warning',message:'Periksa kode gangguan dan log diagnostik sebelum tindakan manual.'}:{level:'info',message:'Koneksi belum online. Periksa status pemulihan dan log.'};
+ const age=s.lastWatchdogAt===null?null:Math.max(0,now-s.lastWatchdogAt);
+ const watchdog=age===null?{level:'info',message:'Belum ada observasi watchdog pada instance ini.'}:age>300000?{level:'warning',message:'Observasi watchdog lebih dari 5 menit. Periksa trigger dan log Cloudflare.'}:{level:'ok',message:'Watchdog teramati dalam 5 menit terakhir.'};
+ return {connection,watchdog,cleanup:{level:s.cleanupPending?'warning':'info',message:s.cleanupPending?'Pembersihan sesi lama belum selesai; periksa status di Perangkat.':'Tidak ada pembersihan sesi tertunda yang dilaporkan.'},production:{level:'info',message:'Kesehatan lokal bukan verifikasi deployment, kuota aktual, atau delivery WhatsApp.'}};
+}

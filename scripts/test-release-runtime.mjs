@@ -26,7 +26,7 @@ try{
  const wrong=await mf.dispatchFetch('http://example.test/status',{headers:{Authorization:'Bearer '+token.slice(0,-1)+'x'}});assert.equal(wrong.status,401);await wrong.body?.cancel();assert.equal(denied.headers.get('Cache-Control'),'no-store');assert.equal(denied.headers.get('X-Frame-Options'),'DENY');
  const publicPage=await req('/',{auth:false});assert.match(publicPage.headers.get('Content-Security-Policy')??'',/script-src 'self'/);assert.equal(publicPage.headers.get('X-Content-Type-Options'),'nosniff');
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.9.6');assert.equal(s.status,'offline');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);assert.equal(s.resourceEstimate.actualUsage,null);assert.equal(s.resourceEstimate.continuousGBSeconds,11059.2);
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.6');assert.equal(s.status,'offline');assert.equal(s.diagnosticSummary.connection.level,'info');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);assert.equal(s.resourceEstimate.actualUsage,null);assert.equal(s.resourceEstimate.continuousGBSeconds,11059.2);
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
  assert.match(await(await req('/',{auth:false})).text(),/WA Chatbot AI Sales Assistant/);
