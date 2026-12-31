@@ -457,6 +457,7 @@ test('AI sales instructions persist, old clients preserve them, provider gets bo
  assert.match(reply??'',/Menjawab chat pelanggan/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|lunas|Rp 1/);assert.match(await salesReply(store,{...item,text:'lisensinya?'})??'',/Lifetime/);
  assert.equal((await call(db,'orders')).data.items.length,0);
  assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu[\s\S]*Menunggu Admin[\s\S]*BOT/);
+ assert.match(await salesReply(store,{...item,text:'Halo'})??'',/Menunggu Admin/);
  assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
 });
 test('digital sales buttons and natural purchase prepare a single quote, never order automatically',async()=>{
