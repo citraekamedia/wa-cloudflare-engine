@@ -10,3 +10,6 @@ secrets.json
 
 # Local generated dedicated-client config drafts
 wrangler.wa-client-*.jsonc
+
+# Local operator evidence; never include secrets
+release-evidence.json

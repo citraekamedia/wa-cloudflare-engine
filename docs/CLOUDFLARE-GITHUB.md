@@ -69,3 +69,6 @@ Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan dep
 - Offline preflight validates reviewed master config and generates a dedicated client configuration under a new name only; no account or resource provisioning. See [Dedicated Client](DEDICATED-CLIENT.md).
 - Readiness HTTP smoke is now GET-only, rejects redirects and non-loopback HTTP, verifies auth and optional target version, and does not call probe or send. Runtime initialization can still consume quota; no live smoke was run for this audit.
 - Latest observed preview on `a6e6f71` failed; main `04d07e6` remains unchanged. Original Cloudflare log, live account/plan/usage and 72-hour verification remain required. No preview configuration changed.
+
+## Stage 11 — release gate dan recovery
+Lihat [Release Gate & Deployment Recovery](RELEASE-GATE.md) untuk bukti build, triage aman, inventaris distribusi dan checklist NO-GO. CI hanya verifikasi; tidak ada perubahan pengaturan Cloudflare.
