@@ -398,7 +398,7 @@ test('custom catalog replies persist and override stock-safe miss wording; old A
 
 test('digital metadata and unlimited stock survive editing, checkout and cancellation',async()=>{
  const db=new MockStore(),store=asDB(db);
- const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo'})).data;
+ const p=(await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',platform:'Web',license:'Lifetime',delivery:'Admin mengirim akses',demoUrl:'https://example.com/demo',landingPageUrl:'https://example.com/info',checkoutUrl:'https://example.com/buy?ref=abc'})).data;
  assert.equal(p.unlimitedStock,true);assert.equal(p.digitalType,'Software');
  const c=(await call(db,'customers','POST',{name:'Uji',phone:'6281234567890'})).data;
  await call(db,'carts/'+c.id,'PUT',{items:[{productId:p.id,quantity:2}]});
@@ -408,10 +408,11 @@ test('digital metadata and unlimited stock survive editing, checkout and cancell
  await call(db,'products/'+p.id,'PUT',{price:300000,unlimitedStock:false,stock:4});
  await call(db,'orders/'+result.data.id+'/status','PUT',{status:'cancelled'});
  const updated=(await call(db,'products/'+p.id)).data;
- assert.equal(updated.stock,4);assert.equal(updated.license,'Lifetime');assert.equal(updated.demoUrl,'https://example.com/demo');
+ assert.equal(updated.stock,4);assert.equal(updated.license,'Lifetime');assert.equal(updated.demoUrl,'https://example.com/demo');assert.equal(updated.landingPageUrl,'https://example.com/info');assert.equal(updated.checkoutUrl,'https://example.com/buy?ref=abc');
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,unlimitedStock:'true'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,digitalType:'bad'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'javascript:alert(1)'})).status,400);
+ for(const field of ['landingPageUrl','checkoutUrl'])assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,[field]:'http://example.com'})).status,400);
  assert.equal((await call(db,'products','POST',{name:'Bad',price:1,stock:0,demoUrl:'https://user:password@example.com'})).status,400);
 });
 test('digital catalog includes unlimited products, demo selection, metadata and media without shipping',async()=>{
