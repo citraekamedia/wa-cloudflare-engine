@@ -64,3 +64,8 @@ Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan dep
 - Session: read-only status cannot present Online when outbound transport is lost. Existing cron/alarm, retry budget, session generation, auth persistence, binding and migration unchanged. Auth remains durable; at-rest encryption beyond platform storage was not introduced or independently verified.
 - The old one-time test invoice cleanup is retired from candidate code: no pending maintenance is executed and existing rows and marker are untouched. Ordinary authorized invoice expiry and explicit user actions are unchanged.
 - Gate: keep #25 draft; no production merge/deploy/reset, no live credential access, no paid service. Obtain Cloudflare preview failure log, verify production version/usage and separately validate the real connection and 72-hour observation on authorized test account before release. No live 72-hour result is claimed.
+
+## Stage 7 — deployment readiness (2026-12-31)
+- Offline preflight validates reviewed master config and generates a dedicated client configuration under a new name only; no account or resource provisioning. See [Dedicated Client](DEDICATED-CLIENT.md).
+- Readiness HTTP smoke is now GET-only, rejects redirects and non-loopback HTTP, verifies auth and optional target version, and does not call probe or send. Runtime initialization can still consume quota; no live smoke was run for this audit.
+- Latest observed preview on `a6e6f71` failed; main `04d07e6` remains unchanged. Original Cloudflare log, live account/plan/usage and 72-hour verification remain required. No preview configuration changed.

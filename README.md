@@ -57,7 +57,7 @@ set WA_ENGINE_URL=http://127.0.0.1:8787
 set WA_ENGINE_TOKEN=token_acak_anda
 npm run smoke
 ```
-Smoke tidak mencoba koneksi WhatsApp. Untuk uji online dengan nomor cadangan milik sendiri:
+Smoke readiness hanya GET status/health dan uji akses internal; tidak menjalankan probe storage atau kirim pesan. Untuk uji online dengan nomor cadangan milik sendiri:
 ```cmd
 curl -X POST "%WA_ENGINE_URL%/start" -H "Authorization: Bearer %WA_ENGINE_TOKEN%"
 curl "%WA_ENGINE_URL%/status" -H "Authorization: Bearer %WA_ENGINE_TOKEN%"
@@ -74,7 +74,9 @@ Ganti nomor placeholder dengan nomor uji yang berizin dalam format internasional
 
 ## Deployment melalui GitHub dan Cloudflare Workers Builds
 
-Lihat [panduan deployment GitHub](docs/CLOUDFLARE-GITHUB.md). Tidak dibutuhkan GitHub Actions. Setup akun dan deploy aktual hanya setelah akun Free diverifikasi.
+Lihat [panduan deployment GitHub](docs/CLOUDFLARE-GITHUB.md). GitHub Actions memverifikasi kandidat, tidak melakukan deploy. Setup akun dan deploy aktual hanya setelah akun Free dan gate rilis diverifikasi.
+
+Untuk salinan dedicated per klien, gunakan [Master Template & preflight offline](docs/DEDICATED-CLIENT.md). Jangan menyalin data/session master atau menghubungkan pipeline klien ke produksi master.
 
 ## Deploy manual ke akun Free (opsional setelah smoke berhasil)
 Pastikan Anda menggunakan Workers Free dan tidak mengaktifkan add-on berbayar. Proyek memakai satu namespace SQLite. Pastikan nama Worker belum dipakai; jika sudah ubah nama di wrangler.jsonc. Proyek sudah pernah di-deploy; jangan membuat salinan tambahan.
