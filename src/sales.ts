@@ -1,3 +1,4 @@
+import {effectivePrice} from './pricing.ts';
 import {MODULES,getBusiness,isDirectModule,visibleProduct,visibleProductPage,checkoutEnabled,cartModule,purchasable,productModule,productPrice,catalogKey,faqKey,memoryCustomer,correctRevision,sameBusiness,moduleDetails,type BusinessSettings,type ModuleId} from './business-modules.ts';
 import {followCommand} from './followup.ts';
 import {type Customer,crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
@@ -46,7 +47,7 @@ function productAnswer(p:Product,field:ProductField,bot:Bot,excerpt?:string){
  const missing='Informasi ini belum tercantum di katalog. Kakak bisa bertanya kepada admin.';
  switch(field){
  case 'description':return p.description.trim()?intro+p.name+':\n'+(excerpt&&p.description.split(/(?<=[.!?])\s+|\n+/u).some(line=>line.trim()===excerpt)?excerpt:p.description.trim()):intro+p.name+'. '+missing;
- case 'price':return p.priceMode==='ask'||p.priceMode==='from'||productModule(p)==='finance'?intro+p.name+' — '+productPrice(p)+'.':intro+'Harga '+p.name+' adalah '+money(p.price)+'.';
+ case 'price':return p.priceMode==='ask'||p.priceMode==='from'||productModule(p)==='finance'?intro+p.name+' — '+productPrice(p)+'.':intro+'Harga '+p.name+' adalah '+productPrice(p)+'.';
  case 'details':return intro+p.name+':\n'+(digitalDetails(p)||missing);
  case 'license':return p.license?.trim()?intro+'Lisensi '+p.name+': '+p.license.trim()+'.':intro+p.name+'. '+missing;
  case 'platform':return p.platform?.trim()?intro+'Platform '+p.name+': '+p.platform.trim()+'.':intro+p.name+'. '+missing;
@@ -56,7 +57,7 @@ function productAnswer(p:Product,field:ProductField,bot:Bot,excerpt?:string){
  }
 }
 function productProfile(p:Product):ProductProfile{
- return {name:p.name,description:p.description,price:p.priceMode==='ask'?undefined:p.price,priceLabel:productPrice(p),details:moduleDetails(p),category:p.category,digitalType:p.digitalType,license:p.license,platform:p.platform,delivery:p.delivery,availability:availabilityLabel(p)};
+ return {name:p.name,description:p.description,price:p.priceMode==='ask'?undefined:effectivePrice(p),priceLabel:productPrice(p),details:moduleDetails(p),category:p.category,digitalType:p.digitalType,license:p.license,platform:p.platform,delivery:p.delivery,availability:availabilityLabel(p)};
 }
 
 const productCategory=(p:Product)=>p.category?.trim()||"Lainnya";
