@@ -361,8 +361,8 @@ export async function chatbotReply(db:DB,text:string):Promise<string|undefined>{
  const input=text.trim().toLowerCase();
  if(['halo','hai','hi','menu','start'].includes(input))return bot.welcome;
  if(['katalog','produk','catalog'].includes(input)){
-  const cfg=await getBusiness(db),rows=await productPage(db,cfg.activeModule,50);
-  const products=[...rows.values()].filter(p=>inModule(p,cfg.activeModule)&&productAvailable(p)).slice(0,10);
+  const cfg=await getBusiness(db),rows=await visibleProductPage(db,cfg,50);
+  const products=[...rows.values()].filter(p=>visibleProduct(p,cfg)&&productAvailable(p)).slice(0,10);
   return products.length?('Katalog produk:\n'+products.map(p=>p.name+' — '+productPrice(p)).join('\n')).slice(0,2000):'Belum ada produk tersedia.';
  }
  return bot.fallback||undefined;

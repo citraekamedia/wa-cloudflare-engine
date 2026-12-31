@@ -1,6 +1,6 @@
 import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
-import {getBusiness,sameBusiness,correctRevision} from './business-modules.ts';
+import {getBusiness,sameBusiness,correctRevision,ensureUnifiedCatalog} from './business-modules.ts';
 import {followCommand,followupEnabled,cancelFollowupMediaActivity,followupIncoming,runFollowupTick,scheduleFollowup} from './followup.ts';
 import {recordCrmOutgoing} from './crm.ts';
 import makeWASocket,{initAuthCreds,generateMessageIDV2,type WASocket} from '@whiskeysockets/baileys';
@@ -64,7 +64,7 @@ export class WhatsAppSession {
  private lastHandoffRecoveryAt?:number;
  private followupRunning=false;
  private operation:Promise<unknown>=Promise.resolve();
- constructor(private ctx:DurableObjectState,private env:Env){}
+ constructor(private ctx:DurableObjectState,private env:Env){ctx.blockConcurrencyWhile(async()=>{await ensureUnifiedCatalog(ctx.storage)})}
  private track(task:Promise<unknown>){
   this.ctx.waitUntil(task.catch(()=>this.log('background_task_failed')));
  }
@@ -480,7 +480,7 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
    return dataManagement(req,this.ctx.storage);
   });
   if(path==='/api/v1/analytics'&&req.method==='GET')return analyticsResponse(req,this.ctx.storage);
-  if(path==='/api/v1/business-module'&&req.method==='PUT')return this.serial(()=>commerceRequest(req,this.ctx.storage));
+  if(path==='/api/v1/business-module'&&req.method==='PUT')return json({error:'Katalog semua jenis selalu aktif. Pilih jenis saat menambah produk.'},409);
   if(path.startsWith('/api/v1/')){
    // Serialize order changes and notification attempts, not unrelated reads.
    if((/^\/api\/v1\/orders\/[^/]+\/(?:status|notify|confirm-notice)$/.test(path)||path==='/api/v1/handoff-settings/test'||/^\/api\/v1\/handoffs\/[^/]+\/(?:takeover|notify|reply)$/.test(path))&&['PUT','POST'].includes(req.method))return this.serial(()=>commerceRequest(req,this.ctx.storage,(jid,text)=>this.sendBusinessNotice(jid,text,path.includes('/handoff')?'handoff_notice':'order_notice')));

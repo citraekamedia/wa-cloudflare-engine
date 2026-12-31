@@ -516,7 +516,7 @@ test('category carousel pagination spans all matching records, keeps each page b
   const choices:CatalogPhoto[]=[];
   const reply=await salesReply(store,{...item,text:page===0?'KATEGORI Software':'LANJUT'},{},choices);
   assert.ok(choices.length<=5);assert.doesNotMatch(reply??'',/15 menit|Ebook|long description/);
-  for(const choice of choices){assert.ok(!seen.has(choice.productId));seen.add(choice.productId);assert.doesNotMatch((await nextCatalogImage(store,choice))?.caption??'',/Kategori:/)}
+  for(const choice of choices){assert.ok(!seen.has(choice.productId));seen.add(choice.productId);assert.match((await nextCatalogImage(store,choice))?.caption??'',/Kategori: Software/)}
   if(page===0){oldToken=choices[0].selectionToken;const selection=await store.get<any>('ec:selection:lid-123');assert.ok(selection.expiresAt>Date.now()+23*60*60_000)}
   if(page===1)assert.match(await salesReply(store,{...item,text:'waec:detail:'+oldToken+':1'})??'',/Pilihan tidak tersedia/);
  }
