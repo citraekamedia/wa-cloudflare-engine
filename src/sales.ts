@@ -122,8 +122,8 @@ async function catalog(db:DB,id:string,bot:Bot,cfg:BusinessSettings,page:Catalog
  const token=crypto.randomUUID().replaceAll('-','');
  await db.delete(key('product-focus',id));
  await db.put(key('selection',id),{moduleRevision:cfg.revision,ids:shown.map(p=>p.id),expiresAt:Date.now()+SELECTION_TTL,token,page,nextCursor} satisfies Selection);
- // A mixed page falls back to text rather than hiding products without images.
- if(images&&shown.length&&shown.every(p=>p.hasImage))photos.push(...shown.map((p,i)=>({productId:p.id,number:i+1,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p)),...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:!!nextCursor&&i===shown.length-1})));
+ // Carousel pages retain every product; missing media gets a labelled placeholder.
+ if(images&&shown.length&&(carousel||shown.every(p=>p.hasImage)))photos.push(...shown.map((p,i)=>({productId:p.id,number:i+1,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p)),...(!forcePhotos?{selectionToken:token,carousel,salesCard:true,hasDemo:!!p.demoUrl}:{}),more:!!nextCursor&&i===shown.length-1})));
  if(!shown.length){
   if(nextCursor)return 'Belum menemukan pilihan di bagian ini, Kak. Ketik LANJUT untuk melihat produk lainnya.';
   if(cursor)return 'Itu semua pilihan yang tersedia, Kak. Ketik KATEGORI atau KATALOG untuk melihat pilihan lain.';

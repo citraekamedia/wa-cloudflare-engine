@@ -527,11 +527,12 @@ test('category carousel pagination spans all matching records, keeps each page b
  const next:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATEGORI Ebook'},{},next);assert.equal(next.length,5);assert.ok(next.every(p=>Number(p.productId)>=103));
  const ebooks:CatalogPhoto[]=[];await salesReply(store,{...item,text:'LANJUT'},{},ebooks);assert.equal(ebooks.length,2);assert.ok(ebooks.every(p=>Number(p.productId)>=108));
 });
-test('mixed photo page falls back to text without hiding a product',async()=>{
+test('mixed photo page retains carousel with labelled placeholders',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'mixed',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
  for(const [id,hasImage] of [['a',true],['b',false]] as const)await store.put('ec:product:'+id,{id,name:'Produk '+id,description:'',category:'Software',price:1,stock:1,active:true,hasImage,updatedAt:1});
- const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,0);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
+ const photos:CatalogPhoto[]=[];const text=await salesReply(store,item,{},photos);assert.equal(photos.length,2);assert.match(text??'',/Produk a/);assert.match(text??'',/Produk b/);
+ for(const choice of photos){const media=await nextCatalogImage(store,choice);assert.ok(media);assert.match(media.caption,/Foto belum tersedia/);assert.ok(media.image.length>100);}
 });
 
 test('product knowledge answers selected features without Gemini, tracks fresh edits and never sends media or orders',async()=>{
