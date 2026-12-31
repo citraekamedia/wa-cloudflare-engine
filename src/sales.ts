@@ -145,7 +145,13 @@ async function listCategories(db:DB,cfg:BusinessSettings){
  const labels=[...categories.values()].sort((a,b)=>a.localeCompare(b,'id'));
  if(!labels.length)return 'Belum ada kategori produk yang tersedia, Kak. Ketik KATALOG atau ADMIN.';
  const listed=labels.slice(0,15);
- return 'Kategori produk:\n'+listed.map(label=>'• '+label).join('\n')+'\n\nKetik KATEGORI diikuti nama kategori, misalnya KATEGORI '+listed[0]+'.'+(labels.length>15||rows.size>100?'\nKategori lainnya bisa dicari langsung dengan nama kategori.':'');
+ const icon=(label:string)=>{
+  const key=norm(label);
+  const groups:[RegExp,string][]=[[/chatbot|\bai\b/,'🤖'],[/mobil|otomotif|dealer/,'🚘'],[/pelatihan|kursus|edukasi|pendidikan/,'🎓'],[/propert[yi]|rumah/,'🏡'],[/resto|restaurant|restoran|kuliner|makanan/,'🍽️'],[/salon|kecantikan|barber/,'💇'],[/klinik|apotek|kesehatan/,'🏥'],[/digital/,'💻'],[/retail|ritel/,'🛍️'],[/finance|keuangan/,'💰']];
+  return groups.find(([pattern])=>pattern.test(key))?.[1]??'📁';
+ };
+ const separator='━━━━━━━━━━━━━━━━━';
+ return '*📂 KATEGORI PRODUK*\n\n'+separator+'\n'+listed.map(label=>icon(label)+' '+label).join('\n')+'\n'+separator+'\n\n🔎 Ketik *KATEGORI [nama kategori]*\nContoh: _KATEGORI '+listed[0]+'_'+(labels.length>15||rows.size>100?'\nKategori lainnya bisa dicari langsung dengan nama kategori.':'');
 }
 function invoiceText(order:Order){
  const i=order.invoice!;
