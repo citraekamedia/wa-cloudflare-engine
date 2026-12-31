@@ -1,5 +1,5 @@
 import {secureResponse,validBearer} from './request-security.ts';
-import {HEALTH_KEY,observeHealth,healthSummary,type HealthHistory} from './health-monitor.ts';
+import {HEALTH_KEY,observeHealth,healthSummary,resourceEstimate,type HealthHistory} from './health-monitor.ts';
 import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
 import {getBusiness,sameBusiness,correctRevision,ensureUnifiedCatalog} from './business-modules.ts';
@@ -61,6 +61,7 @@ export class WhatsAppSession {
  private connectingSince?:number;
  private mediaBusy=false;
  private savings=runtimeSavings();
+ private healthAndResource(history:HealthHistory|undefined){const now=Date.now();return {health:healthSummary(history,now),resourceEstimate:resourceEstimate(history,now)}}
  private diagnostics=new DiagnosticLimiter();
  private conversations=new KeyedSerial();
  private lastHandoffRecoveryAt?:number;
@@ -397,7 +398,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.9.6',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},health:healthSummary(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY),Date.now())};
+  return {backendVersion:'0.9.6',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  // One-time, explicitly authorized cleanup of the five completed test invoices.

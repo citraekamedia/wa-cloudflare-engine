@@ -1,3 +1,4 @@
+import {FREE_BUDGET,estimatedDuration} from './policy.ts';
 // Two-minute watchdog observations, not continuous uptime. Missing slots remain unknown.
 // A compact bounded record survives instance eviction and deployment.
 export const HEALTH_KEY='wa-health:v1';
@@ -22,4 +23,12 @@ export function healthSummary(old:HealthHistory|undefined,now:number){
   const observed=online+offline+disabled;
   return [String(days),{online,offline,disabled,unknown:Math.max(0,expected-observed),observed,expected,onlinePercent:online+offline?100*online/(online+offline):null}];
  }));
+}
+
+// Scenario, not billed usage: a single always-active 128 MB object and a
+// rolling 24-hour online sample proxy. Missing/offline slots may still bill.
+export function resourceEstimate(history:HealthHistory|undefined,now:number){
+ const day=healthSummary(history,now)['1'];
+ const continuous=estimatedDuration(24),onlineSample=estimatedDuration(day.online/30);
+ return {dailyDurationBudget:FREE_BUDGET,continuousGBSeconds:continuous,continuousPercent:100*continuous/FREE_BUDGET,onlineSampleGBSeconds:onlineSample,observed:day.observed,expected:day.expected,actualUsage:null,window:'rolling_24h',model:'single_object_128mb'};
 }
