@@ -41,10 +41,22 @@ export default {
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
   if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
-  if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
+  if(typeof env.API_TOKEN!=='string'||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
+  // Admin authentication must not start or read the session Durable Object.
+  if(url.pathname==='/api/v1/auth/check')return secureResponse(req.method==='GET'?json({authenticated:true}):json({error:'Method not allowed'},405));
   if(Date.now()<quotaCooldownUntil)return secureResponse(quotaResponse());
-  try{return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req))}catch(e){if(quotaBlocked(e))return secureResponse(quotaResponse());throw e}
+  const statusRead=req.method==='GET'&&(url.pathname==='/status'||url.pathname==='/api/v1/overview');
+  try{
+   if(!env.SESSION&&statusRead)return secureResponse(json({error:'SESSION binding unavailable',code:'SESSION_BINDING_UNAVAILABLE'},503));
+   const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req);
+   if(statusRead&&response.status>=500){await response.body?.cancel().catch(()=>{});return secureResponse(json({error:'Session service unavailable; check Worker logs and Free usage',code:'SESSION_UNAVAILABLE'},503))}
+   return secureResponse(response);
+  }catch(e){
+   if(quotaBlocked(e))return secureResponse(quotaResponse());
+   if(statusRead){console.warn('session_status_unavailable');return secureResponse(json({error:'Session service unavailable; check Worker logs and Free usage',code:'SESSION_UNAVAILABLE'},503))}
+   throw e;
+  }
  },
  async scheduled(_controller:ScheduledController,env:Env){
   // Internal stub only; public fetch rejects this route before authentication.

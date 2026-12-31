@@ -10,7 +10,7 @@ const master=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url
 test('reviewed Free-oriented master shape contains a single SQLite DO and no account or paid resource binding',()=>{
  assert.equal(validateMasterConfig(master),true);
  for(const change of [
-  {account_id:'unexpected'}, {vars:{API_TOKEN:'synthetic'}}, {r2_buckets:[{binding:'R2'}]},
+  {observability:{...master.observability,logs:{...master.observability.logs,head_sampling_rate:1}}}, {account_id:'unexpected'}, {vars:{API_TOKEN:'synthetic'}}, {r2_buckets:[{binding:'R2'}]},
   {env:{production:{name:'other'}}}, {durable_objects:{...master.durable_objects,bindings:[...master.durable_objects.bindings,{name:'OTHER',class_name:'Other'}]}},
   {migrations:[{tag:'v1',new_classes:['WhatsAppSession']}]}, {triggers:{crons:['* * * * *']}}
  ])assert.throws(()=>validateMasterConfig({...master,...change}),/baseline/);

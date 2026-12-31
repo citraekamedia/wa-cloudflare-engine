@@ -639,3 +639,17 @@ test('public dashboard branding renders safe client labels and preserves securit
  assert.equal(await dashboardResponse('/',{...brand,name:'<script>alert(1)</script>'})!.text(),base);
  assert.equal(await dashboardResponse('/dashboard.js',brand)!.text(),dashboardJs);
 });
+
+
+test('login authenticates independently of session storage, with 404-only legacy fallback',async()=>{
+ const calls:string[]=[];let authResponse=Response.json({authenticated:true});let oldStatus=Response.json({status:'offline'});const el={addEventListener(){},textContent:'',className:''};
+ const ctx={document:{getElementById:()=>el,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{if(path==='/health')return Response.json({ok:true});calls.push(path);return path==='/api/v1/auth/check'?authResponse:oldStatus}};
+ const ui=runInNewContext(dashboardJs+'\n;({verifyAdminLogin,api,awaitSync:()=>{loginAwaitingSync=true},synced:()=>syncSucceeded("")})',ctx);
+ await ui.verifyAdminLogin();assert.deepEqual(calls,['/api/v1/auth/check']);
+ authResponse=Response.json({error:'Unauthorized'},{status:401});await assert.rejects(ui.verifyAdminLogin(),/Unauthorized/);assert.equal(calls.includes('/status'),false);
+ authResponse=Response.json({error:'Service unavailable'},{status:503});await assert.rejects(ui.verifyAdminLogin(),/Service unavailable/);assert.equal(calls.includes('/status'),false);
+ authResponse=Response.json({authenticated:false});await assert.rejects(ui.verifyAdminLogin(),/Respons autentikasi/);
+ authResponse=Response.json({error:'Not found'},{status:404});await ui.verifyAdminLogin();assert.equal(calls.at(-1),'/status');
+ ui.awaitSync();const count=calls.length;await assert.rejects(ui.api('/send','POST',{}),/belum terverifikasi/);assert.equal(calls.length,count);
+ ui.synced();oldStatus=Response.json({ok:true});await ui.api('/send','POST',{});assert.equal(calls.at(-1),'/send');
+});
