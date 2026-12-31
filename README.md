@@ -1,8 +1,22 @@
-# WA Cloudflare Engine v0.9.5 — experimental
-Proof of concept untuk satu akun WhatsApp milik pengguna, berbasis Baileys 7.3.1 (MIT), TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak memakai Containers, VPS, Cloud API, Vercel, Neon atau D1. Belum production-ready; koneksi WhatsApp nyata sebelumnya berhasil diuji oleh pengguna pada v0.2.0, tetapi stabilitas v0.2.1 belum diuji di produksi. Sesuaikan penggunaan dengan ketentuan WhatsApp dan persetujuan penerima. Tidak ada fitur blast.
+# WA Chatbot AI Sales Assistant v0.9.6
 
-## v0.9.5 — Multi-Purpose Business Catalog
-Pilih satu modul aktif di menu **Katalog & Modul**: Digital, Retail, Properti, Dealer, Finance, Jasa, atau Umum. Katalog setiap modul memiliki kolom dan alur transaksi/konsultasi tersendiri; produk lama tetap termasuk Digital. FAQ dipisahkan per modul. Gunakan [panduan modul bisnis](docs/BUSINESS-MODULES.md) untuk konfigurasi, pengujian dan batasan. Tidak ada migration baru, perubahan dependency, layanan berbayar atau reset WhatsApp.
+Stability & Reliability — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
+
+## v0.9.6 — Stability & Reliability
+- Semua jenis produk aktif dapat muncul di katalog; jenis produk pada editor tidak membatasi katalog pelanggan.
+- Monitoring kesehatan persisten dengan sampel dua menit dan cakupan 1/7/30 hari; bukan uptime kontinu.
+- Delivery tracking AI, media dan notifikasi bisnis; submitted bukan bukti delivery. Tidak mengirim ulang hasil yang tidak pasti.
+- Recovery notifikasi yang pasti belum dikirim, dengan batas percobaan dan cursor persisten.
+- Pencarian katalog lintas halaman (maksimal lima halaman per permintaan) dan fallback lokal saat Gemini tidak tersedia.
+- Masa berlaku invoice baru opsional 0–168 jam, default 0; stok dikembalikan secara atomik, laporan pembayaran terlambat tetap dicatat tanpa mengaktifkan kembali invoice.
+- CI mencakup unit, typecheck, dry-run build, dan full-worker local runtime.
+
+## Verifikasi sebelum produksi
+1. Pastikan CI main hijau dan deployment Cloudflare sesuai commit.
+2. Periksa /health dan backendVersion /status sama-sama 0.9.6.
+3. Periksa WhatsApp online dan watchdog tanpa mereset sesi; uji pesan hanya ke nomor uji berizin.
+4. Uji katalog, keranjang, invoice dan handoff dengan data uji terisolasi; jangan gunakan pembayaran nyata untuk smoke test.
+5. Amati stabilitas selama 72 jam; cek log dan kuota Free. Jangan klaim uptime kontinu dari sampel.
 
 ## Ecommerce Backend Preview
 Dokumentasi [API v1 ecommerce](docs/ECOMMERCE-API.md): produk, pelanggan, keranjang, pesanan, chatbot opt-in dan event/webhook. Penyimpanan SQLite Durable Object yang sudah tersedia; belum ada binding D1. Backend-only, UI yang ada tetap dashboard pengujian teknis.
