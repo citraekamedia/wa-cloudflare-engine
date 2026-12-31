@@ -75,12 +75,15 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
  const input=norm(text),words=new Set(tokenize(input));
  if(/\b(?:bayar|pembayaran|transfer|checkout|konfirmasi|batalkan|hapus|tambah|pesan|order|ongkir|pengiriman|lokasi|alamat|jam buka)\b/.test(input))return;
  const broad=/\b(?:rekomendasi|saran|pilihan|alternatif|menu lain(?:nya)?|produk lain(?:nya)?|makanan lain(?:nya)?)\b/.test(input);
- const shopping=broad||/\b(?:ada|harga|berapa|jual|punya|stok|detail|foto|lihat)\b/.test(input);
+ const shopping=broad||/\b(?:ada|adakah|harga|berapa|jual|punya|stok|detail|foto|lihat|cari)\b/.test(input);
  if(!shopping)return;
  const active=products.filter(p=>productAvailable(p));
  const matches=(label:string)=>{const terms=tokenize(label);return terms.length>0&&terms.every(t=>words.has(t))};
  const labels=active.flatMap(p=>[p.name,p.category??'',p.digitalType??'']).filter(matches).sort((a,b)=>b.length-a.length);
  if(labels.length)return labels[0];
+ // Explicit shopping wording can provide a literal query even when the first inventory page has no match.
+ const literal=/^(?:apakah\s+)?(?:ada(?:kah)?|jual|punya|lihat|cari)\s+(?:produk\s+)?(.{2,100}?)(?:\s+(?:nggak|gak|tidak|kak|dong|ya))?[?!.]*$/.exec(input);
+ if(literal&&!broad&&tokenize(literal[1]).length)return literal[1];
  if(broad&&active.length)return ''; // broad request, show actual available products, not a fictitious category
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
@@ -104,9 +107,15 @@ async function catalog(db:DB,id:string,bot:Bot,cfg:BusinessSettings,page:Catalog
  const {query,category,forcePhotos,forceText,cursor}=page;
  // Cursor traversal has no fixed total product count. Each request scans at
  // most 101 records and plans up to three images, never an unlimited upload.
- const rows=await visibleProductPage(db,cfg,101,cursor);
- const pairs=[...rows],batch=pairs.slice(0,100),products=batch.map(([,p])=>p).filter(p=>visibleProduct(p,cfg));
- const matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
+ // Skip empty filtered pages within a bounded scan; preserve the cursor when the budget is exhausted.
+ let scanCursor=cursor,pairs:[string,Product][]=[],batch:[string,Product][]=[],products:Product[]=[],matches:Product[]=[];
+ for(let scan=0;scan<5;scan++){
+  pairs=[...await visibleProductPage(db,cfg,101,scanCursor)];batch=pairs.slice(0,100);
+  products=batch.map(([,p])=>p).filter(p=>visibleProduct(p,cfg));
+  matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
+  if(matches.length||pairs.length<=100||(!query&&category===undefined))break;
+  scanCursor=batch.at(-1)?.[0];
+ }
  const carousel=!!bot.catalogCarousel&&!forcePhotos;
  const images=!!bot.catalogImages&&!forceText,limit=images?(carousel?5:2):8;
  const shown=matches.slice(0,limit),last=shown.at(-1);
