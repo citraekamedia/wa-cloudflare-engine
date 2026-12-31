@@ -474,7 +474,19 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
 // Notify only the recorded private chat for this invoice, never an admin-supplied target.
 function noticeText(o:Order,status:NotifyStatus,name?:string){
  const code=o.invoice!.code,salutation='Kak'+(name?.trim()?' '+name.trim():'');
- if(status==='confirmed')return '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, '+salutation+'! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+ if(status==='confirmed'){
+  const base= '✅ *Pembayaran Terverifikasi*\n\nTerima kasih, '+salutation+'! Pembayaran invoice *'+code+'* sebesar Rp'+o.total.toLocaleString('id-ID')+' telah diverifikasi oleh admin. Pesanan Kakak akan segera diproses.';
+  const modules=new Set<ModuleId>(o.items.map(item=>{
+   const match=/^zmod-([^-]+)-/.exec(item.productId);
+   return match&&isModule(match[1])?match[1]:o.module??'digital';
+  }));
+  if(!modules.size&&o.module)modules.add(o.module);
+  const sections:string[]=[];
+  if(modules.has('retail'))sections.push('📦 *Informasi Pengiriman*\nMohon kirimkan data berikut untuk pengiriman pesanan:\n\nNama penerima:\nNomor WhatsApp:\nAlamat lengkap (jalan, nomor rumah, RT/RW):\nKelurahan/Desa:\nKecamatan:\nKota/Kabupaten:\nProvinsi:\nKode pos:\nPatokan alamat (opsional):');
+  if(modules.has('digital'))sections.push('📲 *Pengiriman Produk Digital*\nProduk digital Kakak akan dikirimkan melalui chat WhatsApp ini. Mohon ditunggu ya, Kak.');
+  if([...modules].some(m=>m!=='retail'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
+  return [base,...sections].join('\n\n');
+ }
  if(status==='processing')return 'Halo, '+salutation+'! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
  return 'Kabar baik, '+salutation+'! Pesanan *'+code+'* telah ditandai selesai oleh admin. Terima kasih telah berbelanja. Jika membutuhkan bantuan, silakan hubungi admin.';
 }
