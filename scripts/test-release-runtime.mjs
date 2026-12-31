@@ -22,7 +22,8 @@ try{
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
  assert.equal((await get('/health',{auth:false})).version,'0.9.6');
- await req('/status',{auth:false,status:401});
+ const denied=await req('/status',{auth:false,status:401});assert.equal(denied.headers.get('Cache-Control'),'no-store');assert.equal(denied.headers.get('X-Frame-Options'),'DENY');
+ const publicPage=await req('/',{auth:false});assert.match(publicPage.headers.get('Content-Security-Policy')??'',/script-src 'self'/);assert.equal(publicPage.headers.get('X-Content-Type-Options'),'nosniff');
  await req('/__internal/watchdog',{method:'POST',status:404});
  const s=await get('/status');assert.equal(s.backendVersion,'0.9.6');assert.equal(s.status,'offline');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);

@@ -1,3 +1,4 @@
+import {secureResponse} from './request-security.ts';
 import {HEALTH_KEY,observeHealth,healthSummary,type HealthHistory} from './health-monitor.ts';
 import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
@@ -30,12 +31,12 @@ type Status='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocke
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
-  if(url.pathname==='/__internal/watchdog')return json({error:'Not found'},404);
-  if(url.pathname==='/health'&&req.method==='GET')return json({ok:true,version:'0.9.6',experimental:true});
-  if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return asset;}
-  if(!env.API_TOKEN||env.API_TOKEN.length<32)return json({error:'Configure API_TOKEN (min 32 chars)'},503);
-  if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return json({error:'Unauthorized'},401);
-  return env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req);
+  if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
+  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.6',experimental:true}));
+  if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return secureResponse(asset);}
+  if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
+  if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return secureResponse(json({error:'Unauthorized'},401));
+  return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req));
  },
  async scheduled(_controller:ScheduledController,env:Env){
   // Internal stub only; public fetch rejects this route before authentication.
