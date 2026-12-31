@@ -427,3 +427,15 @@ test('manual follow-up composer sends now or schedules exact WIB date with confi
  get('fu-manual-text').value='Jadwal';get('fu-manual-mode').value='schedule';get('fu-manual-mode').listeners.change();assert.equal(get('fu-manual-date-wrap').hidden,false);const date=new Date(now+86400000+7*3600000).toISOString().slice(0,16);get('fu-manual-date').value=date;
  await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests[1].mode,'schedule');assert.equal(requests[1].dueAt,new Date(date+'+07:00').getTime());assert.match(get('fu-manual-result').textContent,/Dijadwalkan/);
 });
+
+
+test('overview failures visibly invalidate stale connection status and retain last successful sync time',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',className:'',hidden:true,disabled:false});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{calls.push(path);return Response.json({ok:true,version:'0.9.7'})}};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;let failSync=true;schedule=()=>{};refreshPanel=async()=>{if(failSync)throw Object.assign(Error('Unavailable'),{path:'/api/v1/overview',status:503});pill($('nav-status'),'WhatsApp · Online','good');pill($('session-pill'),'Online','good');$('status-stat').textContent='Online';syncSucceeded('')};({tick,action,setFail:v=>{failSync=v},failures:()=>pollFailures})`,ctx);
+ await ui.tick();assert.equal(get('nav-status').textContent,'WhatsApp · Belum terverifikasi');assert.equal(get('nav-status').className,'pill warn');assert.equal(get('session-pill').textContent,'Status belum terverifikasi');assert.equal(get('status-stat').textContent,'Belum terverifikasi');assert.equal(get('sync-state').hidden,false);assert.match(get('sync-state').textContent,/HTTP 503/);assert.match(get('sync-state').textContent,/Belum ada sinkronisasi berhasil/);assert.equal(ui.failures(),1);
+ ui.setFail(false);await ui.tick();assert.equal(ui.failures(),0);assert.equal(get('nav-status').textContent,'WhatsApp · Online');assert.equal(get('sync-state').hidden,true);
+ ui.setFail(true);await ui.action(async()=>{});assert.equal(ui.failures(),1);assert.equal(get('nav-status').className,'pill warn');assert.match(get('sync-state').textContent,/Sinkronisasi berhasil terakhir:/);assert.doesNotMatch(get('sync-state').textContent,/Belum ada sinkronisasi berhasil/);
+ assert.deepEqual(calls,['/health']); // status presentation adds no network requests
+});

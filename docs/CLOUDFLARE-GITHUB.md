@@ -27,6 +27,13 @@ Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan dep
 5. Setelah Worker pertama kali terbentuk, Settings → Variables and Secrets → Add → tipe Secret → API_TOKEN. Buat nilai 64 karakter hex secara lokal: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Masukkan sebagai runtime secret, bukan build variable, jangan tempel di GitHub atau chat. Deploy perubahan secret.
 6. Cek /health publik. Sebelum API_TOKEN tersedia, semua endpoint lain fail closed (503); setelah secret diset, tanpa token mendapatkan 401. Gunakan petunjuk smoke/QR di README.
 
+## Gate rilis dan kegagalan deployment
+- Workflow GitHub Commerce verification harus lulus: npm test, typecheck, build dry-run, dan runtime lokal terisolasi. CI lulus bukan bukti deployment Cloudflare atau koneksi WhatsApp produksi.
+- Bila komentar Cloudflare pada PR melaporkan Failed / Not deployed, jangan menyimpulkan penyebabnya hanya dari CI GitHub. Catat SHA, waktu dan tautan build, periksa log build asli, lalu identifikasi apakah kegagalan terjadi pada checkout, dependency/versi Node, patch, build, konfigurasi, kuota Free, atau deploy.
+- Jangan memaksa deploy ulang, mengubah SESSION/migration, mereset WhatsApp, mengganti secret, atau meng-upgrade plan untuk mengatasi kegagalan yang belum terdiagnosis. Preview adalah konfigurasi terpisah; nilai Disabled di atas adalah rekomendasi, bukan bukti pengaturan aktual.
+- Siapkan perubahan berikutnya dalam branch terpisah/draft PR tanpa merge ke produksi. Pertahankan gate rilis sampai penyebab deployment diketahui dan pemeriksaan aman dilaksanakan.
+- Setelah deployment terkonfirmasi cocok dengan SHA, verifikasi /health, /status (dengan token secara privat), sesi dan kuota; smoke eksternal hanya pada penerima uji berizin. Amati stabilitas 72 jam sebelum menyatakan siap komersial.
+
 ## Verifikasi
 - Cek deploy log dan bindings SESSION / WhatsAppSession SQLite.
 - Pastikan smoke (crypto, storage, status, auth) lolos.
