@@ -271,7 +271,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
  }
  if(input==='setuju ingat chat'&&bot.aiEnabled&&bot.aiMemory){await enableMemory(db,memoryId);return 'Memori AI aktif selama 30 menit. Ketik LUPA CHAT kapan saja.'}
- if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome,true,assistantName);return bot.aiEnabled?welcome:(welcome+'\n\n'+help).slice(0,2000)}
+ if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome,true,assistantName);const reply=bot.aiEnabled?welcome:(welcome+'\n\n'+help).slice(0,2000);if(bot.welcomeCatalogButton!==false&&onShoppingButtons){onShoppingButtons([{id:'waec:catalog',text:bot.welcomeCatalogLabel?.trim()||'Katalog Produk'}]);return reply+'\n\nUntuk melihat produk, pilih tombol katalog atau ketik *KATALOG*.';}return reply;}
  if(['menu','start','bantuan'].includes(input))return (await crmWelcome(db,id,bot.welcome)+'\n\n'+help).slice(0,2000);
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
