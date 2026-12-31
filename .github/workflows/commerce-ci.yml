@@ -1,9 +1,10 @@
 name: Commerce verification
 on:
   push:
-    branches: ['feature/standard-commerce-checkout', 'feature/admin-cart-dashboard']
+    branches: [main, 'feature/**', 'release/**']
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -19,3 +20,4 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run test:runtime
