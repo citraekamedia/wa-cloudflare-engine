@@ -284,7 +284,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     await tx.put('ec:handoff-test-at',now);return settings;
    });
    let outcome:Awaited<ReturnType<NoticeSender>>;
-   try{outcome=await sendNotice(cfg.adminPhone+'@s.whatsapp.net','*TES HANDOFF ADMIN*\nNotifikasi dari WA Cloudflare Engine. Ini hanya pengujian, bukan permintaan pelanggan.')}catch{outcome={state:'unknown'}}
+   try{outcome=await sendNotice(cfg.adminPhone+'@s.whatsapp.net','*TES HANDOFF ADMIN*\nNotifikasi dari WA Chatbot AI Sales Assistant. Ini hanya pengujian, bukan permintaan pelanggan.')}catch{outcome={state:'unknown'}}
    return json(outcome);
   }
   if(resource==='handoff-settings'&&!id){
@@ -567,8 +567,8 @@ export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,re
    a.state='sending';a.at=Date.now();await tx.put(k,h);
    const customer=await tx.get<Customer>(key('customer',customerId));
    const phone=customer?.phone&&validPhone(customer.phone)?customer.phone:undefined;
-   const identity=phone?'+'+phone:customerId;
-   return {id:a.id,attemptAt:a.at,admin:cfg.adminPhone,text:'*HANDOFF ADMIN*\n'+handoffLabels[a.reason]+'\nPelanggan: '+identity+(a.invoiceCode?'\nInvoice: '+a.invoiceCode:'')+(a.productName?'\nMinat: '+a.productName:'')+(typeof a.total==='number'?'\nTotal: Rp'+a.total.toLocaleString('id-ID'):'')+'\n'+(h.paused!==false?'Chatbot dijeda. ':'Chatbot masih aktif. ')+'Buka menu Permintaan admin di dashboard.'};
+   const identity=(customer?.name?.trim()?customer.name.trim()+' — ':'')+(phone?'+'+phone:customerId);
+   return {id:a.id,attemptAt:a.at,admin:cfg.adminPhone,text:'*🔔 PERMINTAAN ADMIN*\n\n👤 Pelanggan: '+identity+'\n📋 Keperluan: '+handoffLabels[a.reason]+(a.invoiceCode?'\nInvoice: '+a.invoiceCode:'')+(a.productName?'\nProduk: '+a.productName:'')+(typeof a.total==='number'?'\nTotal: Rp'+a.total.toLocaleString('id-ID'):'')+'\n\n'+(h.status==='handling'?'Status: Ditangani Admin':'⏳ Status: Menunggu Admin')+'\n'+(h.paused!==false?'⏸️ Chatbot dijeda sementara.':'Chatbot masih aktif.')+(phone?'\n\nHubungi pelanggan: https://wa.me/'+phone:'')+'\nBuka antrean Admin di dashboard.'};
   });
   if(!claim)return;
   let result:Awaited<ReturnType<NoticeSender>>;try{result=await send(claim.admin+'@s.whatsapp.net',claim.text)}catch{result={state:'unknown'}}
