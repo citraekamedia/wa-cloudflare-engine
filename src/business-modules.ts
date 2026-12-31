@@ -1,3 +1,4 @@
+import {effectivePrice} from './pricing.ts';
 // Dedicated installation: exactly one active catalog mode. Old products
 // without a module are digital. No migration or destructive data rewrite.
 import type {DB,Product} from './commerce.ts';
@@ -46,7 +47,7 @@ export async function visibleProductPage(db:Store,cfg:BusinessSettings,limit:num
 }
 export function productPrice(p:Product){
  if(p.priceMode==='ask')return productModule(p)==='finance'?'Info biaya: hubungi admin':'Harga: hubungi admin';
- const amount='Rp'+p.price.toLocaleString('id-ID');
+ const effective=effectivePrice(p),amount=(effective<p.price?'~Rp'+p.price.toLocaleString('id-ID')+'~ → ':'')+'Rp'+effective.toLocaleString('id-ID');
  return productModule(p)==='finance'?'Info biaya '+(p.priceMode==='from'?'mulai ':'')+amount:p.priceMode==='from'?'Mulai '+amount:amount;
 }
 export function moduleDetails(p:Product){

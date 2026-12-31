@@ -1,3 +1,4 @@
+import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
 // Single-store ecommerce API. Data lives under ec: in the existing SQLite-backed DO.
@@ -6,7 +7,7 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
@@ -66,13 +67,15 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
  const price=mode==='ask'?0:v.price,stock=direct?v.stock:0,unlimited=module==='digital'&&v.unlimitedStock===true;
  if(!plain(v.category??'',0,80)||!plain(v.name,1,120)||!plain(v.description??'',0,1000)||!integer(price,0,direct?1_000_000_000:1_000_000_000_000)||!integer(stock,0,1_000_000)||typeof (v.active??true)!=='boolean')return fail(400,'Data produk tidak valid.');
  if(module==='digital'&&(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean'))return fail(400,'Invalid digital product details');
+ const discountType=v.discountType??'none',discountValue=v.discountValue??0,promoStart=v.promoStart??0,promoEnd=v.promoEnd??0;
+ if(!['none','percent','amount'].includes(discountType as string)||!integer(discountValue,0,discountType==='percent'?100:price as number)||!integer(promoStart,0,8640000000000000)||!integer(promoEnd,0,8640000000000000)||(promoStart&&promoEnd&&Number(promoEnd)<=Number(promoStart))||(discountType!=='none'&&(mode==='ask'||Number(discountValue)<=0)))return fail(400,'Diskon atau periode promo tidak valid.');
  const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
  let demoUrl='';
  if(v.demoUrl!==undefined&&v.demoUrl!==''){
   if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
   try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
  }
- return {module,priceMode:mode as PriceMode,details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -175,7 +178,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    const pairs=[...await db.list<Cart>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})})];
    const items=await Promise.all(pairs.slice(0,limit).filter(([k,c])=>c.items?.length&&k===catalogKey('cart',c.customerId,cartModule(cfg))).map(async([,c])=>{
     const customer=await db.get<Customer>(key('customer',c.customerId));
-    const lines=await Promise.all(c.items.map(async line=>{const p=await db.get<Product>(key('product',line.productId));const available=!!p&&purchasable(p,cfg)&&productAvailable(p,line.quantity);return {productId:line.productId,name:p?.name??'Produk tidak ditemukan',quantity:line.quantity,price:p?.price??0,available}}));
+    const lines=await Promise.all(c.items.map(async line=>{const p=await db.get<Product>(key('product',line.productId));const available=!!p&&purchasable(p,cfg)&&productAvailable(p,line.quantity);return {productId:line.productId,name:p?.name??'Produk tidak ditemukan',quantity:line.quantity,price:p?effectivePrice(p):0,available}}));
     return {customerId:c.customerId,name:customer?.name??'',phone:customer?.phone??'',updatedAt:c.updatedAt,items:lines,total:lines.reduce((n,l)=>n+l.price*l.quantity,0)};
    }));
    return json({items,nextCursor:pairs.length>limit?pairs[limit-1][0]:null,module:cfg.activeModule});
@@ -390,9 +393,9 @@ export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cf
  for(const line of cart.items){
   const p=await tx.get<Product>(key('product',line.productId));
   if(!p||!purchasable(p,cfg)||!productAvailable(p,line.quantity))return fail(409,'Product unavailable or insufficient stock');
-  const subtotal=p.price*line.quantity;total+=subtotal;
+  const unitPrice=effectivePrice(p),subtotal=unitPrice*line.quantity;total+=subtotal;
   if(!Number.isSafeInteger(total))return fail(400,'Total too large');
-  lines.push({...line,name:p.name,unitPrice:p.price,subtotal,...(p.unlimitedStock?{stockReserved:false as const}:{})});
+  lines.push({...line,name:p.name,unitPrice,subtotal,...(p.unlimitedStock?{stockReserved:false as const}:{})});
  }
  return {items:lines,total};
 }
