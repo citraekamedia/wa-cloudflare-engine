@@ -44,7 +44,7 @@ Media path uses the pinned Baileys implementation to encrypt media in temporary
 Workers VFS files, then Workers fetch to upload ciphertext with size limit
 1 MiB and timeout. Browser-supplied JPEG thumbnail avoids optional native image
 processing packages. Patched uploader only affects this pinned build. One
-media sequence at a time; cap at 100 image attempts/day UTC and two per catalog
+media sequence at a time; cap at 1,000 image attempts/day UTC and two per catalog
 reply. Bounded experiment limits, not official WhatsApp or Cloudflare capacity
 or delivery guarantee. Text, session auth and one-minute cron watchdog unchanged.
 Real upload/receiver, Free tier CPU/usage and uptime still require production
@@ -58,7 +58,7 @@ photo messages. Each card offers Lihat Detail and + Keranjang (one unit).
 The selection expires after 15 minutes or a new search. Checkout still requires
 explicit confirmation and stock validation. KATALOG FOTO returns to ordinary
 photo messages; FOTO 1 requests an individual image. The shared limit is
-100 media attempts/day UTC; three cards reserve three slots, with no automatic
+1,000 media attempts/day UTC; three cards reserve three slots, with no automatic
 resend on an uncertain relay. Carousel Runtime Test uses synthetic images and
 mock uploads, not live WhatsApp. Client rendering and delivery remain unverified.
 
