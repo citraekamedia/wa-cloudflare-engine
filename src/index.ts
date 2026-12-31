@@ -61,7 +61,7 @@ export class WhatsAppSession {
  private connectingSince?:number;
  private mediaBusy=false;
  private savings=runtimeSavings();
- private healthAndResource(history:HealthHistory|undefined){const now=Date.now();return {health:healthSummary(history,now),resourceEstimate:resourceEstimate(history,now)}}
+ private healthAndResource(history:HealthHistory|undefined){const now=Date.now(),health=healthSummary(history,now);return {health,resourceEstimate:resourceEstimate(history,now,health)}}
  private diagnostics=new DiagnosticLimiter();
  private conversations=new KeyedSerial();
  private lastHandoffRecoveryAt?:number;
