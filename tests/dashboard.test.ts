@@ -582,3 +582,12 @@ test('old action completion cannot unlock or relabel controls after a new genera
  const fresh=ui.action(()=>new Promise<void>(r=>{newDone=r}),{controls:['bot-save']});oldDone();await old;assert.equal(ui.isBusy(),true);assert.equal(get('bot-save').disabled,true);
  newDone();await fresh;assert.equal(ui.isBusy(),false);assert.equal(get('bot-save').disabled,false);
 });
+
+ test('API errors provide actionable guidance and omit query strings from displayed paths',async()=>{
+ const node={addEventListener(){}};const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>{throw Error('network')}};
+ const ui=runInNewContext(dashboardJs+'\n;({apiError,api})',ctx);
+ assert.match(ui.apiError({path:'/api/v1/products?cursor=private',status:503,message:'Unavailable'}),/HTTP 503.*Periksa Diagnostik/);
+ assert.doesNotMatch(ui.apiError({path:'/api/v1/products?cursor=private',status:503,message:'Unavailable'}),/private/);
+ assert.match(ui.apiError({path:'/upload',status:413,message:'Too large'}),/Kurangi ukuran/);
+ await assert.rejects(ui.api('/status'),(e:any)=>e.status===0&&/Periksa koneksi internet/.test(ui.apiError(e)));
+ });
