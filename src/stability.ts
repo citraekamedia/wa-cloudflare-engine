@@ -1,7 +1,7 @@
 // Pure helpers; WhatsApp acknowledgements, not optimistic send() success.
 export const STABLE_MS=60_000;
 export const HANDSHAKE_MS=45_000;
-export const WATCHDOG_MS=5*60_000;
+export const WATCHDOG_MS=10*60_000;
 export const MAX_RETRIES=6;
 export const retryWait=(attempt:number,code?:number,random=Math.random())=>
  Math.round((code===515&&attempt===0?1000:Math.min(300_000,5000*2**Math.min(attempt,6)))*(1+0.2*random));

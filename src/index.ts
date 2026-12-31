@@ -25,11 +25,16 @@ import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
 import {recoveryDecision,reportedSessionStatus} from './recovery.ts';
+import {connectionBudget,utcReset,durationQuotaError,type ConnectionBudget} from './free-tier.ts';
 import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
 interface Env {BRAND_NAME?:string; BRAND_OWNER?:string; BRAND_MARK?:string; SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
 type Status='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
+// Best-effort per-isolate cooldown: platform may block the DO before its code runs.
+let quotaCooldownUntil=0;
+function quotaBlocked(e:unknown){if(durationQuotaError(e instanceof Error?e.message:String(e))){quotaCooldownUntil=utcReset(Date.now());return true}return false}
+function quotaResponse(){return json({error:'Durable Objects duration quota exhausted',retryAt:quotaCooldownUntil},503)}
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
@@ -38,13 +43,15 @@ export default {
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
-  return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req));
+  if(Date.now()<quotaCooldownUntil)return secureResponse(quotaResponse());
+  try{return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req))}catch(e){if(quotaBlocked(e))return secureResponse(quotaResponse());throw e}
  },
  async scheduled(_controller:ScheduledController,env:Env){
   // Internal stub only; public fetch rejects this route before authentication.
-  const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch('https://internal.invalid/__internal/watchdog',{method:'POST'});
-  if(!response.ok)throw Error('Watchdog Durable Object returned '+response.status);
-  await response.body?.cancel();
+  if(Date.now()<quotaCooldownUntil)return;
+  try{const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch('https://internal.invalid/__internal/watchdog',{method:'POST'});
+  if(!response.ok){const message=await response.text();if(quotaBlocked(message))return;throw Error('Watchdog Durable Object returned '+response.status)}
+  await response.body?.cancel()}catch(e){if(!quotaBlocked(e))throw e}
  }
 };
 export class WhatsAppSession {
@@ -101,7 +108,11 @@ export class WhatsAppSession {
  private async start(){
   if(this.starting)return this.starting;
   if(this.socket)return;
-  this.starting=this.connect().finally(()=>{this.starting=undefined});
+  this.starting=(async()=>{
+   const budget=await this.ctx.storage.transaction(async tx=>{const b=connectionBudget(await tx.get<ConnectionBudget>('wa-recovery:daily-budget'),Date.now());if(b.allowed)await tx.put('wa-recovery:daily-budget',b.next);return b});
+   if(!budget.allowed){this.status='retrying';await this.ctx.storage.put('retryAt',budget.resetAt);await this.ctx.storage.setAlarm(budget.resetAt);await this.log('daily_connection_budget_exhausted');return}
+   await this.connect();
+  })().finally(()=>{this.starting=undefined});
   return this.starting;
  }
  private async connect(){
@@ -514,6 +525,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   if(req.method==='POST'&&path==='/reconnect'){
    return this.serial(async()=>{
     if(await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return json({error:'Login ulang diperlukan. Reset Session terlebih dahulu.'},409);
+    const budget=connectionBudget(await this.ctx.storage.get<ConnectionBudget>('wa-recovery:daily-budget'),Date.now());if(!budget.allowed)return json({error:'Batas koneksi harian tercapai. Sesi aktif dipertahankan.',retryAt:budget.resetAt},429);
     await this.disable();await this.log('reconnect_requested');await this.enable();return json({status:this.status},202);
    });
   }

@@ -1,0 +1,5 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {connectionBudget,DAILY_CONNECTION_LIMIT,utcReset,durationQuotaError} from '../src/free-tier.ts';
+test('daily connection budget persists and resets at UTC midnight',()=>{const now=Date.UTC(2026,11,31,23,59);let b=connectionBudget(undefined,now);assert.equal(b.allowed,true);for(let i=1;i<DAILY_CONNECTION_LIMIT;i++)b=connectionBudget(b.next,now);assert.equal(b.next.count,24);const blocked=connectionBudget(b.next,now);assert.equal(blocked.allowed,false);assert.equal(blocked.next.count,24);assert.equal(blocked.resetAt,Date.UTC(2027,0,1));assert.equal(connectionBudget(blocked.next,utcReset(now)).next.count,1)});
+test('only explicit duration quota messages trigger cooldown',()=>{assert.equal(durationQuotaError('You have exceeded the daily Durable Objects free tier limit of 101562500000 duration'),true);assert.equal(durationQuotaError('Durable Object disconnected'),false);assert.equal(durationQuotaError('HTTP 503'),false);assert.equal(durationQuotaError('Gemini quota exceeded'),false)});
