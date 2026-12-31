@@ -34,6 +34,7 @@ export function catalogKey(kind:'cart'|'quote'|'checkout',customerId:string,modu
 export const faqKey=(module:ModuleId)=>module==='digital'?'ec:faq':'ec:faq:'+module;
 export const memoryCustomer=(id:string,module:ModuleId)=>module==='digital'?id:id+':'+module;
 export const getBusiness=async(db:Store)=>await db.get<BusinessSettings>(KEY)??defaultBusiness;
+export async function ensureUnifiedCatalog(db:DB){const old=await getBusiness(db);if(!old.unified)await changeBusiness(db,old.activeModule,true)}
 export const correctRevision=(value:{moduleRevision?:number}|undefined,cfg:BusinessSettings)=>!!value&&(value.moduleRevision??0)===cfg.revision;
 export const sameBusiness=(a:BusinessSettings,b:BusinessSettings)=>a.activeModule===b.activeModule&&a.revision===b.revision&&!!a.unified===!!b.unified;
 export const visibleProduct=(p:Product,cfg:BusinessSettings)=>!!cfg.unified||productModule(p)===cfg.activeModule;
@@ -48,7 +49,11 @@ export async function visibleProductPage(db:Store,cfg:BusinessSettings,limit:num
 export function productPrice(p:Product){
  if(p.priceMode==='ask')return productModule(p)==='finance'?'Info biaya: hubungi admin':'Harga: hubungi admin';
  const effective=effectivePrice(p),amount=(effective<p.price?'~Rp'+p.price.toLocaleString('id-ID')+'~ → ':'')+'Rp'+effective.toLocaleString('id-ID');
- return productModule(p)==='finance'?'Info biaya '+(p.priceMode==='from'?'mulai ':'')+amount:p.priceMode==='from'?'Mulai '+amount:amount;
+ const label=productModule(p)==='finance'?'Info biaya '+(p.priceMode==='from'?'mulai ':'')+amount:p.priceMode==='from'?'Mulai '+amount:amount;
+ if(effective>=p.price)return label;
+ const saved=p.price-effective,percent=p.discountType==='percent'?p.discountValue:Math.round(saved/p.price*100),date=(v:number)=>new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ const period=p.promoStart&&p.promoEnd?date(p.promoStart)+' – '+date(p.promoEnd):p.promoEnd?'hingga '+date(p.promoEnd):p.promoStart?'sejak '+date(p.promoStart):'';
+ return label+' · Diskon '+percent+'% · Hemat Rp'+saved.toLocaleString('id-ID')+(period?' · Promo '+period+' WIB':'');
 }
 export function moduleDetails(p:Product){
  return MODULES[productModule(p)].fields.map(([key,label])=>p.details?.[key]?.trim()?label+': '+p.details[key].trim():'').filter(Boolean).join('\n');

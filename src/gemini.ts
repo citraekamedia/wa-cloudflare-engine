@@ -26,7 +26,7 @@ function publicText(value:string|undefined,max:number){
  return /@|https?:|\b(?:password|api[_ -]?key|secret|token|otp|nik|rekening|cvv)\s*[:=]|\b\d{10,}\b/i.test(text)?'':text.slice(0,max);
 }
 function safeProfiles(values:ProductProfile[]|undefined){
- return (values??[]).slice(0,8).map(p=>({name:publicText(p.name,120),description:publicText(p.description,1000),price:p.price,priceLabel:publicText(p.priceLabel,80),details:publicText(p.details,1000),category:publicText(p.category,80),digitalType:publicText(p.digitalType,40),license:publicText(p.license,100),platform:publicText(p.platform,100),delivery:publicText(p.delivery,160),availability:publicText(p.availability,80)})).filter(p=>p.name);
+ return (values??[]).slice(0,8).map(p=>({name:publicText(p.name,120),description:publicText(p.description,1000),price:p.price,priceLabel:publicText(p.priceLabel,250),details:publicText(p.details,1000),category:publicText(p.category,80),digitalType:publicText(p.digitalType,40),license:publicText(p.license,100),platform:publicText(p.platform,100),delivery:publicText(p.delivery,160),availability:publicText(p.availability,80)})).filter(p=>p.name);
 }
 function safeChat(text:string){
  // Conversational text only. Facts, prices, URLs, payment and transaction
