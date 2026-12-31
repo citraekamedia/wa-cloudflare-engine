@@ -838,3 +838,20 @@ test('current invoice notice recovery respects stage, eligibility, bounded attem
  const row=await db.get<any>(key('order','a'));assert.equal(row.status,'confirmed');assert.equal(row.notifications.confirmed.state,'submitted');assert.equal(row.notifications.confirmed.autoRetries,1);
  assert.equal(await recoverOrderNotices(store,(id,s)=>notifyOrder(store,id,s,send,true),()=>true,now),0);assert.equal(sent,1);
 });
+
+test('P0: unavailable cart line remains visible and removable, valid promo line survives',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'cart-p0',jid:'12345678901234@lid',text:'',receivedAt:Date.now()};
+ await captureIncoming(store,item);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
+ const a=(await call(db,'products','POST',{name:'Produk Promo',price:500000,stock:2,discountType:'percent',discountValue:20})).data;
+ const b=(await call(db,'products','POST',{name:'Produk Lama',price:100,stock:1})).data;
+ const id='lid-12345678901234';
+ await db.put('ec:cart:'+id,{customerId:id,items:[{productId:a.id,quantity:1},{productId:b.id,quantity:2}],updatedAt:Date.now()});
+ const reply=(text:string)=>salesReply(store,{...item,text});
+ const view=await reply('KERANJANG');
+ assert.match(view??'',/Produk Promo/);assert.match(view??'',/Produk Lama.*Tidak tersedia/);
+ assert.match(view??'',/400[. ]000/);
+ assert.match(await reply('HAPUS KERANJANG 2')??'',/Keranjang diperbarui/);
+ assert.match(await reply('KERANJANG')??'',/Produk Promo/);
+ assert.equal((await db.get<any>('ec:cart:'+id)).items.length,1);
+});
