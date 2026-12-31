@@ -170,8 +170,15 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
   return '✅ '+p.name+' masuk keranjang.\n\nBELANJA LAGI — lihat katalog\nKERANJANG — periksa belanjaan\nCHECKOUT — lanjut pemesanan.';
  })}catch{return 'Pesanan belum dapat disiapkan. Periksa KERANJANG atau hubungi ADMIN.'}
 }
-function productDetails(p:Product,number:number){
- const cta='\n'+(p.demoUrl?'Ketik DEMO '+number+' untuk melihat demo. ':'')+(isDirectModule(productModule(p))?'Ketik BELI '+number+' untuk memasukkan ke keranjang.':'Ketik MINAT '+number+' untuk konsultasi dengan admin.');return ('Detail produk: '+p.name+' — '+productPrice(p)+'\n'+availabilityLabel(p)+(digitalDetails(p)?'\n'+digitalDetails(p):'')+(p.description?'\n'+p.description:'')).slice(0,1800-cta.length)+cta;
+function productDetails(p:Product,number:number,canBuy:boolean){
+ const [amount,discount,saving,period]=productPrice(p).split(' · ');
+ const priceParts=amount.split(' → ');
+ const price=priceParts.length===2?priceParts[0]+'  *'+priceParts[1]+'*':'*'+amount+'*';
+ const availability=availabilityLabel(p).replace(/Tersedia \(tanpa batas stok\)/i,'Ready');
+ const facts=digitalDetails(p).split('\n').filter(line=>line.trim()&&!/^\s*(?:Jenis(?: Produk)?|Tipe Produk):/i.test(line)).join('\n');
+ const sections=['*'+p.name.replace(/\*/g,'')+'*',[price,discount?'🏷️ '+discount:'',saving?'💰 '+saving:'',period?'📅 '+period:'','🟢 '+availability].filter(Boolean).join('\n'),p.category?.trim()?'Kategori: '+p.category.trim():'',facts,p.description?.trim()?'*Deskripsi Produk*\n'+p.description.trim():''];
+ const cta='\n\n'+(p.demoUrl?'Demo: ketik DEMO '+number+'.\n':'')+(canBuy?'Keranjang: ketik BELI '+number+'.':'Konsultasi: ketik MINAT '+number+'.')+'\nKetik KATALOG untuk melihat produk lain.';
+ return sections.filter(Boolean).join('\n\n').slice(0,1800-cta.length)+cta;
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
  return db.transaction(async tx=>{
@@ -295,8 +302,13 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const p=await db.get<Product>(key('product',chosen.ids[number-1]));
   if(!p||!visibleProduct(p,cfg)||!productAvailable(p))return 'Produk tidak tersedia.';
   await promoteCrm(db,id,'interested');
-  // One full text response only after a detail action, without resending the photo.
-  if(detail||button?.action==='detail'){await db.put(key('product-focus',id),{moduleRevision:cfg.revision,productId:p.id,expiresAt:Date.now()+PRODUCT_FOCUS_TTL} satisfies ProductFocus);return productDetails(p,number);}
+  // Preserve the validated selection for detail navigation and text fallback.
+  if(detail||button?.action==='detail'){
+   await db.put(key('product-focus',id),{moduleRevision:cfg.revision,productId:p.id,expiresAt:Date.now()+PRODUCT_FOCUS_TTL} satisfies ProductFocus);
+   const canBuy=purchasable(p,cfg);
+   if(chosen.token)onShoppingButtons?.([{id:'waec:buy:'+chosen.token+':'+number,text:canBuy?'Tambah ke Keranjang':'Tanya Admin'},{id:'waec:catalog',text:'Lihat Katalog'},...(checkoutEnabled(cfg)?[{id:'waec:cart',text:'Lihat Keranjang'}]:[])]);
+   return productDetails(p,number,canBuy);
+  }
   if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p))});
   return number+'. '+p.name+' — '+productPrice(p)+'\nKetik DETAIL '+number+' untuk informasi lengkap.'+(bot.catalogImages&&p.hasImage?'':' Foto belum tersedia.');
  }
