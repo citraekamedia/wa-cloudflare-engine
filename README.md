@@ -1,6 +1,13 @@
-# WA Chatbot AI Sales Assistant v0.9.6
+# WA Chatbot AI Sales Assistant v0.9.7
 
-Stability & Reliability — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
+Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
+
+## v0.9.7 — Production Hardening
+- Request body limits, security headers and fixed-size digest bearer authentication.
+- Backup v2 SHA-256 integrity, read-only preview and business record/index validation; legacy backups remain unverified.
+- Recovery cursor write reduction, expiry candidate filtering and shared health computation.
+- Single-object duration estimate, not actual billed usage, and passive system diagnostics.
+- No new paid services, bindings or scheduled jobs.
 
 ## v0.9.6 — Stability & Reliability
 - Semua jenis produk aktif dapat muncul di katalog; jenis produk pada editor tidak membatasi katalog pelanggan.
@@ -13,7 +20,7 @@ Stability & Reliability — kandidat rilis, belum dinyatakan siap komersial. Sat
 
 ## Verifikasi sebelum produksi
 1. Pastikan CI main hijau dan deployment Cloudflare sesuai commit.
-2. Periksa /health dan backendVersion /status sama-sama 0.9.6.
+2. Periksa /health dan backendVersion /status sama-sama 0.9.7.
 3. Periksa WhatsApp online dan watchdog tanpa mereset sesi; uji pesan hanya ke nomor uji berizin.
 4. Uji katalog, keranjang, invoice dan handoff dengan data uji terisolasi; jangan gunakan pembayaran nyata untuk smoke test.
 5. Amati stabilitas selama 72 jam; cek log dan kuota Free. Jangan klaim uptime kontinu dari sampel.
