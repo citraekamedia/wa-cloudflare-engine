@@ -1,9 +1,9 @@
 # Deploy dari GitHub (Workers Free)
-Status: konfigurasi disiapkan untuk repository baru citraekamedia/wa-cloudflare-engine; cloud deployment belum dilakukan.
+Status: build produksi v0.9.7 pada main e46706f berhasil menurut Cloudflare GitHub check; traffic aktif dan smoke perangkat nyata belum diverifikasi. Preview PR #25 masih gagal.
 
 ## Safety gate
 - Pastikan akun Cloudflare memakai Workers Free, bukan Paid, sebelum membuat Worker. Jangan aktifkan Containers, R2, add-on, kartu pembayaran, atau upgrade. Jika dashboard meminta upgrade, berhenti.
-- Gunakan hanya satu nomor uji yang dimiliki; satu Durable Object SQLite dengan binding SESSION dan migration `new_sqlite_classes`. Tidak ada VPS, Cloud API, Vercel, Neon atau GitHub Actions.
+- Gunakan hanya satu nomor uji yang dimiliki; satu Durable Object SQLite dengan binding SESSION dan migration `new_sqlite_classes`. Tidak ada VPS, Cloud API, Vercel atau Neon; GitHub Actions digunakan untuk verifikasi kode.
 - Perhitungan durasi: satu DO selalu aktif ≈ 11.059,2 GB-s/hari, dibanding kuota gratis 13.000 GB-s/hari. Limit lain dan operasi outbound dapat menyebabkan kegagalan; tidak ada jaminan 24 jam.
 - Repository sebaiknya private. Jangan menyimpan credential WhatsApp, API token, folder .wrangler, .dev.vars atau node_modules di Git.
 
@@ -22,7 +22,7 @@ Status: konfigurasi disiapkan untuk repository baru citraekamedia/wa-cloudflare-
 | Preview builds | Disabled |
 | Build environment variable NODE_VERSION | 24.24.0 |
 
-Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan deploy. Build cache aman karena patch idempotent dan npm ci memperbarui dependency. Jangan mengganti runtime ke Containers. Konfigurasi GitHub Actions tidak diperlukan.
+Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan deploy. Build cache aman karena patch idempotent dan npm ci memperbarui dependency. Jangan mengganti runtime ke Containers. GitHub Actions menjalankan verifikasi terpisah dari Workers Builds.
 4. Setelah akun Free dan pengaturan diperiksa, Save and Deploy. Tunggu hasil build. Jika ada error, hentikan dan evaluasi; jangan upgrade.
 5. Setelah Worker pertama kali terbentuk, Settings → Variables and Secrets → Add → tipe Secret → API_TOKEN. Buat nilai 64 karakter hex secara lokal: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Masukkan sebagai runtime secret, bukan build variable, jangan tempel di GitHub atau chat. Deploy perubahan secret.
 6. Cek /health publik. Sebelum API_TOKEN tersedia, semua endpoint lain fail closed (503); setelah secret diset, tanpa token mendapatkan 401. Gunakan petunjuk smoke/QR di README.
@@ -50,4 +50,9 @@ Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan dep
 ## Audit Professional UX v0.9.8 — stage 5 (2026-12-31)
 - PR #24 (`63ba8bd`) and draft PR #25 (`c350608`, stage 4) report Cloudflare Failed / Not deployed; stage 4 GitHub CI #107 passed all 185 tests, typecheck, Wrangler dry-run, and isolated runtime smoke. Dry-run previously reported 1534.68 KiB gzip; this is not an upload or a proof of Free-plan acceptance.
 - GitHub Connector exposes the Cloudflare bot status and build link, not the underlying Cloudflare account build log. The actual failure cause (including any quota or environment issue) remains unverified. Do not guess or change build commands, plan, secrets, migration, or deployed Worker to fix it.
-- Keep PR #25 draft and stacked on PR #24; do not merge either into the production branch until the original Cloudflare build log has been reviewed and the existing safety gate is met. Stage 5 UX changes do not activate deployments or change storage, scheduled jobs, or WhatsApp credentials.
+- PR #24 telah di-merge ke main; PR #25 tetap di branch pengembangan sampai log preview ditinjau dan gate produksi terpenuhi. Stage 5 UX changes do not activate production deployments or change storage, scheduled jobs, or WhatsApp credentials.
+
+## Audit lanjutan — 2026-12-31
+- Main `e46706f87ca698ede707743967da62ad83afedf5`: GitHub CI 52915121120 sukses, Workers Builds 4763a4e8-6568-4c01-b123-9192da88fc83 sukses, Version ID f90bef2e-5428-4764-a7a9-0eb5a586f26b. Ini bukan bukti traffic aktif.
+- PR #25 disinkronkan dengan main melalui `b94f4674040d53ff686c293d54545152e37c4360`; CI 52916227975 sukses, preview 8b3bd0ec-d77e-4986-ab05-14648a0dcdcb gagal. Tree konfigurasi build tidak berubah; kegagalan preview belum membuktikan bug kode.
+- Tindakan operator: buka Workers & Pages > wa-cloudflare-engine > Settings > Builds; periksa apakah preview aktif dan cocok dengan rekomendasi Disabled. Buka log build preview, catat tahap pertama yang gagal dan pesan error tanpa credential. Jangan ubah production branch, binding SESSION, migration, runtime secret, atau plan. Periksa Deployments dan traffic versi produksi secara terpisah.
