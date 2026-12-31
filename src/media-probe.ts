@@ -21,7 +21,7 @@ import {catalogButtonText} from './incoming-text.ts';
 export async function probeCarousel(){
  const image=Buffer.from(MEDIA_FIXTURE,'base64'),token='a'.repeat(32);let uploads=0;
  const {content,bizNode}=await buildCatalogCarousel([1,2,3,4,5].map(number=>({
-  choice:{number,productId:'test-'+number,selectionToken:token},
+  choice:{number,productId:'test-'+number,selectionToken:token,more:number===5},
   media:{image:Buffer.from(image),jpegThumbnail:image,width:16,height:16,mimetype:'image/jpeg',caption:'Test '+number}
  })),async path=>{
   const bytes=await fs.readFile(path);if(bytes.length<=image.length||bytes.equals(image))throw Error('Encryption missing');uploads++;
@@ -29,6 +29,7 @@ export async function probeCarousel(){
  });
  const decoded=proto.Message.decode(proto.Message.encode(content).finish());
  const cards=decoded.interactiveMessage?.carouselMessage?.cards??[];
+ if(decoded.interactiveMessage?.body?.text!=='*KATALOG*\n\n👈 Geser untuk lihat produk.\n🖼️ Klik gambar untuk zoom.\n➡️ Ketik *LANJUT* untuk produk lainnya.\n🔎 Ketik *CARI [kata kunci]*.')throw Error('Catalog instructions mismatch');
  const id='waec:add:'+token+':2';
  const response=catalogButtonText({interactiveResponseMessage:{nativeFlowResponseMessage:{name:'quick_reply',paramsJson:JSON.stringify({id}),version:1}}});
  if(decoded.interactiveMessage?.footer?.text||cards.some(c=>c.footer?.text)||uploads!==5||cards.length!==5||cards.some(c=>!c.header?.imageMessage?.mediaKey||!c.header.imageMessage.jpegThumbnail||c.nativeFlowMessage?.buttons?.length!==2)||bizNode.tag!=='biz'||response!==id)throw Error('Carousel protocol probe failed');
