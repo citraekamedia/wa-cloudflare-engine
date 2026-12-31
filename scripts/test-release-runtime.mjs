@@ -97,5 +97,19 @@ try{
  await req('/api/v1/data/restore',{method:'POST',body:{confirm:'WRONG',backup},status:400});
  assert.deepEqual((await get(cart)).items,items);
 
+ // Restore only synthetic local data, never production.
+ const legacy={...backup,rows:backup.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'retail',revision:2}]:[k,v])};
+ const invalid={...legacy,rows:legacy.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'invalid',revision:2}]:[k,v])};
+ await req('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:invalid},status:400});
+ assert.deepEqual((await get(cart)).items,items);
+ await get('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:legacy}});
+ assert.deepEqual(await get(mod),{activeModule:'retail',revision:2,unified:true});
+ assert.deepEqual(new Set((await get(products)).items.map(p=>p.id)),new Set([ebook.id,house.id,retail.id]));
+ assert.deepEqual((await get(cart)).items,items);
+ assert.equal((await get(fu+'settings')).enabled,false);
+ const noModule={...legacy,rows:legacy.rows.filter(([k])=>k!=='ec:business-module')};
+ await get('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:noModule}});
+ assert.deepEqual(await get(mod),{activeModule:'digital',revision:0,unified:true});
+
  console.log('Full-worker local smoke passed: versions, auth, runtime, CRM, follow-up settings, consent and unsendable contact guards, queues, history, offline send and unified catalog, cart guards and backup. No external sends.');
 }finally{await mf.dispose()}

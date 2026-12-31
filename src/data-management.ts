@@ -1,5 +1,6 @@
 import {Buffer} from 'node:buffer';
 import {validateImage,type ProductImage} from './product-media.ts';
+import {isModule,defaultBusiness,type BusinessSettings} from './business-modules.ts';
 import type {DB,Order,Handoff,Bot} from './commerce.ts';
 const MAX_BYTES=8*1024*1024,MAX_ROWS=2000;
 type Row=[string,unknown];
@@ -43,6 +44,9 @@ function decode(rows:unknown):Row[]{
   }
   if(k==='ec:bot'){const b=v as Bot;if(typeof b!=='object'||typeof b.welcome!=='string')throw Error('Pengaturan bot tidak valid.');v={...b,enabled:false}}
   if(k==='ec:fu-settings'){if(typeof v!=='object'||Array.isArray(v))throw Error('Pengaturan follow-up tidak valid.');v={...v,enabled:false}}
+  if(k==='ec:business-module'){
+   const cfg=v as BusinessSettings;if(typeof cfg!=='object'||!isModule(cfg.activeModule)||!Number.isSafeInteger(cfg.revision)||cfg.revision<0)throw Error('Konfigurasi katalog backup tidak valid.');v={...cfg,unified:true};
+  }
   if(k==='ec:invoice-sequence'&&(!Number.isSafeInteger(v)||Number(v)<0||Number(v)>99999999))throw Error('Nomor invoice tidak valid.');
   out.push([k,v]);
  }
@@ -74,6 +78,8 @@ export async function dataManagement(req:Request,db:DB){
    const restored=await tx.get<number>('ec:invoice-sequence')??0;
    await tx.put('ec:invoice-sequence',Math.max(sequence,restored));
    await tx.put('ec:fu-queue',[]);
+   const business=await tx.get<BusinessSettings>('ec:business-module')??defaultBusiness;
+   await tx.put('ec:business-module',{...business,unified:true});
    // Mark historical one-time cleanup as retired to prevent deletion after restore.
    await tx.put('ec:maintenance:clear-test-invoices-20261230',{status:'retired',at:Date.now()});
    return restore?incoming.length:rows.length;
