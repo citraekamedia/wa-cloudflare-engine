@@ -499,3 +499,50 @@ test('manual Refresh ignores duplicate clicks and an abandoned destination while
  ui.showPage('payment',false);get('payment-instructions').value='Draft';finishHealth();await first;
  assert.deepEqual(calls,['health','overview']);assert.equal(get('notice').hidden,true);assert.equal(get('payment-instructions').value,'Draft');assert.equal(get('refresh').disabled,false);
 });
+
+test('explicit AI and payment reloads preserve canceled and mid-request drafts',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let allow=false,prompts=0,late=false,fail=false,release!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,hidden:false,disabled:false,textContent:'',addEventListener(){}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>{prompts++;return allow},fetch:async(path:string)=>{
+  calls.push(path);if(late)await new Promise<void>(r=>{release=r});if(fail)return Response.json({error:'Unavailable'},{status:503});
+  return Response.json(path==='/api/v1/chatbot'?{welcome:'Server AI'}:{methods:[],instructions:'Server payment',expiryHours:24});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadBot,loadPayment})',ctx);
+ for(const [load,id,result] of [[ui.loadBot,'bot-welcome','bot-result'],[ui.loadPayment,'payment-instructions','payment-result']] as const){
+  allow=false;await load();const saved=get(id).value;get(id).value='Draft';const count=calls.length;
+  assert.equal(await load(false),false);assert.equal(prompts,0);assert.equal(await load(),false);assert.equal(calls.length,count);assert.equal(get(id).value,'Draft');assert.match(get(result).textContent,/Draft tetap aman/);
+  allow=true;fail=true;await assert.rejects(load(),/Unavailable/);assert.equal(get(id).value,'Draft');fail=false;
+  late=true;const pending=load();get(id).value='New draft';release();assert.equal(await pending,false);assert.equal(get(id).value,'New draft');late=false;
+  await load();assert.equal(get(id).value,saved);const before=prompts;await load();assert.equal(prompts,before);prompts=0;
+ }
+});
+
+test('FAQ reload detects raw draft changes and never replaces edits during fetch',async()=>{
+ const nodes=new Map<string,any>();let allow=false,calls=0,late=false,release!:()=>void;
+ function node(){return {value:'',textContent:'',children:[] as any[],append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},addEventListener(){}}}
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async()=>{calls++;if(late)await new Promise<void>(r=>{release=r});return Response.json({items:[{question:'Q',answer:'A'}],revision:1})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadFaq})',ctx);
+ await ui.loadFaq();const field=get('faq-rows').children[0].children[1];field.value='Draft';
+ assert.equal(await ui.loadFaq(),false);assert.equal(calls,1);assert.equal(field.value,'Draft');
+ allow=true;late=true;const pending=ui.loadFaq();field.value='New draft';release();assert.equal(await pending,false);assert.equal(field.value,'New draft');
+ late=false;await ui.loadFaq();assert.equal(get('faq-rows').children[0].children[1].value,'A');
+});
+
+test('catalog reload protects editor, selected photos, and FAQ across module revisions',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let allow=false,revision=0,late=false,fail=false,release!:()=>void;
+ function node(){return {value:'',checked:false,hidden:true,disabled:false,textContent:'',dataset:{},files:[] as any[],children:[] as any[],querySelectorAll(){return []},append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},reset(){},addEventListener(){}}}
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string)=>{
+  calls.push(path);if(path==='/api/v1/business-module')return Response.json({activeModule:'digital',revision});
+  if(late)await new Promise<void>(r=>{release=r});if(fail)return Response.json({error:'Unavailable'},{status:503});return Response.json({items:[]});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadModulePage,addFaqRow,markFaq:()=>{faqDirty=true},clearFaq:()=>{faqDirty=false;faqBaseline=faqSnapshot()},revision:()=>businessState?.revision})',ctx);
+ await ui.loadModulePage();get('product-editor').hidden=false;get('product-name').value='Draft';const count=calls.length;
+ assert.equal(await ui.loadModulePage(true),false);assert.equal(calls.length,count);assert.equal(get('product-name').value,'Draft');
+ allow=true;revision=1;fail=true;await assert.rejects(ui.loadModulePage(true),/Unavailable/);assert.equal(get('product-editor').hidden,false);assert.equal(ui.revision(),0);fail=false;
+ ui.addFaqRow('Q','Draft FAQ');ui.markFaq();assert.equal(await ui.loadModulePage(true),false);assert.equal(ui.revision(),0);ui.clearFaq();
+ get('product-photo').files=[{name:'one.png'}];late=true;const pending=ui.loadModulePage(true);await new Promise(r=>setImmediate(r));get('product-photo').files=[{name:'two.png'}];release();assert.equal(await pending,false);assert.equal(ui.revision(),0);assert.equal(get('product-photo').files[0].name,'two.png');
+ late=false;await ui.loadModulePage(true);assert.equal(ui.revision(),1);assert.equal(get('product-editor').hidden,true);
+ get('product-photo').files=[{name:'pending.png'}];allow=false;const prior=calls.length;assert.equal(await ui.loadModulePage(true),false);assert.equal(calls.length,prior);
+});
