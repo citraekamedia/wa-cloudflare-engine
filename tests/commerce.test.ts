@@ -877,3 +877,14 @@ test('P0: natural shopping finds a product beyond the first page without Gemini'
  const reply=await salesReply(store,item,{},[],undefined,async()=>{throw Error('Gemini must not be called')});
  assert.match(reply??'',/Kamera Unik/);assert.match(reply??'',/123[.]000/);
 });
+
+test('P0: opt-in invoice expiry preserves legacy and claimed invoices and restores stock once',async()=>{
+ const {key,expireInvoice,validatePayment}=await import('../src/commerce.ts');const db=new MockStore(),store=asDB(db),now=Date.now();
+ assert.equal(validatePayment({methods:[],instructions:'',expiryHours:24}).expiryHours,24);
+ assert.throws(()=>validatePayment({methods:[],expiryHours:169}));
+ await db.put(key('product','p'),{id:'p',stock:2});
+ for(const [id,invoice] of [['legacy',{}],['claimed',{expiresAt:now-1,claimedAt:now-2}],['due',{expiresAt:now-1}]] as const)await db.put(key('order',id),{id,status:'pending',invoice,items:[{productId:'p',quantity:2}]});
+ assert.equal(await expireInvoice(store,'legacy',now),false);assert.equal(await expireInvoice(store,'claimed',now),false);
+ assert.equal(await expireInvoice(store,'due',now),true);assert.equal(await expireInvoice(store,'due',now),false);
+ assert.equal((await db.get<any>(key('product','p'))).stock,4);assert.equal((await db.get<any>(key('order','due'))).invoice.expiredAt,now);
+});

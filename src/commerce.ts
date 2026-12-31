@@ -19,8 +19,8 @@ export type NoticeSender=(jid:string,text:string)=>Promise<{state:'not_sent';rea
 const isNoticeStatus=(s:unknown):s is NotifyStatus=>s==='confirmed'||s==='processing'||s==='fulfilled';
 export const orderStatusLabel=(status:OrderStatus)=>({pending:'Menunggu verifikasi pembayaran',confirmed:'Pembayaran terverifikasi',processing:'Pesanan sedang diproses',fulfilled:'Pesanan selesai',cancelled:'Invoice dibatalkan'}[status]);
 export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;holder:string};
-export type PaymentSettings={methods:PaymentMethod[];instructions:string};
-export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number};
+export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
+export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
 export type Order={module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
@@ -95,7 +95,8 @@ export function validatePayment(v:Record<string,unknown>):PaymentSettings{
   const id=method.provider.toLowerCase()+':'+method.number.replace(/[^\d]/g,'');
   if(seen.has(id))return fail(400,'Metode pembayaran duplikat.');seen.add(id);return method;
  });
- return {methods,instructions:((v.instructions??'') as string).trim()};
+ const expiry=v.expiryHours??0;if(!integer(expiry,0,168))return fail(400,'Masa berlaku invoice harus 0–168 jam.');
+ return {methods,instructions:((v.instructions??'') as string).trim(),...(expiry?{expiryHours:expiry}:{})};
 }
 export function nextOrderStatus(from:OrderStatus,to:unknown):to is OrderStatus{
  return to===from||(from==='pending'&&(to==='confirmed'||to==='cancelled'))||(from==='confirmed'&&(to==='processing'||to==='fulfilled'||to==='cancelled'))||(from==='processing'&&to==='fulfilled');
@@ -451,7 +452,8 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
   code='INV-'+String(++next).padStart(8,'0');
  }
  await tx.put(sequenceKey,next);
- const invoice:Invoice={code,payment,storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
+ const expiry=payment.expiryHours;
+ const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const order=await persistOrder(tx,customerId,actual,invoice,cfg);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
@@ -605,4 +607,29 @@ export async function recoverOrderNotices(db:DB,retry:(id:string,status:NotifySt
  }
  if(visited||!ids.size)await db.put(cursorKey,visited===ids.size&&ids.size<30?'':last);
  return recovered;
+}
+
+// Existing invoices without an explicit deadline never expire. A customer's report
+// of payment wins if committed before expiry. Stock and cancellation are atomic.
+export async function expireInvoice(db:DB,id:string,now=Date.now()){
+ return db.transaction(async tx=>{
+  const k=key('order',id),o=await tx.get<Order>(k);
+  if(!o?.invoice||o.status!=='pending'||o.invoice.claimedAt!==undefined||!Number.isSafeInteger(o.invoice.expiresAt)||o.invoice.expiresAt!>now)return false;
+  const totals=new Map<string,number>();
+  for(const line of o.items){
+   if(line.stockReserved===false)continue;
+   if(!integer(line.quantity,1,100))return false;
+   totals.set(line.productId,(totals.get(line.productId)??0)+line.quantity);
+  }
+  for(const [id,qty] of totals){const p=await tx.get<Product>(key('product',id));if(!p||!integer(p.stock,0,Number.MAX_SAFE_INTEGER-qty))return false;}
+  for(const [id,qty] of totals){const pk=key('product',id),p=(await tx.get<Product>(pk))!;await tx.put(pk,{...p,stock:p.stock+qty,updatedAt:now});}
+  await tx.put(k,{...o,status:'cancelled',updatedAt:now,invoice:{...o.invoice,expiredAt:now}});
+  return true;
+ });
+}
+export async function expireInvoicePage(db:DB,now=Date.now()){
+ const ck='wa-recovery:expiry-cursor',cursor=await db.get<string>(ck);
+ const rows=await db.list<string>({prefix:'ec:invoice-list:',limit:30,...(cursor?{startAfter:cursor}:{})});let count=0,last='';
+ for(const [k,id] of rows){last=k;if(await expireInvoice(db,id,now))count++;}
+ await db.put(ck,rows.size===30?last:'');return count;
 }

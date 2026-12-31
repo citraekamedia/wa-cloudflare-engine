@@ -35,6 +35,8 @@ function decode(rows:unknown):Row[]{
   if(k.startsWith('ec:image:')){v=validateImage(v);if(!v)throw Error('Foto backup tidak valid.');}
   if(k.startsWith('ec:order:')){
    const o=v as Order;if(typeof o!=='object'||!o.id||k!=='ec:order:'+o.id||!Array.isArray(o.items)||!Number.isSafeInteger(o.total)||!['pending','confirmed','processing','fulfilled','cancelled'].includes(o.status))throw Error('Pesanan backup tidak valid.');
+   // Restored historical invoices require deliberate admin review, never auto-expiry.
+   if(o.invoice)delete o.invoice.expiresAt;
    // Never schedule a notification from restored history.
    if(o.notifications)for(const n of Object.values(o.notifications)){if(n&&(n.state==='sending'||n.state==='not_sent'))n.state='unknown'}
   }
