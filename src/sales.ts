@@ -185,7 +185,7 @@ function productDetails(p:Product,number:number,canBuy:boolean){
  const availability=availabilityLabel(p).replace(/Tersedia \(tanpa batas stok\)/i,'Ready');
  const facts=digitalDetails(p).split('\n').filter(line=>line.trim()&&!/^\s*(?:Jenis(?: Produk)?|Tipe Produk):/i.test(line)).join('\n');
  const sections=['*'+p.name.replace(/\*/g,'')+'*',[price,discount?'🏷️ '+discount:'',saving?'💰 '+saving:'',period?'📅 '+period:'','🟢 '+availability].filter(Boolean).join('\n'),p.category?.trim()?'Kategori: '+p.category.trim():'',facts,p.description?.trim()?'*Deskripsi Produk*\n'+p.description.trim():''];
- const cta='\n\n'+(p.demoUrl?'Demo: ketik DEMO '+number+'.\n':'')+(canBuy?'Keranjang: ketik BELI '+number+'.':'Konsultasi: ketik MINAT '+number+'.')+'\nKetik KATALOG untuk melihat produk lain.';
+ const cta='\n\n'+(p.landingPageUrl?'🌐 Info lengkap: '+p.landingPageUrl+'\n':'')+(p.checkoutUrl?'🛒 Checkout eksternal: '+p.checkoutUrl+'\n':'')+(p.demoUrl?'Demo: ketik DEMO '+number+'.\n':'')+(canBuy?'Keranjang: ketik BELI '+number+'.':'Konsultasi: ketik MINAT '+number+'.')+'\nKetik KATALOG untuk melihat produk lain.';
  return sections.filter(Boolean).join('\n\n').slice(0,1800-cta.length)+cta;
 }
 async function editCart(db:DB,id:string,index:number,qty:number,token?:string){
