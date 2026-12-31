@@ -455,6 +455,7 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  const expiry=payment.expiryHours;
  const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const order=await persistOrder(tx,customerId,actual,invoice,cfg);
+ if(invoice.expiresAt)await tx.put('wa-recovery:expiry-enabled',true);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
 }
@@ -463,7 +464,7 @@ export async function claimInvoice(db:DB,customerId:string,code?:string){
   const id=code?await tx.get<string>(key('invoice-code',code.toUpperCase())):await tx.get<string>(key('latest-invoice',customerId));
   const order=id?await tx.get<Order>(key('order',id)):undefined;
   if(!order?.invoice||order.customerId!==customerId)return undefined;
-  if(order.status==='pending'&&!order.invoice.claimedAt){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order);await openHandoff(tx,customerId,'payment',order)}
+  if((order.status==='pending'||(order.status==='cancelled'&&order.invoice.expiredAt!==undefined))&&order.invoice.claimedAt===undefined){order.invoice.claimedAt=Date.now();order.updatedAt=Date.now();await tx.put(key('order',order.id),order);await openHandoff(tx,customerId,'payment',order)}
   return order;
  });
 }

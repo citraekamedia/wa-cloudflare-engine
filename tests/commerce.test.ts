@@ -888,3 +888,14 @@ test('P0: opt-in invoice expiry preserves legacy and claimed invoices and restor
  assert.equal(await expireInvoice(store,'due',now),true);assert.equal(await expireInvoice(store,'due',now),false);
  assert.equal((await db.get<any>(key('product','p'))).stock,4);assert.equal((await db.get<any>(key('order','due'))).invoice.expiredAt,now);
 });
+
+test('P0: late payment report on expired invoice is recorded without restoring order or stock',async()=>{
+ const {key,claimInvoice,defaultHandoff}=await import('../src/commerce.ts');const db=new MockStore(),store=asDB(db),now=Date.now(),customer='lid-123',id='expired';
+ await db.put('ec:handoff-settings',{...defaultHandoff,enabled:true,adminPhone:'6281234567890'});
+ await db.put(key('order',id),{id,customerId:customer,status:'cancelled',total:100,items:[],invoice:{code:'INV-00000001',expiredAt:now-1000}});
+ await db.put(key('invoice-code','INV-00000001'),id);
+ assert.equal(await claimInvoice(store,'lid-456','INV-00000001'),undefined);
+ const first=await claimInvoice(store,customer,'INV-00000001');assert.equal(first?.status,'cancelled');assert.ok(first?.invoice?.claimedAt);
+ const second=await claimInvoice(store,customer,'INV-00000001');assert.equal(second?.invoice?.claimedAt,first?.invoice?.claimedAt);
+ assert.equal((await db.get<any>(key('handoff',customer))).alerts.length,1);
+});
