@@ -500,7 +500,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
    return this.serial(()=>commerceRequest(req,this.ctx.storage));
   }
   if(path.startsWith('/api/v1/data/'))return this.serial(async()=>{
-   if(req.method!=='GET'&&(this.socket||this.starting||this.followupRunning||await this.ctx.storage.get<boolean>('enabled')))return json({error:'Disconnect WhatsApp terlebih dahulu; sesi login tetap tersimpan.'},409);
+   if(req.method!=='GET'&&path!=='/api/v1/data/preview'&&(this.socket||this.starting||this.followupRunning||await this.ctx.storage.get<boolean>('enabled')))return json({error:'Disconnect WhatsApp terlebih dahulu; sesi login tetap tersimpan.'},409);
    return dataManagement(req,this.ctx.storage);
   });
   if(path==='/api/v1/analytics'&&req.method==='GET')return analyticsResponse(req,this.ctx.storage);
