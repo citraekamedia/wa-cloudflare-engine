@@ -85,7 +85,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(url==='/status')return Response.json({backendVersion:'0.9.6'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -154,7 +154,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
-  if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -169,7 +169,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
 test('reset session requires an explicit dashboard confirmation and the matching disconnected backend',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,removeAttribute(){},listeners:{} as Record<string,Function>,addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- let approved=false,enabled=false,version='0.9.5';
+ let approved=false,enabled=false,version='0.9.6';
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>approved,fetch:async(path:string,opt:any)=>{requests.push({path,method:opt?.method??'GET',body:opt?.body?JSON.parse(opt.body):undefined});
  if(path==='/health')return Response.json({ok:true,version});
  if(path==='/status')return Response.json({backendVersion:version,enabled});
@@ -179,8 +179,8 @@ test('reset session requires an explicit dashboard confirmation and the matching
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('reset-session').listeners.click();assert.equal(requests.filter(r=>r.path==='/session/reset').length,0);
  approved=true;enabled=true;await assert.rejects(get('reset-session').listeners.click(),/Disconnect/);
- enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.9.5/);
- version='0.9.5';await get('reset-session').listeners.click();
+ enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.9.6/);
+ version='0.9.6';await get('reset-session').listeners.click();
  assert.deepEqual(requests.filter(r=>r.path==='/session/reset'),[{path:'/session/reset',method:'POST',body:{confirm:'RESET_SESSION'}}]);
  assert.match(get('notice').textContent,/Klik Connect/);
  assert.ok(!requests.some(r=>r.path==='/start')); // never auto connect
@@ -194,7 +194,7 @@ test('sidebar pages and AI subtabs preserve existing forms, IDs, and draft state
  for(const id of ['product-form','bot-form','send-form','faq-save','probe','card-probe','reset-session','logs','delivery'])assert.ok(ids.includes(id));
  const nodes=new Map<string,any>(),calls:string[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,attrs:{} as Record<string,string>,listeners:{} as Record<string,Function>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.9.5'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.9.6'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
  const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({showPage,selectAiTab})',ctx);
  ui.showPage('dashboard',false);
  assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['dashboard']);
@@ -214,7 +214,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
  let settings={methods:[{kind:'bank',provider:'BANK UJI',number:'000001',holder:'Uji'}],instructions:'Catatan'};
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path==='/api/v1/payment'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -229,7 +229,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
 
 test('adaptive polling keeps QR fast, reduces stable polling, and backs off on errors',()=>{
  const node={addEventListener(){},textContent:''};
- const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.9.5'})};
+ const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.9.6'})};
  const delay=runInNewContext(dashboardJs+'\n;pollDelay',ctx);
  for(const s of ['qr','connecting','recovering','retrying',''])assert.equal(delay(s),10000);
  assert.equal(delay('online'),30000);assert.equal(delay('offline'),60000);assert.equal(delay('blocked'),60000);
@@ -245,7 +245,7 @@ test('Smart CRM dashboard loads, searches, saves profiles/settings and requests 
  let settings={askName:false,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama?'};
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/health')return Response.json({version:'0.9.6',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path==='/api/v1/crm/settings'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   if(path==='/api/v1/crm/customers/'+id){if(opt.method==='PUT'){const p=JSON.parse(opt.body);profile={...profile,name:p.name,crm:{stage:p.stage,tags:p.tags,notes:p.notes,stageLocked:p.stageLocked}}}return Response.json(profile)}
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
@@ -274,7 +274,7 @@ test('follow-up dashboard loads rules, saves/readbacks, schedules one consenting
  const contact=()=>({id,name:'Budi',phone:id.slice(3),eligibleRecipient:true,consent,consentActive:consent?.status==='granted',consentExpiresAt:now+86400000,rule:'interested',reason:!consent?'consent_required':null,reasonMessage:!consent?'Persetujuan diperlukan':null,pending,lastAttemptAt:null});
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/health')return Response.json({version:'0.9.6',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path===settingsBase){if(opt.method==='PUT'){settings={...JSON.parse(opt.body),revision:settings.revision+1};return Response.json({settings,cleared:0})}return Response.json(settings)}
   if(path==='/api/v1/followup/queue')return Response.json({items:pending?[pending]:[],queued:pending?1:0,capacity:100,dailyAttempted:0,dailyLimit:settings.dailyLimit,enabled:settings.enabled,insideWindow:true});
   if(path.startsWith('/api/v1/followup/history'))return Response.json({items:history,nextCursor:null});
@@ -371,7 +371,7 @@ test('contact reset and removal require confirmation and update CRM view',async(
  const id='pn-6281234567890';let profile={id,name:'Budi',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:true},updatedAt:1234};
  const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/health')return Response.json({version:'0.9.6',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path==='/api/v1/crm/reset-contact/'+id){assert.equal(JSON.parse(opt.body).confirm,'RESET_CRM_CONTACT');profile={...profile,name:'',crm:{stage:'prospect',tags:[],notes:'',stageLocked:false}};return Response.json(profile)}
   if(path==='/api/v1/crm/customers/'+id){if(opt.method==='DELETE'){assert.equal(JSON.parse(opt.body).confirm,'DELETE_CRM_CONTACT');removed=true;return Response.json({ok:true,id,removedFromCrm:true})}return Response.json(profile)}
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:removed?[]:[profile],nextCursor:null});
@@ -391,7 +391,7 @@ test('CRM workspace has compact directory, tabs and collapsible add/contact sett
  function get(id:string){if(!nodes.has(id))nodes.set(id,node(id));return nodes.get(id)}
  const id='pn-6281234567890',profile={id,name:'Budi Santoso',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:false},updatedAt:1234};
  const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
-  calls.push(opt.method+' '+path);if(path==='/health')return Response.json({ok:true,version:'0.9.5'});
+  calls.push(opt.method+' '+path);if(path==='/health')return Response.json({ok:true,version:'0.9.6'});
   if(path==='/api/v1/crm/customers/'+id)return Response.json(profile);
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
   return Response.json({error:'Not found'},{status:404});
@@ -413,7 +413,7 @@ test('manual follow-up composer sends now or schedules exact WIB date with confi
  const id='pn-6281234567890',now=Date.now();
  const profile={id,name:'Budi',phone:'6281234567890',consentActive:true,consent:{source:'admin',status:'granted'},eligibleRecipient:true,consentExpiresAt:now+86400000,manualReason:null,pending:null,reason:'disabled'};
  const context={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},fetch:async(path:string,o:any)=>{
-  if(path==='/health')return Response.json({version:'0.9.5',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.5'});
+  if(path==='/health')return Response.json({version:'0.9.6',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.6'});
   if(path==='/api/v1/followup/contacts/'+id)return Response.json(profile);
   if(path==='/api/v1/followup/manual/'+id){const body=JSON.parse(o.body);requests.push(body);return Response.json({state:body.mode==='now'?'submitted':'scheduled',job:{dueAt:body.dueAt}})}
   if(path==='/api/v1/followup/queue')return Response.json({items:[],enabled:false,queued:0,capacity:100,dailyAttempted:0,dailyLimit:10});
