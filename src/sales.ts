@@ -82,8 +82,7 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
  const labels=active.flatMap(p=>[p.name,p.category??'',p.digitalType??'']).filter(matches).sort((a,b)=>b.length-a.length);
  if(labels.length)return labels[0];
  // Explicit shopping wording can provide a literal query even when the first inventory page has no match.
- const literal=/^(?:apakah\s+)?(?:ada(?:kah)?|jual|punya|lihat|cari)\s+(?:produk\s+)?(.{2,100}?)(?:\s+(?:nggak|gak|tidak|kak|dong|ya))?[?!.]*$/.exec(input);
- if(literal&&!broad&&tokenize(literal[1]).length)return literal[1];
+
  if(broad&&active.length)return ''; // broad request, show actual available products, not a fictitious category
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
@@ -439,12 +438,16 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(field&&ref&&current.length===1)return answerKnown(current[0],field);
   if(field&&(named.length>1||(ref&&current.length>1)))return clarify();
   const localQuery=localShoppingQuery(all,input);
+  // Literal fallback is only for an unavailable provider. Do not preempt an
+  // actual intent classification or route generic questions away from handoff.
+  const literal=/^(?:apakah\s+)?(?:ada(?:kah)?|jual|punya|lihat|cari)\s+(?:produk\s+)?(.{2,100}?)(?:\s+(?:nggak|gak|tidak|kak|dong|ya))?[?!.]*$/.exec(input);
+  const fallbackQuery=literal&&!/\b(?:hal|tanya|tanyakan|pertanyaan|bantuan|admin|kendala|masalah|informasi|kabar|orang)\b/.test(literal[1])&&tokenize(literal[1]).length?literal[1]:undefined;
   // Explicit shopping requests use the catalog before asking the model.
   if(localQuery!==undefined&&localQuery!==''&&!/\b(?:rekomendasi|saran|pilihan|alternatif)\b/.test(input)&&(!field||field==='price'||field==='availability'))return renderCatalog(localQuery);
-  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return escalate(fallback)};
-  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover();
-  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
-  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
+  const recover=async(providerUnavailable=false)=>{const query=localQuery??(providerUnavailable?fallbackQuery:undefined);if(query!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(query)}return escalate(fallback)};
+  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover(true);
+  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover(true)}
+  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover(true)}
   const selected=current.map(p=>p.name);
   // Rank explicit/name/category/description matches and the current product first.
   const terms=tokenize(input).filter(w=>!referringWords.has(w));
@@ -455,7 +458,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const faqs=await faq();
   const history=bot.aiMemory?await readMemory(db,memoryId):[];
   const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,systemPrompt:bot.aiSystemPrompt,salesInstructions:bot.aiSalesInstructions,closingInstructions:bot.aiClosingInstructions,checkout:direct,productProfiles:ranked.slice(0,8).map(productProfile),products:ranked.map(p=>p.name+(p.category?' / '+p.category:'')+(p.digitalType?' / '+p.digitalType:'')),faq:faqs.map(f=>f.question),selected},request);
-  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
+  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover(true)}
   if(bot.aiMemory)await rememberTurn(db,memoryId,item.text);
   await diagnostic?.('ai_reply_ready');
   const intent=result.intent;missStyle=intent.missStyle;
