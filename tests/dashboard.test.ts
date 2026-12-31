@@ -650,6 +650,6 @@ test('login authenticates independently of session storage, with 404-only legacy
  authResponse=Response.json({error:'Service unavailable'},{status:503});await assert.rejects(ui.verifyAdminLogin(),/Service unavailable/);assert.equal(calls.includes('/status'),false);
  authResponse=Response.json({authenticated:false});await assert.rejects(ui.verifyAdminLogin(),/Respons autentikasi/);
  authResponse=Response.json({error:'Not found'},{status:404});await ui.verifyAdminLogin();assert.equal(calls.at(-1),'/status');
- ui.awaitSync();const count=calls.length;await assert.rejects(ui.api('/send','POST',{}),/belum terverifikasi/);assert.equal(calls.length,count);
+ ui.awaitSync();const count=calls.length;await assert.rejects(ui.api('/send','POST',{}),/belum terverifikasi/);await assert.rejects(ui.api('/probe'),/belum terverifikasi/);assert.equal(calls.length,count);
  ui.synced();oldStatus=Response.json({ok:true});await ui.api('/send','POST',{});assert.equal(calls.at(-1),'/send');
 });
