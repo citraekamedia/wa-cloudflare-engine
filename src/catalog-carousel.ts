@@ -19,7 +19,7 @@ export async function buildCatalogCarousel(items:CarouselItem[],upload:MessageCo
   prepared.set(media.image,value);
  }
  const interactiveMessage=await buildInteractiveMessage({
-  body:'Geser untuk melihat produk.',
+  body:'Geser untuk melihat produk.\nKlik gambar untuk memperbesar.',
   carousel:{cards:items.map(({choice,media})=>({
    header:{image:media.image},body:media.caption.slice(0,650),
    buttons:choice.salesCard?salesButtons(choice):[{type:'quick_reply',id:'waec:detail:'+choice.selectionToken+':'+choice.number,text:'Lihat Detail'},
