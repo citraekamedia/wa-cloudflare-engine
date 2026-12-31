@@ -50,3 +50,27 @@ Jalankan hanya dari repo klien dedicated yang sudah berisi wrangler.jsonc sendir
 npm run client:update -- --check manifest.json
 ```
 Membaca versi paket lokal (bukan bukti versi live) dan config klien, memvalidasi baseline/branding, membandingkan versi numerik, dan mengeluarkan review plan dengan fingerprint config serta target SHA. Master, config berubah, credential vars, manifest tidak valid, dan opsi selain --check ditolak. Bahkan channel release tidak merupakan bukti persetujuan; canDeploy selalu false. Tidak mengambil kode, menjalankan command, menyalin data, mengunggah backup, menjadwalkan update, atau melakukan rollback. Untuk mengaktifkan update kelak, verifikasi SHA/rilis terpercaya, CI, Version ID produksi klien, backup checksum privat, kompatibilitas skema, persetujuan klien, dan rencana rollback kode terpisah dari pemulihan data. Verifikasi versi backend dengan readiness smoke ketika secara eksplisit diizinkan.
+
+
+## Tahap 9 — Client Release Manager (review offline)
+Manifest tahap 8 tetap dapat dibaca oleh client:update tetapi **tidak terverifikasi**. Gunakan client:release untuk review artefak bertanda tangan. Stable adalah pilihan produksi yang dianjurkan; channel beta harus dipilih eksplisit dan hanya untuk kandidat pengujian. Beta dapat menerima Stable, Stable menolak Beta. Nomor versi tetap major.minor.patch; perubahan artefak/commit dengan nomor versi sama ditolak. Ini bukan mekanisme distribusi atau publikasi rilis.
+
+### Kontrak manifest v1
+Publisher harus menyiapkan JSON dengan tepat field berikut; angka dan string ditandatangani bersama, bukan sekadar SHA commit:
+- schema: 1; product: "wa-cloudflare-engine"
+- version: versi release numerik; commit: SHA Git lengkap 40 hex huruf kecil
+- channel: "stable" atau "beta"
+- minFrom, maxFrom: rentang versi sumber yang kompatibel, inklusif, maxFrom tidak lebih baru dari version
+- storageEpoch: integer positif; maintainer wajib menaikkan ketika kontrak data/session tidak kompatibel. Nilai sama saja tidak membuktikan kode kompatibel; tetap review migrasi, crypto dan penyimpanan.
+- artifactBytes: ukuran file tepat, 1 hingga 100 MiB; artifactSha256: SHA-256 hex huruf kecil
+- signature: tanda tangan Ed25519 64 byte dalam Base64 standar dengan padding.
+
+Payload untuk signing adalah hasil canonicalManifest(payloadTanpaSignature) di scripts/client-release.mjs: UTF-8 JSON array dengan domain "wa-cloudflare-engine/release/v1" dan urutan field tetap sesuai FIELDS. Tidak ada kunci privat produksi dalam repo, tidak ada pembuatan atau publikasi manifest Stable sungguhan pada tahap ini. Publisher harus menandatangani artefak build yang disetujui di lingkungan terpisah; public key SPKI PEM disalurkan dan fingerprint SHA-256 DER diverifikasi secara independen oleh klien. Jangan mempercayai public key yang didapat dari manifest yang sama atau memasukkan private key ke Git. Rotasi/revokasi kunci belum otomatis; review manual, jangan mengganti key diam-diam.
+
+### Review update dan rollback
+Di repo dedicated dengan config dan versi paket yang sesuai manifest saat ini, simpan file release dan public key secara lokal dari sumber terpercaya. Contoh nama file saja:
+```sh
+npm run client:release -- --check stable trusted-public.pem current.json current.zip target.json target.zip
+npm run client:release -- --rollback stable trusted-public.pem current.json current.zip previous.json previous.zip
+```
+Keduanya memverifikasi signature dari dua manifest dan ukuran/hash kedua artefak, menolak master/config yang menyimpang, memeriksa channel/rentang versi dan epoch storage, serta mencatat SHA/artefak target dan fingerprint config/key. File tidak diekstrak, tidak dieksekusi, tidak diunduh; tidak ada penulisan ke repo atau Cloudflare. Mode check menolak downgrade; rollback memerlukan kandidat lebih lama yang berada di rentang upgrade asal dengan epoch sama. Operator tetap wajib membuktikan kandidat rollback adalah Version ID/commit yang sebelumnya aktif pada Worker klien, bukan sekadar versi lama yang valid. Klaim versi paket lokal bukan bukti artefak yang sedang berjalan. Manifest tidak membuktikan CI/gate deployment/ketepatan isi artefak terhadap source; publisher dan operator harus meninjaunya. SHA-256/ukuran menjamin integritas file yang ditandatangani saat diperiksa, bukan keamanan kode. Tidak ada installer atau eksekusi rollback; canDeploy dan canRollback selalu false. Simpan artefak versi sebelumnya dan backup bisnis yang privat/terverifikasi, jangan menghapus atau reset SESSION. Dilarang merge/deploy sebelum gate Cloudflare dan persetujuan pelanggan terpenuhi.

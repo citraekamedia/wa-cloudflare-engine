@@ -14,7 +14,8 @@
     "deploy": "wrangler deploy",
     "client:preflight": "node scripts/client-preflight.mjs",
     "client:setup": "node scripts/client-setup.mjs",
-    "client:update": "node scripts/client-update.mjs"
+    "client:update": "node scripts/client-update.mjs",
+    "client:release": "node scripts/client-release.mjs"
   },
   "keywords": [],
   "author": "",
