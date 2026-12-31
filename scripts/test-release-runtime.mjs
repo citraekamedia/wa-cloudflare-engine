@@ -94,12 +94,17 @@ try{
  assert.deepEqual((await get('/api/v1/inquiries')).items,[]);
  await req('/api/v1/data/backup',{auth:false,status:401});
  const backup=await get('/api/v1/data/backup');
- assert.equal(backup.format,'wa-sales-business');
+ assert.equal(backup.format,'wa-sales-business');assert.equal(backup.version,2);assert.match(backup.checksum,/^[a-f0-9]{64}$/);
+ const preview=await get('/api/v1/data/preview',{method:'POST',body:{backup}});assert.equal(preview.integrity,'verified');assert.equal(preview.count,backup.rows.length);
+ await req('/api/v1/data/preview',{auth:false,method:'POST',body:{backup},status:401});
+ const tampered={...backup,createdAt:backup.createdAt+1};await req('/api/v1/data/preview',{method:'POST',body:{backup:tampered},status:400});
+ await req('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:tampered},status:400});
+ assert.deepEqual((await get(cart)).items,items);
  await req('/api/v1/data/restore',{method:'POST',body:{confirm:'WRONG',backup},status:400});
  assert.deepEqual((await get(cart)).items,items);
 
  // Restore only synthetic local data, never production.
- const legacy={...backup,rows:backup.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'retail',revision:2}]:[k,v])};
+ const legacy={format:backup.format,version:1,createdAt:backup.createdAt,rows:backup.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'retail',revision:2}]:[k,v])};
  const invalid={...legacy,rows:legacy.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'invalid',revision:2}]:[k,v])};
  await req('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:invalid},status:400});
  assert.deepEqual((await get(cart)).items,items);

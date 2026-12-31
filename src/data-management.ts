@@ -55,21 +55,43 @@ function decode(rows:unknown):Row[]{
  }
  return out;
 }
+// Checksum detects corruption, not authenticity: a third party can recompute it.
+async function checksum(value:unknown){
+ const bytes=new TextEncoder().encode(JSON.stringify(value));
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function inspectBackup(backup:any){
+ if(backup?.format!=='wa-sales-business'||![1,2].includes(backup.version))throw Error('Format backup tidak didukung');
+ if(backup.version===2){
+  if(typeof backup.checksum!=='string'||!/^[a-f0-9]{64}$/.test(backup.checksum)||backup.checksum!==await checksum({format:backup.format,version:backup.version,createdAt:backup.createdAt,rows:backup.rows}))throw Error('Checksum backup tidak cocok.');
+ }
+ const rows=decode(backup.rows);
+ const counts={products:0,contacts:0,orders:0,images:0,messages:0};
+ for(const [key] of rows){
+  if(key.startsWith('ec:product:'))counts.products++;
+  if(key.startsWith('ec:customer:'))counts.contacts++;
+  if(key.startsWith('ec:order:'))counts.orders++;
+  if(key.startsWith('ec:image:'))counts.images++;
+  if(key.startsWith('msg:'))counts.messages++;
+ }
+ return {rows,summary:{version:backup.version,createdAt:typeof backup.createdAt==='number'&&Number.isFinite(backup.createdAt)?backup.createdAt:null,count:rows.length,counts,integrity:backup.version===2?'verified':'legacy_unverified'}};
+}
 export async function dataManagement(req:Request,db:DB){
  const path=new URL(req.url).pathname;
  try{
   if(path==='/api/v1/data/backup'&&req.method==='GET'){
    const rows=await db.transaction(tx=>snapshot(tx));
-   const body=JSON.stringify({format:'wa-sales-business',version:1,createdAt:Date.now(),rows:encode(rows)});
+   const content={format:'wa-sales-business',version:2,createdAt:Date.now(),rows:encode(rows)};
+   const body=JSON.stringify({...content,checksum:await checksum(content)});
    if(new TextEncoder().encode(body).length>MAX_BYTES)return json({error:'Backup melebihi 8 MB; gunakan export kontak.'},413);
    return new Response(body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
   }
-  if(req.method!=='POST'||!['/api/v1/data/restore','/api/v1/data/reset'].includes(path))return json({error:'Not found'},404);
+  if(req.method!=='POST'||!['/api/v1/data/restore','/api/v1/data/reset','/api/v1/data/preview'].includes(path))return json({error:'Not found'},404);
   const text=await boundedText(req,MAX_BYTES+1024);
   const payload=JSON.parse(text),restore=path.endsWith('/restore');
+  if(path.endsWith('/preview'))return json({ok:true,...(await inspectBackup(payload.backup)).summary});
   if(payload?.confirm!==(restore?'RESTORE DATA':'RESET TOTAL'))return json({error:'Konfirmasi tidak sesuai'},400);
-  if(restore&&(payload.backup?.format!=='wa-sales-business'||payload.backup?.version!==1))return json({error:'Format backup tidak didukung'},400);
-  const incoming=restore?decode(payload.backup.rows):[];
+  const incoming=restore?(await inspectBackup(payload.backup)).rows:[];
   const count=await db.transaction(async tx=>{
    if(await tx.get<boolean>('enabled'))throw Error('Disconnect WhatsApp sebelum mengubah data bisnis.');
    const rows=await snapshot(tx);
