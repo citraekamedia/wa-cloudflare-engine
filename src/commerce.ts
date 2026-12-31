@@ -575,28 +575,34 @@ export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,re
  }
 }
 
-// A single bounded recovery scan when the socket reconnects, never a new cron.
-// Skipped cases remain accessible via dashboard and fresh incoming chat.
+// Bounded rotating scan on reconnect and existing watchdog. Never retry uncertain sends.
+// Cursors are operational metadata outside the business backup namespace.
 export async function recoverHandoffAlerts(db:DB,send:NoticeSender,isOnline:()=>boolean,now=Date.now()){
  const settings=await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
  if(!settings.enabled||!validPhone(settings.adminPhone)||!isOnline())return 0;
- const rows=await db.list<Handoff>({prefix:'ec:handoff:',limit:50});let recovered=0;
- for(const h of rows.values()){
+ const cursorKey='wa-recovery:handoff-cursor',cursor=await db.get<string>(cursorKey);
+ const rows=await db.list<Handoff>({prefix:'ec:handoff:',limit:50,...(cursor?{startAfter:cursor}:{})});let recovered=0,visited=0,last='';
+ for(const [k,h] of rows){
   if(!isOnline()||recovered>=5)break;
+  visited++;last=k;
   if(!h.alerts?.some(a=>canAutoRetryHandoff(a,now)))continue;
   recovered++;await notifyHandoff(db,h.customerId,send,'auto');
  }
+ if(visited||!rows.size)await db.put(cursorKey,visited===rows.size&&rows.size<50?'':last);
  return recovered;
 }
 
 export async function recoverOrderNotices(db:DB,retry:(id:string,status:NotifyStatus)=>Promise<unknown>,isOnline:()=>boolean,now=Date.now()){
  if(!isOnline())return 0;
- const ids=await db.list<string>({prefix:'ec:invoice-list:',limit:30});let recovered=0;
- for(const id of ids.values()){
+ const cursorKey='wa-recovery:order-cursor',cursor=await db.get<string>(cursorKey);
+ const ids=await db.list<string>({prefix:'ec:invoice-list:',limit:30,...(cursor?{startAfter:cursor}:{})});let recovered=0,visited=0,last='';
+ for(const [k,id] of ids){
   if(!isOnline()||recovered>=3)break;
+  visited++;last=k;
   const order=await db.get<Order>(key('order',id));
   if(!order||!isNoticeStatus(order.status)||!canAutoRetryOrder(order,now))continue;
   recovered++;await retry(order.id,order.status);
  }
+ if(visited||!ids.size)await db.put(cursorKey,visited===ids.size&&ids.size<30?'':last);
  return recovered;
 }
