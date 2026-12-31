@@ -1,3 +1,4 @@
+import {boundedText,BodyLimitError} from './request-security.ts';
 import {Buffer} from 'node:buffer';
 import {validateImage,type ProductImage} from './product-media.ts';
 import {isModule,defaultBusiness,type BusinessSettings} from './business-modules.ts';
@@ -64,8 +65,7 @@ export async function dataManagement(req:Request,db:DB){
    return new Response(body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
   }
   if(req.method!=='POST'||!['/api/v1/data/restore','/api/v1/data/reset'].includes(path))return json({error:'Not found'},404);
-  if(Number(req.headers.get('Content-Length'))>MAX_BYTES+1024)return json({error:'File terlalu besar'},413);
-  const text=await req.text();if(new TextEncoder().encode(text).length>MAX_BYTES+1024)return json({error:'File terlalu besar'},413);
+  const text=await boundedText(req,MAX_BYTES+1024);
   const payload=JSON.parse(text),restore=path.endsWith('/restore');
   if(payload?.confirm!==(restore?'RESTORE DATA':'RESET TOTAL'))return json({error:'Konfirmasi tidak sesuai'},400);
   if(restore&&(payload.backup?.format!=='wa-sales-business'||payload.backup?.version!==1))return json({error:'Format backup tidak didukung'},400);
@@ -87,5 +87,5 @@ export async function dataManagement(req:Request,db:DB){
    return restore?incoming.length:rows.length;
   });
   return json({ok:true,count,restored:restore});
- }catch(e){return json({error:e instanceof Error?e.message:'Operasi data gagal'},400)}
+ }catch(e){return json({error:e instanceof Error?e.message:'Operasi data gagal'},e instanceof BodyLimitError?413:400)}
 }
