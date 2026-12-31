@@ -87,7 +87,14 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
- return faqs.find(f=>norm(f.question)===q)||faqs.map(f=>({f,score:tokenize(f.question).filter(t=>words.includes(t)).length,terms:tokenize(f.question).length})).filter(f=>f.score>0&&(f.score>=2||f.terms===1)).sort((a,b)=>b.score-a.score)[0]?.f;
+ const exact=faqs.find(f=>norm(f.question)===q);if(exact)return exact;
+ const compact=(s:string)=>tokenize(s).join('');
+ const phraseMatches=faqs.filter(f=>{
+  const target=compact(f.question);if(!target)return false;
+  return words.some((_,start)=>{let phrase='';for(let end=start;end<words.length&&phrase.length<target.length;end++){phrase+=words[end];if(phrase===target)return true;}return false;});
+ }).sort((a,b)=>compact(b.question).length-compact(a.question).length);
+ if(phraseMatches.length)return phraseMatches[0];
+ return faqs.map(f=>({f,terms:tokenize(f.question)})).filter(({terms})=>terms.length>0&&terms.every(t=>words.includes(t))).sort((a,b)=>b.terms.length-a.terms.length)[0]?.f;
 }
 // Keep business facts and next steps renderable without any provider. Gemini
 // only selects the phrasing style; it never asserts that an item is available.
@@ -433,8 +440,9 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  if(input==='katalog teks')return renderCatalog('',false,true);
  if(/^katalog\s+foto$/.test(input))return renderCatalog('',true);
  if(/^(?:katalog|produk|catalog|ada produk apa(?: saja)?\??|lihat katalog)$/.test(input))return renderCatalog();
+ // Explicit CARI remains a catalog command; natural language checks FAQ first.
+ if(!/^cari\s+/.test(input)){const answer=findFaq(await faq(),input);if(answer){await diagnostic?.('faq_matched');return answer.answer;}}
  const search=(bot.aiEnabled||!direct?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return renderCatalog(search[1]);
- const answer=findFaq(await faq(),input);if(answer)return answer.answer;
  if(bot.aiEnabled||!direct){
   aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
