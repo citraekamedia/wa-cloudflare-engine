@@ -19,3 +19,9 @@ test('health data stays bounded and stale data is not counted',()=>{
  assert.equal(healthSummary(h,40000*t)['30'].online,0);
  assert.equal(healthSummary(h,40000*t)['30'].offline,1);
 });
+
+test('resource estimate distinguishes full-day scenario from missing observations',async()=>{
+ const {resourceEstimate,observeHealth}=await import('../src/health-monitor.ts');const now=Date.now();
+ const empty=resourceEstimate(undefined,now);assert.equal(empty.actualUsage,null);assert.equal(empty.observed,0);assert.equal(empty.continuousGBSeconds,11059.2);
+ const one=resourceEstimate(observeHealth(undefined,now,'online'),now);assert.equal(one.observed,1);assert.equal(one.onlineSampleGBSeconds,15.36);assert.ok(one.continuousPercent>85&&one.continuousPercent<86);
+});
