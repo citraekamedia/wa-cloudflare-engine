@@ -11,7 +11,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
  name:'release-runtime-test',modules:[{type:'ESModule',path:path.join(dist,'index.js')},{type:'CompiledWasm',path:path.join(dist,wasm)}],modulesRoot:dist,
  compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],
  durableObjects:{SESSION:{className:'WhatsAppSession',useSQLite:true}},
- bindings:{API_TOKEN:token},
+ bindings:{API_TOKEN:token,BRAND_NAME:'Asisten Klien Uji',BRAND_OWNER:'Toko & Mitra Uji',BRAND_MARK:'KU'},
  outboundService:async()=>{throw Error('Unexpected outbound request in offline smoke')}
 }]}));
 try{
@@ -29,7 +29,7 @@ try{
  const s=await get('/status');assert.equal(s.backendVersion,'0.9.8');assert.equal(s.status,'offline');assert.equal(s.diagnosticSummary.connection.level,'info');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);assert.equal(s.resourceEstimate.actualUsage,null);assert.equal(s.resourceEstimate.continuousGBSeconds,11059.2);
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
- assert.match(await(await req('/',{auth:false})).text(),/WA Chatbot AI Sales Assistant/);
+ const branded=await(await req('/',{auth:false})).text();assert.match(branded,/<title>Asisten Klien Uji<\/title>/);assert.match(branded,/Toko &amp; Mitra Uji/);assert.match(branded,/<span class="logo">KU<\/span>/);
  const probe=await get('/probe');assert.equal(probe.crypto,true);assert.equal(probe.storage,true);
  assert.deepEqual((await get('/api/v1/invoices')).items,[]);
  const cfg={enabled:true,adminPhone:'6281234567890',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};

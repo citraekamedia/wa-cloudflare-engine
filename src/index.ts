@@ -1,3 +1,4 @@
+import {brandingFromEnv} from './branding.ts';
 import {systemDiagnostics} from './system-diagnostics.ts';
 import {secureResponse,validBearer} from './request-security.ts';
 import {HEALTH_KEY,observeHealth,healthSummary,resourceEstimate,type HealthHistory} from './health-monitor.ts';
@@ -25,7 +26,7 @@ import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
 import {recoveryDecision,reportedSessionStatus} from './recovery.ts';
 import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
-interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
+interface Env {BRAND_NAME?:string; BRAND_OWNER?:string; BRAND_MARK?:string; SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
 type Status='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
@@ -34,7 +35,7 @@ export default {
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
   if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
-  if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return secureResponse(asset);}
+  if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
   return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req));

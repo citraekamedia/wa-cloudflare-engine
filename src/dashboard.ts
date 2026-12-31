@@ -1,3 +1,4 @@
+import {renderBranding,type ClientBranding} from './branding.ts';
 import {MODULES} from './business-modules.ts';
 const moduleOptions=Object.entries(MODULES).map(([id,m])=>'<option value="'+id+'">'+m.label+'</option>').join('');
 const moduleFields=Object.entries(MODULES).filter(([id])=>id!=='digital').map(([id,m])=>'<div id="product-fields-'+id+'" hidden>'+m.fields.map(([key,label])=>'<label for="product-field-'+id+'-'+key+'">'+label+'</label><input id="product-field-'+id+'-'+key+'" maxlength="160">').join('')+'</div>').join('');
@@ -716,8 +717,8 @@ $('inbox-refresh').addEventListener('click',()=>action(inbox));$('logs-refresh')
 ${crmJs}
 ${followupJs}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);clearQr()}else if(active){const g=generation;void tick().finally(()=>{if(g===generation)schedule()})}});window.addEventListener('pagehide',logout);void health();`;
-export function dashboardResponse(path:string):Response|undefined {
- const assets:Record<string,[string,string]>={'/':[dashboardHtml,'text/html; charset=utf-8'],'/dashboard.css':[dashboardCss,'text/css; charset=utf-8'],'/dashboard.js':[dashboardJs,'text/javascript; charset=utf-8']};
+export function dashboardResponse(path:string,branding?:ClientBranding):Response|undefined {
+ const assets:Record<string,[string,string]>={'/':[path==='/'&&branding?renderBranding(dashboardHtml,branding):dashboardHtml,'text/html; charset=utf-8'],'/dashboard.css':[dashboardCss,'text/css; charset=utf-8'],'/dashboard.js':[dashboardJs,'text/javascript; charset=utf-8']};
  const asset=assets[path];if(!asset)return;
  return new Response(asset[0],{headers:{'Content-Type':asset[1],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
 }

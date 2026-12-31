@@ -76,7 +76,7 @@ Ganti nomor placeholder dengan nomor uji yang berizin dalam format internasional
 
 Lihat [panduan deployment GitHub](docs/CLOUDFLARE-GITHUB.md). GitHub Actions memverifikasi kandidat, tidak melakukan deploy. Setup akun dan deploy aktual hanya setelah akun Free dan gate rilis diverifikasi.
 
-Untuk salinan dedicated per klien, gunakan [Master Template & preflight offline](docs/DEDICATED-CLIENT.md). Jangan menyalin data/session master atau menghubungkan pipeline klien ke produksi master.
+Untuk salinan dedicated per klien, gunakan [Master Template & preflight offline](docs/DEDICATED-CLIENT.md). Jangan menyalin data/session master atau menghubungkan pipeline klien ke produksi master. `npm run client:setup` adalah wizard branding offline, dan `npm run client:update -- --check manifest.json` menyiapkan rencana pemeriksaan versi khusus repo klien; belum menjalankan update atau deployment.
 
 ## Deploy manual ke akun Free (opsional setelah smoke berhasil)
 Pastikan Anda menggunakan Workers Free dan tidak mengaktifkan add-on berbayar. Proyek memakai satu namespace SQLite. Pastikan nama Worker belum dipakai; jika sudah ubah nama di wrangler.jsonc. Proyek sudah pernah di-deploy; jangan membuat salinan tambahan.

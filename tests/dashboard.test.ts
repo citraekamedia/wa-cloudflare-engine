@@ -629,3 +629,13 @@ test('late unauthorized response from previous login cannot log out a newer dash
  const old=ui.api('/status');ui.newSession();release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(old,/sesi dashboard sebelumnya/);assert.deepEqual(Array.from(ui.state()),[true,0]);assert.equal(headers[0],'Bearer old');
  const current=ui.api('/status');release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(current,/Unauthorized/);assert.deepEqual(Array.from(ui.state()),[false,1]);
 });
+
+test('public dashboard branding renders safe client labels and preserves security policy, IDs and default branding',async()=>{
+ const base=await dashboardResponse('/')!.text(),brand={name:'Asisten Aceh',owner:'Toko & Mitra',mark:'AM'};
+ const r=dashboardResponse('/',brand)!;const html=await r.text();
+ assert.match(html,/<title>Asisten Aceh<\/title>/);assert.match(html,/<span class="logo">AM<\/span>/);assert.match(html,/Toko &amp; Mitra/);
+ assert.deepEqual([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),[...base.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
+ assert.equal(await dashboardResponse('/',{...brand,name:'<script>alert(1)</script>'})!.text(),base);
+ assert.equal(await dashboardResponse('/dashboard.js',brand)!.text(),dashboardJs);
+});

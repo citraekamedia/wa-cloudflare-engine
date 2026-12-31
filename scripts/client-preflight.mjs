@@ -2,6 +2,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {pathToFileURL} from 'node:url';
+import {validateBranding} from '../src/branding.ts';
 
 const masterName='wa-cloudflare-engine';
 // Reviewed candidate shape. Any change to a resource, binding, migration,
@@ -66,6 +67,19 @@ export function dedicatedConfig(config,slug){
  const name='wa-client-'+slug;
  if(name===masterName)throw Error('Nama master tidak boleh digunakan.');
  return {...structuredClone(config),name};
+}
+// Accept only the named dedicated clone and the three public branding vars.
+export function validateDedicatedConfig(config){
+ if(!config||typeof config!=='object'||Array.isArray(config)||typeof config.name!=='string'||!config.name.startsWith('wa-client-'))throw Error('Gunakan konfigurasi dedicated klien, bukan master.');
+ const {vars,...rest}=config,slug=config.name.slice('wa-client-'.length);
+ const expected=dedicatedConfig(reviewed,slug);
+ if(!isDeepStrictEqual(rest,expected))throw Error('Konfigurasi klien menyimpang dari baseline.');
+ if(vars!==undefined){
+  if(!vars||typeof vars!=='object'||Array.isArray(vars)||Object.keys(vars).sort().join(',')!=='BRAND_MARK,BRAND_NAME,BRAND_OWNER')throw Error('Hanya branding publik yang boleh ada di vars.');
+  const b=validateBranding({name:vars.BRAND_NAME,owner:vars.BRAND_OWNER,mark:vars.BRAND_MARK});
+  if(!isDeepStrictEqual(vars,{BRAND_NAME:b.name,BRAND_OWNER:b.owner,BRAND_MARK:b.mark}))throw Error('Branding belum dinormalisasi.');
+ }
+ return true;
 }
 export function parseOptions(args){
  if(args.length===0||args.length===1&&args[0]==='--check')return {mode:'check'};

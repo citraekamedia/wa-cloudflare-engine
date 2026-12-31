@@ -12,7 +12,9 @@
     "test:runtime": "node scripts/test-release-runtime.mjs",
     "qr": "node scripts/qr.mjs",
     "deploy": "wrangler deploy",
-    "client:preflight": "node scripts/client-preflight.mjs"
+    "client:preflight": "node scripts/client-preflight.mjs",
+    "client:setup": "node scripts/client-setup.mjs",
+    "client:update": "node scripts/client-update.mjs"
   },
   "keywords": [],
   "author": "",
