@@ -4,7 +4,7 @@ type Photo=NonNullable<Awaited<ReturnType<typeof nextCatalogImage>>>;
 export type CarouselItem={choice:CatalogPhoto;media:Photo};
 function salesButtons(choice:CatalogPhoto){
  const suffix=choice.selectionToken+':'+choice.number;
- return [{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'},{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'+ Keranjang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[]];
+ return [{type:'quick_reply' as const,id:'waec:detail:'+suffix,text:'Lihat Detail'},{type:'quick_reply' as const,id:'waec:buy:'+suffix,text:choice.inquiry?'Tanya Admin':'Tambah ke Keranjang'},...choice.hasDemo?[{type:'quick_reply' as const,id:'waec:demo:'+suffix,text:'Lihat Demo'}]:[]];
 }
 
 // Sequential encryption/upload, preserving the precomputed JPEG thumbnail and
