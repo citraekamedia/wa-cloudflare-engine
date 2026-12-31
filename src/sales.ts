@@ -81,7 +81,7 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
  const matches=(label:string)=>{const terms=tokenize(label);return terms.length>0&&terms.every(t=>words.has(t))};
  const labels=active.flatMap(p=>[p.name,p.category??'',p.digitalType??'']).filter(matches).sort((a,b)=>b.length-a.length);
  if(labels.length)return labels[0];
- if(broad)return ''; // broad request, show actual available products, not a fictitious category
+ if(broad&&active.length)return ''; // broad request, show actual available products, not a fictitious category
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
  const q=norm(query),words=tokenize(q);if(!words.length)return;
@@ -395,12 +395,17 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    await diagnostic?.('product_knowledge_reply');
    return productAnswer(fresh,f,bot,excerpt);
   };
-  if(field&&named.length===1)return field==='price'||field==='availability'?renderCatalog(named[0].name):grounded(named[0],field);
-  if(field&&ref&&current.length===1)return field==='price'||field==='availability'?renderCatalog(current[0].name):grounded(current[0],field);
+  const answerKnown=async(p:Product,f:ProductField,excerpt?:string)=>{
+   const answer=await grounded(p,f,excerpt);
+   if((f==='price'||f==='availability')&&bot.catalogImages&&p.hasImage)return renderCatalog(p.name);
+   return answer;
+  };
+  if(field&&named.length===1)return answerKnown(named[0],field);
+  if(field&&ref&&current.length===1)return answerKnown(current[0],field);
   if(field&&(named.length>1||(ref&&current.length>1)))return clarify();
   const localQuery=localShoppingQuery(all,input);
   // Explicit shopping requests use the catalog before asking the model.
-  if(localQuery!==undefined&&(!field||field==='price'||field==='availability'))return renderCatalog(localQuery);
+  if(localQuery!==undefined&&localQuery!==''&&!/\b(?:rekomendasi|saran|pilihan|alternatif)\b/.test(input)&&(!field||field==='price'||field==='availability'))return renderCatalog(localQuery);
   const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return escalate(fallback)};
   if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover();
   if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
@@ -423,7 +428,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(intent.kind==='search'&&intent.query){const exact=all.filter(p=>norm(p.name)===norm(intent.query));if(field&&exact.length===1)return grounded(exact[0],field);if(searchProducts(products,intent.query).length||localQuery===undefined)return renderCatalog(intent.query);return recover()}
   if(intent.kind==='product'&&intent.query){
    const matches=all.filter(p=>norm(p.name)===norm(intent.query));
-   if(matches.length===1)return !field||field==='price'||field==='availability'?renderCatalog(matches[0].name):grounded(matches[0],intent.field??field,intent.excerpt);
+   if(matches.length===1){const fact=intent.field??field??'description';const answer=await answerKnown(matches[0],fact,intent.excerpt);if(fact==='description'&&bot.catalogImages&&matches[0].hasImage){const catalogReply=await renderCatalog(matches[0].name);return answer+'\n\n'+catalogReply}return answer}
    if(matches.length>1)return clarify();
    await diagnostic?.('product_knowledge_unmatched');return recover();
   }
