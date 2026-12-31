@@ -63,6 +63,7 @@ export class WhatsAppSession {
  private diagnostics=new DiagnosticLimiter();
  private conversations=new KeyedSerial();
  private lastHandoffRecoveryAt?:number;
+ private noticeRecoveryRunning=false;
  private followupRunning=false;
  private operation:Promise<unknown>=Promise.resolve();
  constructor(private ctx:DurableObjectState,private env:Env){ctx.blockConcurrencyWhile(async()=>{await ensureUnifiedCatalog(ctx.storage)})}
@@ -224,14 +225,16 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
  private async recoverHandoffs(epoch:number){
   const online=()=>epoch===this.epoch&&this.status==='online'&&!!this.socket?.ws.isOpen;
   const now=Date.now();
-  if(!online()||(this.lastHandoffRecoveryAt!==undefined&&now-this.lastHandoffRecoveryAt<60_000))return;
-  this.lastHandoffRecoveryAt=now;this.savings.handoffRecoveryRuns++;
+  if(this.noticeRecoveryRunning||!online()||(this.lastHandoffRecoveryAt!==undefined&&now-this.lastHandoffRecoveryAt<60_000))return;
+  this.noticeRecoveryRunning=true;this.lastHandoffRecoveryAt=now;this.savings.handoffRecoveryRuns++;
+  try{
   try{await recoverHandoffAlerts(this.ctx.storage,(jid,text)=>online()?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),online,now)}
   catch{await this.log('handoff_recovery_failed')}
   try{const recovered=await recoverOrderNotices(this.ctx.storage,(id,status)=>this.serial(async()=>{
    if(online())await notifyOrder(this.ctx.storage,id,status,(jid,text)=>online()?this.sendBusinessNotice(jid,text,'order_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),true);
   }),online,now);this.savings.orderRecoveryAttempts+=recovered}
   catch{await this.log('order_notice_recovery_failed')}
+  }finally{this.noticeRecoveryRunning=false}
  }
  private async trackedSend(sock:WASocket,jid:string,kind:NonNullable<Outgoing['kind']>,send:(id:string)=>Promise<unknown>){
   const id=generateMessageIDV2(sock.user?.id),now=Date.now();
@@ -451,7 +454,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
  }
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy')await this.followupCron();return json({result})}
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy'){if(this.lastHandoffRecoveryAt===undefined||Date.now()-this.lastHandoffRecoveryAt>=10*60_000)await this.recoverHandoffs(this.epoch);await this.followupCron()}return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);

@@ -855,3 +855,17 @@ test('P0: unavailable cart line remains visible and removable, valid promo line 
  assert.match(await reply('KERANJANG')??'',/Produk Promo/);
  assert.equal((await db.get<any>('ec:cart:'+id)).items.length,1);
 });
+
+test('P0: recovery rotates past the first page and never retries uncertain orders',async()=>{
+ const {key,recoverOrderNotices}=await import('../src/commerce.ts');
+ const db=new MockStore(),store=asDB(db),now=Date.now();
+ for(let i=0;i<32;i++){
+  const id='scan-'+String(i).padStart(2,'0');
+  await db.put(key('invoice-list',id),id);
+  await db.put(key('order',id),{id,status:'confirmed',invoice:{},notifications:{confirmed:{state:i===31?'not_sent':'unknown',reason:'offline',at:now-120000}}});
+ }
+ const calls:string[]=[];const retry=async(id:string)=>{calls.push(id)};
+ assert.equal(await recoverOrderNotices(store,retry,()=>true,now),0);
+ assert.equal(await recoverOrderNotices(store,retry,()=>true,now),1);
+ assert.deepEqual(calls,['scan-31']);
+});
