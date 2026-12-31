@@ -261,6 +261,7 @@ test('admin handoff pauses only this customer and can resume through API or BOT'
  const msg={id:'1',jid:'one@lid',receivedAt:100,text:'ADMIN'};
  const reply=(text:string,jid=msg.jid)=>salesReply(asDB(db),{...msg,text,jid});
  assert.match((await reply('ADMIN'))??'',/dijeda/);
+ assert.match(await reply('KATALOG')??'',/Menunggu Admin/);
  assert.equal(await reply('KATALOG'),undefined);
  assert.match((await reply('KATALOG','two@lid'))??'',/belum menemukan/);
  const list=await call(db,'handoffs');assert.equal(list.data.items.length,1);
@@ -455,7 +456,8 @@ test('AI sales instructions persist, old clients preserve them, provider gets bo
  const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
  assert.match(reply??'',/Menjawab chat pelanggan/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|lunas|Rp 1/);assert.match(await salesReply(store,{...item,text:'lisensinya?'})??'',/Lifetime/);
  assert.equal((await call(db,'orders')).data.items.length,0);
- assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu.*BOT/);
+ assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu[\s\S]*Menunggu Admin[\s\S]*BOT/);
+ assert.match(await salesReply(store,{...item,text:'Halo'})??'',/Menunggu Admin/);
  assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
 });
 test('digital sales buttons and natural purchase prepare a single quote, never order automatically',async()=>{
@@ -670,7 +672,8 @@ test('handoff fallback preserves configured response, pauses only that customer,
  const settings={...defaultHandoff,enabled:true,adminPhone:'+6281234567890'};
  assert.equal((await call(db,'handoff-settings','PUT',settings)).data.adminPhone,'6281234567890');
  let raised=0;assert.match(await salesReply(store,item,{},[],undefined,fetch,()=>raised++)??'',/Mohon tunggu admin/);assert.equal(raised,1);
- const h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,true);assert.equal(h.reason,'fallback');assert.equal(await salesReply(store,{...item,text:'halo'}),undefined);
+ const h=(await call(db,'handoffs')).data.items[0];assert.equal(h.paused,true);assert.equal(h.reason,'fallback');assert.match(await salesReply(store,{...item,text:'halo'})??'',/Menunggu Admin/);
+ assert.equal(await salesReply(store,{...item,text:'halo'}),undefined);
  assert.match(await salesReply(store,{...item,jid:'22222222222222@lid',text:'halo'})??'',/Halo/);
  const sent:{jid:string;text:string}[]=[];const send=async(jid:string,text:string)=>{sent.push({jid,text});return {state:'submitted' as const,messageId:'test1'}};
  await notifyHandoff(store,h.customerId,send);await notifyHandoff(store,h.customerId,send,true);
@@ -753,7 +756,7 @@ test('natural admin request and AI referral both create real handoff cases',asyn
  assert.match(await salesReply(store,{...item,text:'Ada hal lain yang mau saya tanyakan'},{GEMINI_API_KEY:'test'},[],undefined,mock,()=>raised++)??'',/Admin akan membantu/);
  assert.equal(raised,2);assert.equal((await call(db,'handoffs')).data.items[0].reason,'fallback');
  // A queued alert gets another dispatch opportunity while the bot is paused.
- assert.equal(await salesReply(store,{...item,text:'Halo'},{},[],undefined,fetch,()=>raised++),undefined);assert.equal(raised,3);
+ assert.match(await salesReply(store,{...item,text:'Halo'},{},[],undefined,fetch,()=>raised++)??'',/Menunggu Admin/);assert.equal(raised,3);
  await salesReply(store,{...item,text:'BOT'});
  const classifier=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'handoff',query:''})}]}}]});
  assert.match(await salesReply(store,{...item,text:'Saya perlu orang sungguhan'},{GEMINI_API_KEY:'test'},[],undefined,classifier)??'',/Permintaan admin/);
