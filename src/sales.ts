@@ -149,8 +149,6 @@ function invoiceText(order:Order){
 async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:number,token?:string){
  try{return await db.transaction(async tx=>{
   const cfg=await getBusiness(tx);if(!sameBusiness(cfg,expected))return 'Katalog berubah. Ketik KATALOG kembali.';if(!checkoutEnabled(cfg))return 'Modul ini menggunakan konsultasi. Ketik KATALOG lalu MINAT nomor.';
-  const pending=await latestInvoice(tx,id);
-  if(pending?.status==='pending')return 'Kak, masih ada invoice yang belum selesai. Berikut invoice sebelumnya:\n\n'+invoiceText(pending);
   const chosen=await tx.get<Selection>(key('selection',id)),valid=chosen&&correctRevision(chosen,cfg)&&chosen.expiresAt>=Date.now();
   let productId:string|undefined;
   if(index!==undefined){
@@ -169,6 +167,8 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
   if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Tambah ke Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!visibleProduct(p,cfg)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
   if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Mohon ditunggu ya.';}
+  const pending=await latestInvoice(tx,id);
+  if(pending?.status==='pending')return 'Kak, masih ada invoice yang belum selesai. Berikut invoice sebelumnya:\n\n'+invoiceText(pending);
   const cart=await readShoppingCart(tx,id,cfg)??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
   if(cart.items.length>=20)return 'Keranjang maksimal 20 produk berbeda.';
@@ -279,6 +279,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin. Gunakan nomor pelanggan lain untuk menguji handoff.';onHandoff?.();
   return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik BOT untuk kembali ke chatbot.';
  };
+ if(/^tanya admin[.!?]?$/.test(input))return manualHandoff();
  if(/^(?:(?:(?:saya|aku|kak) |(?:mau|ingin|boleh|bisa|tolong|minta) |(?:langsung|dong) )*(?:(?:hubungi|hubungin|sambungkan(?: saya)?(?: ke| dengan)?|(?:bicara|ngobrol|chat)(?: dengan| sama| ke)?|minta|panggil|ketemu) )?(?:admin|cs|customer service|operator|agent manusia|agen manusia)(?: (?:dong|ya|aja|tolong|langsung|kak))*)[.!?]?$/.test(input))return manualHandoff();
  if(input==='bot'){await db.delete(hk);await diagnostic?.('chatbot_resumed');return '✅ AI Assistant kembali aktif. Ada yang bisa saya bantu, Kak? 😊\nKetik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){for(const module of Object.keys(MODULES) as ModuleId[])await forgetMemory(db,memoryCustomer(id,module));await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
@@ -306,6 +307,19 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  const button=parseCatalogAction(input);
  if(button?.action==='add')return editCart(db,id,button.number,button.quantity,button.token);
  const inquiry=/^(?:minat|konsultasi|survei|test drive|booking)(?:\s+([1-8]))?$/.exec(input);
+ // Legacy catalog buttons use buy for both consultation and cart. Resolve the selected product before checkout.
+ if(button?.action==='buy'&&cfg.unified){
+  const chosen=await db.get<Selection>(key('selection',id));
+  if(chosen&&correctRevision(chosen,cfg)&&chosen.expiresAt>=Date.now()&&chosen.token===button.token&&chosen.ids[button.number-1]){
+   const product=await db.get<Product>(key('product',chosen.ids[button.number-1]));
+   if(product&&visibleProduct(product,cfg)&&!isDirectModule(productModule(product))){
+    const reply=await prepareInquiry(db,id,cfg,button.number,button.token);
+    if(reply.startsWith('Minat pada ')){onHandoff?.();return reply;}
+    if(reply==='Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.')return manualHandoff();
+    return reply;
+   }
+  }
+ }
  if((cfg.unified&&inquiry)||(!direct&&(inquiry||button?.action==='buy'||/^beli(?: sekarang|\s+[1-8])?[.!]?$/.test(input)||/^(?:(?:saya|aku) )?(?:mau|ingin|jadi) beli[.!]?$/.test(input)))){
   const reply=await prepareInquiry(db,id,cfg,button?.action==='buy'?button.number:inquiry?.[1]?Number(inquiry[1]):/^beli [1-8]$/.test(input)?Number(input.slice(-1)):undefined,button?.action==='buy'?button.token:undefined);onHandoff?.();return reply;
  }
