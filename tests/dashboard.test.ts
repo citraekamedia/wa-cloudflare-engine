@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dashboardResponse,dashboardJs,dashboardHtml} from '../src/dashboard.ts';
+import {dashboardResponse,dashboardJs,dashboardHtml,dashboardCss} from '../src/dashboard.ts';
 import {qrSvg} from '../src/qr.ts';
 test('dashboard routes served with CSP and no cache',async()=>{
  for(const path of ['/','/dashboard.css','/dashboard.js']){
@@ -591,3 +591,12 @@ test('old action completion cannot unlock or relabel controls after a new genera
  assert.match(ui.apiError({path:'/upload',status:413,message:'Too large'}),/Kurangi ukuran/);
  await assert.rejects(ui.api('/status'),(e:any)=>e.status===0&&/Periksa koneksi internet/.test(ui.apiError(e)));
  });
+
+test('responsive dashboard retains viewport, narrow-screen containment and touch accessibility rules',()=>{
+ assert.match(dashboardHtml,/name="viewport" content="width=device-width,initial-scale=1"/);
+ assert.ok(dashboardCss.includes('@media(max-width:340px)'));
+ assert.ok(dashboardCss.includes('min-height:44px'));
+ assert.ok(dashboardCss.includes('font-size:16px'));
+ assert.ok(dashboardCss.includes('grid-column:2/-1;flex-wrap:wrap'));
+ assert.ok(dashboardCss.includes('@media(prefers-reduced-motion:reduce)'));
+});
