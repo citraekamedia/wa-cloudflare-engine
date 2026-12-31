@@ -79,7 +79,7 @@ test('photo upload does not report success when server readback differs or is mi
 
 test('product manager edits existing product, archives/restores and removes photo through correct routes',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
- function makeNode(){return {querySelectorAll(selector:string){return this.children.filter((n:any)=>String(n.className??'').split(' ').includes(selector.slice(1)))},value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function makeNode(){return {querySelectorAll(selector:string):any[]{return this.children.flatMap((n:any)=>[...(String(n.className??'').split(' ').includes(selector.slice(1))?[n]:[]),...n.querySelectorAll(selector)])},querySelector(selector:string):any{return this.querySelectorAll(selector)[0]??null},closest(selector:string):any{return String((this as any).className??'').split(' ').includes(selector.slice(1))?this:(this as any).parentElement?.closest(selector)??null},value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){children=children.map(child=>typeof child==='string'?{textContent:child,children:[],querySelectorAll:()=>[]}:child);for(const child of children)child.parentElement=this;this.children.push(...children)},replaceChildren(...children:any[]){children=children.map(child=>typeof child==='string'?{textContent:child,children:[],querySelectorAll:()=>[]}:child);for(const child of children)child.parentElement=this;this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
  function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
  let item={id:'test-product',name:'Kopi',category:'Minuman',description:'Kopi Aceh',price:12000,stock:5,active:true,hasImage:true};
  const path='/api/v1/products/test-product';
@@ -95,20 +95,21 @@ test('product manager edits existing product, archives/restores and removes phot
  }};
  const manager=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({loadProducts,productPayload})',ctx);
  const find=(text:string):any=>{const all=(n:any):any[]=>[n,...n.children.flatMap(all)];return all(get('catalog-feed')).find(n=>n.textContent===text)};
+ get('catalog-status').value='all';
  await manager.loadProducts();
- await find('Edit').listeners.click();
+ await find('✎ Edit').listeners.click();
  assert.equal(get('product-name').value,'Kopi');assert.equal(get('product-description').value,'Kopi Aceh');assert.equal(get('product-save').textContent,'Simpan perubahan');
  get('product-name').value='Kopi Gayo';get('product-price').value='18000';
  await get('product-form').listeners.submit({preventDefault(){}});
  const edit=requests.find(r=>r.method==='PUT');assert.equal(edit.url,path);assert.deepEqual(edit.body,{name:'Kopi Gayo',price:18000});assert.equal(item.hasImage,true);
  assert.equal(get('product-save').textContent,'Tambah produk');
- await find('Edit').listeners.click();
+ await find('✎ Edit').listeners.click();
  assert.equal(get('product-unlimited').checked,false);
  get('product-type').value='Software';get('product-license').value='Lifetime';get('product-platform').value='Windows';get('product-unlimited').checked=true;get('product-unlimited').listeners.change();
  assert.equal(get('product-stock').disabled,true);
  await get('product-form').listeners.submit({preventDefault(){}});
  assert.deepEqual(requests.filter(r=>r.method==='PUT').at(-1).body,{digitalType:'Software',license:'Lifetime',platform:'Windows',unlimitedStock:true});
- await find('Edit').listeners.click();assert.equal(get('product-license').value,'Lifetime');assert.equal(get('product-unlimited').checked,true);get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
+ await find('✎ Edit').listeners.click();assert.equal(get('product-license').value,'Lifetime');assert.equal(get('product-unlimited').checked,true);get('product-name').value='Batal';get('product-cancel').listeners.click();assert.equal(get('product-save').textContent,'Tambah produk');
  await find('Hapus').listeners.click();assert.equal(item.active,true);assert.ok(!requests.some(r=>r.method==='DELETE'&&r.url===path+'/permanent'));
  await find('Arsipkan').listeners.click();assert.equal(item.active,false);assert.ok(find('Aktifkan kembali'));
  await find('Aktifkan kembali').listeners.click();assert.equal(item.active,true);

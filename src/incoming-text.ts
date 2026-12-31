@@ -13,6 +13,7 @@ function commerceButtonText(id:unknown):string|undefined{
  if(typeof id!=='string')return;
  const confirm=/^waec:confirm:([a-f0-9]{8})$/.exec(id);
  if(confirm)return 'KONFIRMASI '+confirm[1];
+ if(id==='waec:catalog')return 'KATALOG';
  if(id==='waec:cart')return 'KERANJANG';
  if(id==='waec:continue')return 'BELANJA LAGI';
  if(id==='waec:checkout')return 'CHECKOUT';

@@ -198,3 +198,16 @@ test('pending name accepts a plain name and returns concise configured greeting 
  await s.put('ec:bot',{...defaultBot,enabled:true,aiEnabled:true,welcome:'Halo! Perkenalkan saya Gemi Assistant AI. Ada yang bisa dibantu?'});
  assert.equal(await chat(s,'Halo'),'Halo Kak Eko! Ada yang bisa Gemi bantu?');
 });
+
+test('welcome catalog quick reply is configurable and maps to catalog command',async()=>{
+ const {incomingText}=await import('../src/incoming-text.ts');
+ const s=await setup();let buttons:{id:string;text:string}[]=[];
+ const greet=()=>salesReply(s.db,msg('Halo'),{},[],undefined,fetch,undefined,value=>{buttons=value});
+ assert.match(await greet()??'',/KATALOG/);assert.deepEqual(buttons,[{id:'waec:catalog',text:'Katalog Produk'}]);
+ assert.equal(incomingText({interactiveResponseMessage:{nativeFlowResponseMessage:{paramsJson:JSON.stringify({id:'waec:catalog'})}}}),'KATALOG');
+ assert.equal(incomingText({buttonsResponseMessage:{selectedButtonId:'waec:catalog'}}),'KATALOG');
+ assert.equal((await s.call('chatbot','PUT',{...defaultBot,enabled:true,welcomeCatalogButton:true,welcomeCatalogLabel:'Lihat Produk'})).status,200);
+ await greet();assert.equal(buttons[0].text,'Lihat Produk');
+ assert.equal((await s.call('chatbot','PUT',{...defaultBot,enabled:true,welcomeCatalogButton:false})).status,200);
+ buttons=[];await greet();assert.deepEqual(buttons,[]);
+});
