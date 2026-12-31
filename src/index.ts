@@ -1,3 +1,4 @@
+import {HEALTH_KEY,observeHealth,healthSummary,type HealthHistory} from './health-monitor.ts';
 import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
 import {getBusiness,sameBusiness,correctRevision,ensureUnifiedCatalog} from './business-modules.ts';
@@ -182,10 +183,10 @@ export class WhatsAppSession {
  try{prepared=await buildShoppingButtons(text,shoppingButtons)}catch{await this.log('shopping_buttons_prepare_failed')}
  if(prepared){
   if(epoch!==this.epoch||this.status!=='online'||(businessBefore&&!sameBusiness(businessBefore,await getBusiness(this.ctx.storage))))throw Error('offline or module changed');
-  await sock.relayMessage(jid,prepared.content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[prepared.bizNode]});return;
+  await this.trackedSend(sock,jid,'bot',id=>sock.relayMessage(jid,prepared.content,{messageId:id,additionalNodes:[prepared.bizNode]}));return;
  }
 }
-await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
+await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessage(jid,{text},{messageId:id});if(msg?.key.id!==id)throw Error('Message ID mismatch')})});await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
        if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
@@ -232,14 +233,23 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
   }),online,now);this.savings.orderRecoveryAttempts+=recovered}
   catch{await this.log('order_notice_recovery_failed')}
  }
+ private async trackedSend(sock:WASocket,jid:string,kind:NonNullable<Outgoing['kind']>,send:(id:string)=>Promise<unknown>){
+  const id=generateMessageIDV2(sock.user?.id),now=Date.now();
+  await this.ctx.storage.transaction(async tx=>{
+   const rows=await tx.get<Outgoing[]>('outgoing:v1')??[];
+   await tx.put('outgoing:v1',[{id,phone:pnFromJid(jid)??normalizeLid(jid)??'unknown',kind,createdAt:now,updatedAt:now,status:'pending'},...rows].slice(0,50));
+  });
+  try{
+   if(sock!==this.socket||this.status!=='online'||!sock.ws.isOpen)throw Error('Connection changed before send');
+   await send(id);await this.updateDelivery(id,'submitted');return id;
+  }catch(e){await this.updateDelivery(id,'unknown');throw e}
+ }
  private async sendBusinessNotice(jid:string,text:string,event:string):Promise<Awaited<ReturnType<NoticeSender>>>{
   const sock=this.socket;
   if(!sock||this.status!=='online'||!sock.ws.isOpen){await this.log(event+'_offline');return {state:'not_sent',reason:'offline'}}
   if((pnFromJid(jid)&&pnFromJid(jid)===pnFromJid(sock.user?.id))||(normalizeLid(jid)&&normalizeLid(jid)===normalizeLid(sock.user?.id))){await this.log('notice_self_recipient');return {state:'not_sent',reason:'recipient_unavailable'}}
-  const id=generateMessageIDV2(sock.user?.id);
   try{
-   const msg=await sock.sendMessage(jid,{text},{messageId:id});
-   if(msg?.key.id!==id)throw Error('Message ID mismatch');
+   const id=await this.trackedSend(sock,jid,'notice',async id=>{const msg=await sock.sendMessage(jid,{text},{messageId:id});if(msg?.key.id!==id)throw Error('Message ID mismatch')});
    await this.log(event+'_submitted');return {state:'submitted',messageId:id};
   }catch{await this.log(event+'_unknown');return {state:'unknown'}}
  }
@@ -262,7 +272,7 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
     const {content,bizNode}=await buildCatalogCarousel(items,sock.waUploadToServer,online);
     if(!online()||!correctRevision(items[0].choice,await getBusiness(this.ctx.storage)))return 'not_sent';
     attempted=true;
-    await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+    await this.trackedSend(sock,jid,'media',id=>sock.relayMessage(jid,content,{messageId:id,additionalNodes:[bizNode]}));
     await this.log('catalog_carousel_submitted');return 'submitted';
    }
    for(const item of items){
@@ -271,10 +281,10 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
      const {content,bizNode}=await buildCatalogCard(item,sock.waUploadToServer,online);
      if(!online()||!correctRevision(item.choice,await getBusiness(this.ctx.storage)))return submitted?'submitted':'not_sent';
      attempted=true;
-     await sock.relayMessage(jid,content,{messageId:generateMessageIDV2(sock.user?.id),additionalNodes:[bizNode]});
+     await this.trackedSend(sock,jid,'media',id=>sock.relayMessage(jid,content,{messageId:id,additionalNodes:[bizNode]}));
      submitted=true;await this.log('catalog_card_submitted');
     }else{
-     attempted=true;await sock.sendMessage(jid,item.media,{mediaUploadTimeoutMs:10000});
+     attempted=true;await this.trackedSend(sock,jid,'media',async id=>{const msg=await sock.sendMessage(jid,item.media,{mediaUploadTimeoutMs:10000,messageId:id});if(msg?.key.id!==id)throw Error('Message ID mismatch')});
      submitted=true;await this.log('catalog_photo_submitted');
     }
    }
@@ -369,11 +379,21 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
   catch{await this.log('followup_run_failed')}
   finally{this.followupRunning=false}
  }
+ private async observeHealth(){
+  const now=Date.now();
+  await this.ctx.storage.transaction(async tx=>{
+   const enabled=!!await tx.get<boolean>('enabled');
+   const blocked=await tx.get<number>(BLOCKED_CODE)===401||this.status==='blocked';
+   const old=await tx.get<HealthHistory>(HEALTH_KEY);
+   const next=observeHealth(old,now,blocked?'offline':!enabled?'disabled':this.status==='online'&&this.socket?.ws.isOpen?'online':'offline');
+   if(next!==old)await tx.put(HEALTH_KEY,next);
+  });
+ }
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {backendVersion:'0.9.5',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings}};
+  return {backendVersion:'0.9.5',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},health:healthSummary(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY),Date.now())};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  // One-time, explicitly authorized cleanup of the five completed test invoices.
@@ -431,7 +451,7 @@ await sock.sendMessage(jid,{text})});await this.log(outcome==='uncertain'?'chatb
  }
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy')await this.followupCron();return json({result})}
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy')await this.followupCron();return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
