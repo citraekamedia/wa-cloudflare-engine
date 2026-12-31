@@ -105,6 +105,10 @@ try{
 
  // Restore only synthetic local data, never production.
  const legacy={format:backup.format,version:1,createdAt:backup.createdAt,rows:backup.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'retail',revision:2}]:[k,v])};
+ const malformed={...legacy,rows:legacy.rows.map(([k,v])=>k.startsWith('ec:product:')?[k,{...v,price:-1}]:[k,v])};
+ await req('/api/v1/data/preview',{method:'POST',body:{backup:malformed},status:400});
+ await req('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:malformed},status:400});
+ assert.deepEqual((await get(cart)).items,items);
  const invalid={...legacy,rows:legacy.rows.map(([k,v])=>k==='ec:business-module'?[k,{activeModule:'invalid',revision:2}]:[k,v])};
  await req('/api/v1/data/restore',{method:'POST',body:{confirm:'RESTORE DATA',backup:invalid},status:400});
  assert.deepEqual((await get(cart)).items,items);

@@ -2,7 +2,8 @@ import {boundedText,BodyLimitError} from './request-security.ts';
 import {Buffer} from 'node:buffer';
 import {validateImage,type ProductImage} from './product-media.ts';
 import {isModule,defaultBusiness,type BusinessSettings} from './business-modules.ts';
-import type {DB,Order,Handoff,Bot} from './commerce.ts';
+import {validateProduct,validateItems,validatePayment,type DB,type Order,type Handoff,type Bot} from './commerce.ts';
+import {CRM_STAGES} from './crm.ts';
 const MAX_BYTES=8*1024*1024,MAX_ROWS=2000;
 type Row=[string,unknown];
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
@@ -26,6 +27,38 @@ function encode(rows:Row[]):Row[]{
   return [k,v];
  });
 }
+const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const natural=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+const identifier=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v);
+function validateCoreRow(k:string,v:unknown){
+ if(k.startsWith('ec:product:')){
+  if(!record(v)||!identifier(v.id)||k!=='ec:product:'+v.id||!natural(v.updatedAt)||typeof v.active!=='boolean')throw Error('Identitas produk backup tidak valid.');
+  validateProduct(v,v.id);
+ }
+ if(k==='ec:payment'){if(!record(v))throw Error('Pengaturan pembayaran backup tidak valid.');validatePayment(v);}
+ if(k.startsWith('ec:customer:')){
+  if(!record(v)||!identifier(v.id)||k!=='ec:customer:'+v.id||typeof v.name!=='string'||!natural(v.updatedAt))throw Error('Kontak backup tidak valid.');
+  if(v.crm!==undefined&&(!record(v.crm)||!CRM_STAGES.includes(v.crm.stage as typeof CRM_STAGES[number])||!Array.isArray(v.crm.tags)||v.crm.tags.some(t=>typeof t!=='string')||typeof v.crm.notes!=='string'||typeof v.crm.stageLocked!=='boolean'))throw Error('CRM backup tidak valid.');
+ }
+ if(k.startsWith('ec:cart:')){
+  if(!record(v)||!identifier(v.customerId)||!natural(v.updatedAt))throw Error('Keranjang backup tidak valid.');
+  validateItems(v.items);
+ }
+ if(k.startsWith('ec:order:')){
+  if(!record(v)||!identifier(v.id)||!identifier(v.customerId)||!natural(v.total)||!natural(v.createdAt)||!natural(v.updatedAt)||!Array.isArray(v.items)||v.currency!=='IDR')throw Error('Pesanan backup tidak valid.');
+  validateItems(v.items);
+  let total=0;
+  for(const line of v.items){
+   if(!record(line)||typeof line.name!=='string'||!natural(line.unitPrice)||!natural(line.subtotal)||line.subtotal!==line.unitPrice*Number(line.quantity)||(line.stockReserved!==undefined&&line.stockReserved!==false))throw Error('Rincian pesanan backup tidak valid.');
+   total+=line.subtotal;
+  }
+  if(total!==v.total)throw Error('Total pesanan backup tidak cocok.');
+  if(v.invoice!==undefined){
+   if(!record(v.invoice)||typeof v.invoice.code!=='string'||!/^INV-(?:[0-9]{8}|[a-f0-9]{16})$/i.test(v.invoice.code)||!record(v.invoice.payment)||typeof v.invoice.storeName!=='string')throw Error('Invoice backup tidak valid.');
+   validatePayment(v.invoice.payment);
+  }
+ }
+}
 function decode(rows:unknown):Row[]{
  if(!Array.isArray(rows)||rows.length>MAX_ROWS)throw Error('Format atau jumlah entri backup tidak valid.');
  const seen=new Set<string>(),out:Row[]=[];
@@ -33,6 +66,7 @@ function decode(rows:unknown):Row[]{
   if(!Array.isArray(item)||item.length!==2||typeof item[0]!=='string'||item[0].length>450||!exportable(item[0])||seen.has(item[0]))throw Error('Kunci backup tidak valid atau duplikat.');
   const k=item[0];let v:unknown=item[1];seen.add(k);
   if(v===null||v===undefined)throw Error('Nilai backup tidak valid.');
+  validateCoreRow(k,v);
   if(k.startsWith('ec:image:')){v=validateImage(v);if(!v)throw Error('Foto backup tidak valid.');}
   if(k.startsWith('ec:order:')){
    const o=v as Order;if(typeof o!=='object'||!o.id||k!=='ec:order:'+o.id||!Array.isArray(o.items)||!Number.isSafeInteger(o.total)||!['pending','confirmed','processing','fulfilled','cancelled'].includes(o.status))throw Error('Pesanan backup tidak valid.');
