@@ -14,7 +14,7 @@ test('dashboard script parses and does not use persistent token storage or unsaf
  assert.doesNotThrow(()=>new Function(dashboardJs));
  assert.doesNotMatch(dashboardJs.replace(/localStorage\.(?:getItem|removeItem)\('wa-catalog-default-kind'\)|localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/g,''),/(localStorage|sessionStorage|innerHTML|https?:\/\/)/);
  assert.match(dashboardJs,/localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/);
- assert.match(dashboardJs,/Authorization:'Bearer '\+token/);
+ assert.match(dashboardJs,/Authorization:'Bearer '\+requestToken/);
 });
 test('QR SVG contains only generated geometry with quiet zone, never raw payload',()=>{
  const svg=qrSvg('private-test-qr-payload');
@@ -607,4 +607,25 @@ test('onboarding guide provides six explicit navigation links without automatic 
  assert.ok(dashboardHtml.includes('tidak mengubah pengaturan secara otomatis'));
  assert.ok(dashboardJs.includes("for(const id of guidePages)$('guide-'+id).addEventListener('click',()=>showPage(id))"));
  assert.doesNotThrow(()=>new Function(dashboardJs));
+});
+
+test('analytics shares identical in-flight reads and rejects a superseded period response',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[],pending:{resolve:(r:Response)=>void;path:string}[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:id==='analytics-period'?'7':'',hidden:false});return nodes.get(id)};
+ const result=(contacts:number)=>Response.json({contacts,incoming:3,bot:1,orders:1,revenue:1000,conversion:50,days:[],stages:[],products:[],note:'Loaded'});
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{if(!path.startsWith('/api/v1/analytics?'))return Response.json({ok:true,items:[]});calls.push(path);return new Promise<Response>(resolve=>pending.push({resolve,path}))}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;analyticsBars=()=>{};renderAnalyticsProducts=()=>{};({loadAnalytics})',ctx);
+ const first=ui.loadAnalytics(true),duplicate=ui.loadAnalytics(true);assert.equal(calls.length,1);
+ pending[0].resolve(result(1));assert.equal(await first,true);assert.equal(await duplicate,true);
+ const old=ui.loadAnalytics(true);get('analytics-period').value='30';const next=ui.loadAnalytics(true);assert.equal(calls.length,3);
+ pending[2].resolve(result(30));assert.equal(await next,true);pending[1].resolve(result(7));assert.equal(await old,false);assert.equal(get('analytics-contacts').textContent,'30');
+});
+
+test('late unauthorized response from previous login cannot log out a newer dashboard session',async()=>{
+ const nodes=new Map<string,any>(),headers:string[]=[];let release!:(r:Response)=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:''});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,o:any)=>{if(path==='/health')return Response.json({ok:true});headers.push(o.headers.Authorization);return new Promise<Response>(r=>{release=r})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;token="old";let logouts=0;logout=()=>{logouts++;active=false;generation++};({api,newSession:()=>{generation++;token="new";active=true},state:()=>[active,logouts]})',ctx);
+ const old=ui.api('/status');ui.newSession();release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(old,/sesi dashboard sebelumnya/);assert.deepEqual(Array.from(ui.state()),[true,0]);assert.equal(headers[0],'Bearer old');
+ const current=ui.api('/status');release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(current,/Unauthorized/);assert.deepEqual(Array.from(ui.state()),[false,1]);
 });
