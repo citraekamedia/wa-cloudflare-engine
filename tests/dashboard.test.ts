@@ -521,7 +521,7 @@ test('FAQ reload detects raw draft changes and never replaces edits during fetch
  const nodes=new Map<string,any>();let allow=false,calls=0,late=false,release!:()=>void;
  function node(){return {value:'',textContent:'',children:[] as any[],append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},addEventListener(){}}}
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
- const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async()=>{calls++;if(late)await new Promise<void>(r=>{release=r});return Response.json({items:[{question:'Q',answer:'A'}],revision:1})}};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string)=>{if(path!=='/api/v1/knowledge')return Response.json({ok:true});calls++;if(late)await new Promise<void>(r=>{release=r});return Response.json({items:[{question:'Q',answer:'A'}],revision:1})}};
  const ui=runInNewContext(dashboardJs+'\n;active=true;({loadFaq})',ctx);
  await ui.loadFaq();const field=get('faq-rows').children[0].children[1];field.value='Draft';
  assert.equal(await ui.loadFaq(),false);assert.equal(calls,1);assert.equal(field.value,'Draft');
