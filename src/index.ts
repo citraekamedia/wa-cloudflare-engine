@@ -162,7 +162,7 @@ export class WhatsAppSession {
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
-       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
+       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];let reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
        // Final reply guard: catalog misses and FAQ replies can also contain the configured fallback.
        if(reply&&!follow.handled&&!handoff){
         const bot=await this.ctx.storage.get<Bot>('ec:bot');
@@ -171,6 +171,7 @@ export class WhatsAppSession {
         if((configured&&normalize(reply)===normalize(configured))||/(?:belum|tidak)\s+(?:diberi|diberikan|memiliki|mempunyai)\s+(?:kewenangan|wewenang|otoritas)|(?:mohon|harap|silakan)\s+tunggu\s+(?:untuk\s+)?(?:dibalas|dijawab|dihubungi)\s+(?:oleh\s+)?(?:admin|cs|customer service)/i.test(reply)){
          const h=await requestHandoff(this.ctx.storage,customerIdOf(item),'fallback');
          handoff=!!h;await this.log(handoff?'handoff_final_reply_opened':'handoff_final_reply_skipped');
+         if(h&&h.paused!==false&&!/chatbot (?:sedang )?dijeda sementara/i.test(reply)){reply+='\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik *BOT* untuk kembali.';photos.length=0;shoppingButtons=[];}
         }
        }
        if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),'auto').catch(()=>this.log('handoff_notice_failed')));
