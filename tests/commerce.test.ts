@@ -153,7 +153,7 @@ test('carousel format opt-in, five cards, manual photo fallback, stale buttons c
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',catalogImages:true,catalogCarousel:true});
  const choices:CatalogPhoto[]=[];await salesReply(store,item,{},choices);assert.equal(choices.length,5);
  const token=choices[0].selectionToken;assert.match(token??'',/^[a-f0-9]{32}$/);
- const detail:CatalogPhoto[]=[];assert.match(await salesReply(store,{...item,text:'waec:detail:'+token+':1'},{},detail)??'',/Stok/);assert.equal(detail.length,0);
+ const detail:CatalogPhoto[]=[];assert.match(await salesReply(store,{...item,text:'waec:detail:'+token+':1'},{},detail)??'',/Stok/);assert.equal(detail.length,1);assert.ok(detail[0].detailCaption);
  assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Ditambahkan/);
  const fallback:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATALOG FOTO'},{},fallback);assert.equal(fallback.length,2);assert.ok(fallback.every(c=>!c.selectionToken));
  assert.match(await salesReply(store,{...item,text:'waec:add:'+token+':1'})??'',/Pilihan tidak tersedia/);
@@ -425,7 +425,7 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  assert.match(reply??'',/Chatbot.*299.000/);assert.doesNotMatch(reply??'',/Kuota habis|tanpa batas stok|Lifetime|Admin mengirim akses/);assert.equal(photos.length,1);
  const card=await nextCatalogImage(store,photos[0]);assert.equal(card?.caption,'*Chatbot*\n\n*Rp299.000*');assert.equal(photos[0].salesCard,true);
  const detailMedia:CatalogPhoto[]=[];const detail=await salesReply(store,{...item,text:'waec:detail:'+photos[0].selectionToken+':1'},{},detailMedia);
- assert.match(detail??'',/Lisensi: Lifetime/);assert.match(detail??'',/Akses: Admin mengirim akses/);assert.match(detail??'',/tanpa batas stok/);assert.equal(detailMedia.length,0);
+ assert.match(detail??'',/Lisensi: Lifetime/);assert.match(detail??'',/Akses: Admin mengirim akses/);assert.match(detail??'',/Ready/);assert.doesNotMatch(detail??'',/Jenis:/);assert.equal(detailMedia.length,1);assert.equal((await nextCatalogImage(store,detailMedia[0]))?.caption,detail);
  const photoOnly:CatalogPhoto[]=[];const photoReply=await salesReply(store,{...item,text:'FOTO 1'},{},photoOnly);
  assert.doesNotMatch(photoReply??'',/Lifetime|Admin mengirim akses/);assert.doesNotMatch((await nextCatalogImage(store,photoOnly[0]))?.caption??'',/Lifetime|Admin mengirim akses/);
  assert.match(await salesReply(store,{...item,text:'DETAIL 1'})??'',/Lisensi: Lifetime/);
@@ -497,7 +497,7 @@ test('full description is shown only in selected detail, not in text, photo or c
  const choices:CatalogPhoto[]=[];await salesReply(store,item,{},choices);
  const detailMedia:CatalogPhoto[]=[];
  const detail=await salesReply(store,{...item,text:'waec:detail:'+choices[1].selectionToken+':2'},{},detailMedia);
- assert.match(detail??'',/AKHIR DESKRIPSI/);assert.match(detail??'',/BELI 2/);assert.equal(detailMedia.length,0);
+ assert.match(detail??'',/AKHIR DESKRIPSI/);assert.match(detail??'',/BELI 2/);assert.equal(detailMedia.length,1);assert.equal((await nextCatalogImage(store,detailMedia[0]))?.caption,detail);
  assert.match(await salesReply(store,{...item,jid:'different@lid',text:'waec:detail:'+choices[1].selectionToken+':2'})??'',/Pilihan tidak tersedia/);
 });
 

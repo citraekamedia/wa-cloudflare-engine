@@ -307,7 +307,9 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
    await db.put(key('product-focus',id),{moduleRevision:cfg.revision,productId:p.id,expiresAt:Date.now()+PRODUCT_FOCUS_TTL} satisfies ProductFocus);
    const canBuy=purchasable(p,cfg);
    if(chosen.token)onShoppingButtons?.([{id:'waec:buy:'+chosen.token+':'+number,text:canBuy?'Tambah ke Keranjang':'Tanya Admin'},{id:'waec:catalog',text:'Lihat Katalog'},...(checkoutEnabled(cfg)?[{id:'waec:cart',text:'Lihat Keranjang'}]:[])]);
-   return productDetails(p,number,canBuy);
+   const reply=productDetails(p,number,canBuy);
+   if(bot.catalogImages&&p.hasImage&&chosen.token)photos.push({productId:p.id,number,moduleRevision:cfg.revision,selectionToken:chosen.token,inquiry:!canBuy,detailCaption:reply,detailCart:checkoutEnabled(cfg)});
+   return reply;
   }
   if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p))});
   return number+'. '+p.name+' — '+productPrice(p)+'\nKetik DETAIL '+number+' untuk informasi lengkap.'+(bot.catalogImages&&p.hasImage?'':' Foto belum tersedia.');

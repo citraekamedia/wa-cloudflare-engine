@@ -43,8 +43,8 @@ export async function buildCatalogCard(item:CarouselItem,upload:MessageContentGe
  if(!prepared.imageMessage?.mediaKey)throw Error('Card media missing');
  if(!stillOnline())throw Error('Card connection unavailable');
  const interactiveMessage=await buildInteractiveMessage({
-  header:{image:media.image},body:media.caption.slice(0,650),
-  nativeFlow:{messageVersion:1,buttons:choice.salesCard?salesButtons(choice):[1,2,3].map(quantity=>({type:'quick_reply' as const,id:'waec:add:'+choice.selectionToken+':'+choice.number+':'+quantity,text:'Tambah '+quantity}))}
+  header:{image:media.image},body:media.caption.slice(0,choice.detailCaption?1800:650),
+  nativeFlow:{messageVersion:1,buttons:choice.detailCaption?[{type:'quick_reply' as const,id:'waec:buy:'+choice.selectionToken+':'+choice.number,text:choice.inquiry?'Tanya Admin':'Tambah ke Keranjang'},{type:'quick_reply' as const,id:'waec:catalog',text:'Lihat Katalog'},...(choice.detailCart?[{type:'quick_reply' as const,id:'waec:cart',text:'Lihat Keranjang'}]:[])]:choice.salesCard?salesButtons(choice):[1,2,3].map(quantity=>({type:'quick_reply' as const,id:'waec:add:'+choice.selectionToken+':'+choice.number+':'+quantity,text:'Tambah '+quantity}))}
  },async()=>prepared);
  const content={interactiveMessage},bizNode=getBizNodeForMessage(content);
  if(!bizNode)throw Error('Card business node missing');

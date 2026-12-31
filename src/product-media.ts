@@ -4,7 +4,7 @@ import {Buffer} from 'node:buffer';
 import {productAvailable,key,type DB,type Product} from './commerce.ts';
 export const MAX_IMAGE=512*1024,MAX_THUMB=24*1024;
 export type ProductImage={bytes:Uint8Array;thumbnail:Uint8Array;width:number;height:number};
-export type CatalogPhoto={moduleRevision?:number;inquiry?:boolean;productId:string;number:number;selectionToken?:string;carousel?:boolean;more?:boolean;salesCard?:boolean;hasDemo?:boolean};
+export type CatalogPhoto={moduleRevision?:number;inquiry?:boolean;productId:string;number:number;selectionToken?:string;carousel?:boolean;more?:boolean;salesCard?:boolean;hasDemo?:boolean;detailCaption?:string;detailCart?:boolean};
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export function jpegDimensions(bytes:Uint8Array):{width:number;height:number}|undefined{
  if(bytes.length<12||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return;
@@ -73,7 +73,7 @@ export function catalogPriceCaption(p:Product){
 export async function nextCatalogImage(db:DB,choice:CatalogPhoto){
  const [p,image,cfg]=await Promise.all([db.get<Product>(key('product',choice.productId)),db.get<ProductImage>(key('image',choice.productId)),getBusiness(db)]);
  if(!p||!visibleProduct(p,cfg)||!correctRevision(choice,cfg)||!productAvailable(p)||!p.hasImage||!image)return;
- return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:((choice.selectionToken?'*'+p.name.replace(/\*/g,'')+'*\n\n'+catalogPriceCaption(p):choice.number+'. '+p.name+'\n'+productPrice(p))+(p.category?.trim()?'\nKategori: '+p.category.trim():'')+(choice.selectionToken?'':'\nDetail: DETAIL '+choice.number+(isDirectModule(productModule(p))?' · Keranjang: BELI '+choice.number+'\nKetik TAMBAH '+choice.number+' jumlah.':' · Minat: MINAT '+choice.number+' untuk konsultasi.'))+(choice.more?'\nKetik LANJUT untuk melihat produk lainnya.':'')).slice(0,650)};
+ return {image:Buffer.from(image.bytes),jpegThumbnail:Buffer.from(image.thumbnail),width:image.width,height:image.height,mimetype:'image/jpeg',caption:choice.detailCaption??((choice.selectionToken?'*'+p.name.replace(/\*/g,'')+'*\n\n'+catalogPriceCaption(p):choice.number+'. '+p.name+'\n'+productPrice(p))+(p.category?.trim()?'\nKategori: '+p.category.trim():'')+(choice.selectionToken?'':'\nDetail: DETAIL '+choice.number+(isDirectModule(productModule(p))?' · Keranjang: BELI '+choice.number+'\nKetik TAMBAH '+choice.number+' jumlah.':' · Minat: MINAT '+choice.number+' untuk konsultasi.'))+(choice.more?'\nKetik LANJUT untuk melihat produk lainnya.':'')).slice(0,650)};
 }
 export async function reserveMediaQuota(db:DB,units=1){
  return db.transaction(async tx=>{
