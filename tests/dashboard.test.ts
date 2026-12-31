@@ -600,3 +600,11 @@ test('responsive dashboard retains viewport, narrow-screen containment and touch
  assert.ok(dashboardCss.includes('grid-column:2/-1;flex-wrap:wrap'));
  assert.ok(dashboardCss.includes('@media(prefers-reduced-motion:reduce)'));
 });
+
+test('onboarding guide provides six explicit navigation links without automatic setup or persisted completion',()=>{
+ for(const id of ['whatsapp','ai','catalog','payment','faq','diagnostics'])assert.ok(dashboardHtml.includes('id="guide-'+id+'"'));
+ assert.ok(dashboardHtml.includes('Panduan mulai menggunakan chatbot'));
+ assert.ok(dashboardHtml.includes('tidak mengubah pengaturan secara otomatis'));
+ assert.ok(dashboardJs.includes("for(const id of guidePages)$('guide-'+id).addEventListener('click',()=>showPage(id))"));
+ assert.doesNotThrow(()=>new Function(dashboardJs));
+});
