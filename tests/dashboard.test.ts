@@ -12,7 +12,8 @@ test('dashboard routes served with CSP and no cache',async()=>{
 });
 test('dashboard script parses and does not use persistent token storage or unsafe DOM sinks',()=>{
  assert.doesNotThrow(()=>new Function(dashboardJs));
- assert.doesNotMatch(dashboardJs,/(localStorage|sessionStorage|innerHTML|https?:\/\/)/);
+ assert.doesNotMatch(dashboardJs.replace(/localStorage\.(?:getItem|removeItem)\('wa-catalog-default-kind'\)|localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/g,''),/(localStorage|sessionStorage|innerHTML|https?:\/\/)/);
+ assert.match(dashboardJs,/localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/);
  assert.match(dashboardJs,/Authorization:'Bearer '\+token/);
 });
 test('QR SVG contains only generated geometry with quiet zone, never raw payload',()=>{

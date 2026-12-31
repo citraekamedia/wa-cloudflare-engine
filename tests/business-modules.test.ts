@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {commerceRequest,captureIncoming,key,type Product} from '../src/commerce.ts';
 import {salesReply} from '../src/sales.ts';
-import {getBusiness,changeBusiness,catalogKey,productPrice} from '../src/business-modules.ts';
+import {getBusiness,changeBusiness,catalogKey,productPrice,ensureUnifiedCatalog} from '../src/business-modules.ts';
 import {nextCatalogImage} from '../src/product-media.ts';
 class Store{
  rows=new Map<string,unknown>();
@@ -151,4 +151,13 @@ test('unified consultation uses selected product type and creates no invoice',as
  const rows=(await call(s,'inquiries?module=clinic')).data.items;
  assert.equal(rows.length,1);assert.equal(rows[0].productId,p.id);
  assert.equal((await call(s,'invoices')).data.items.length,0);
+});
+
+
+test('promotion labels show discount savings and optional WIB period',()=>{
+ const p={id:'promo',name:'Promo',description:'',price:500000,stock:1,active:true,updatedAt:0,discountType:'percent' as const,discountValue:20};
+ assert.match(productPrice(p),/~Rp500\.000~.*Rp400\.000.*Diskon 20%.*Hemat Rp100\.000/);
+ assert.doesNotMatch(productPrice(p),/WIB/);
+ assert.match(productPrice({...p,promoEnd:Date.now()+86400000}),/Promo hingga .*WIB/);
+ assert.equal(productPrice({...p,promoEnd:Date.now()-1}),'Rp500.000');
 });
