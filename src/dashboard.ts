@@ -16,7 +16,7 @@ export const dashboardCss = `.catalog-list .catalog-bulk{display:flex;flex-wrap:
 export const dashboardJs = String.raw`'use strict';
 const $=id=>document.getElementById(id);
 let token='', active=false, busy=false, polling=false, timer, qrUrl='', generation=0, nextOverviewProbe=0;
-let lastPollStatus='',pollFailures=0,lastOverviewAt=null;
+let lastPollStatus='',pollFailures=0,lastOverviewAt=null,manualRefreshBusy=false;
 const photoUrls=new Set();
 const businessModules=${JSON.stringify(MODULES)};
 let businessState=null,catalogManageModule='digital',inquiryCursor=null,faqModuleRevision=null;
@@ -30,11 +30,12 @@ function selectAiTab(tab){if(!aiTabs.includes(tab))return;for(const id of aiTabs
 function clearQueuedView(){queuedView=null;$('page-load-state').textContent='';$('page-load-state').hidden=true}
 function queueView(page){queuedView={page,g:generation};$('page-load-state').textContent='Menunggu proses saat ini selesai. Halaman akan dimuat otomatis.';$('page-load-state').hidden=false}
 function drainQueuedView(){if(!queuedView||busy)return;const pending=queuedView;clearQueuedView();if(active&&pending.g===generation&&pending.page===currentPage)loadVisiblePage(pending.page,true)}
+function renderRefreshControl(page){const btn=$('refresh');btn.hidden=page==='inbox'||page==='crm';btn.textContent=page==='dashboard'?'Refresh analisis':page==='orders'?'Refresh invoice':'Refresh status';btn.title=page==='dashboard'?'Perbarui analisis dan status sesi':page==='orders'?'Perbarui daftar invoice dan status sesi':'Perbarui status sesi tanpa memuat ulang formulir'}
 function showPage(page,load=true){
  if(page==='followup')return;
  if(page==='handoff'){showPage('ai',false);selectAiTab('handoff');if(load&&active&&!busy)void action(loadHandoffPage);return;}
  if(!Object.hasOwn(screenInfo,page))return;
- clearQueuedView();currentPage=page;$('refresh').hidden=page==='inbox'||page==='crm';for(const id of Object.keys(screenInfo)){
+ clearQueuedView();currentPage=page;renderRefreshControl(page);for(const id of Object.keys(screenInfo)){
   $('page-'+id).hidden=id!==page;const nav=$('nav-'+id);if(id===page)nav.setAttribute?.('aria-current','page');else nav.removeAttribute?.('aria-current');
  }
  $('page-title').textContent=screenInfo[page][0];$('page-subtitle').textContent=screenInfo[page][1];setMenuOpen(false);window.scrollTo?.(0,0);
@@ -66,7 +67,7 @@ function syncFailed(e){pollFailures++;pill($('nav-status'),'WhatsApp · Belum te
 function apiError(e){return e.path?e.path+' (HTTP '+e.status+'): '+e.message:e.message}
 function clearQr(){if(qrUrl)URL.revokeObjectURL(qrUrl);qrUrl='';$('qr-img').removeAttribute('src');$('qr-img').hidden=true;$('qr-placeholder').hidden=!$('admin-account').hidden}
 function renderAdmin(s){const online=s.status==='online'&&!s.loginRequired&&!s.resetPending;const card=$('admin-account');card.hidden=!online;$('qr-box').className='qr'+(online?' admin-connected':'');$('admin-name').textContent=online&&typeof s.admin?.name==='string'&&s.admin.name?s.admin.name:'Akun WhatsApp aktif';const phone=online&&typeof s.admin?.phone==='string'&&/^[1-9][0-9]{7,14}$/.test(s.admin.phone)?s.admin.phone:null;$('admin-phone').textContent=phone?'+'+phone:'Nomor belum tersedia';if(online){clearQr();$('qr-placeholder').hidden=true}return online}
-function logout(){$('data-restore-form').reset();$('data-preview-result').textContent='';$('data-reset-form').reset();$('data-result').textContent='';resetAnalytics();renderAdmin({status:'offline'});businessState=null;catalogManageModule='digital';generation++;active=false;loadedViews.clear();showPage('dashboard',false);selectAiTab('identity');$('menu-toggle').hidden=true;clearPhotoUrls();$('photo-result').textContent='';nextOverviewProbe=0;lastPollStatus='';pollFailures=0;lastOverviewAt=null;$('system-diagnostic-summary').textContent='Menunggu data backend.';$('resource-estimate').textContent='Menunggu data backend.';$('runtime-savings').textContent='Menunggu data backend.';$('polling-mode').textContent='Polling adaptif aktif.';syncState('');$('catalog-feed').replaceChildren();syncCatalogSelection();$('bot-save').disabled=true;$('bot-form').reset();$('bot-result').textContent='';resetFaq();resetCrm();resetFollowup();$('handoff-feed').replaceChildren();$('handoff-settings-form').reset?.();$('handoff-settings-save').disabled=true;$('handoff-settings-result').textContent='';handoffCursor=null;$('handoff-next').hidden=true;$('payment-form').reset?.();$('payment-result').textContent='';$('payment-save').disabled=true;$('orders-feed').replaceChildren();invoiceCursor=null;$('cart-feed').replaceChildren();cartCursor=null;$('cart-next').hidden=true;$('cart-count').textContent='Klik Muat keranjang untuk melihat data.';$('orders-next').hidden=true;resetProductForm();productCursor=null;$('catalog-next').hidden=true;token='';clearTimeout(timer);clearQr();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('token').value='';$('phone').value='';$('message').value='';resetInbox();$('delivery').replaceChildren();$('backend-version').textContent='Backend: —';pill($('nav-status'),'WhatsApp · —');$('uptime').textContent='—';$('retry-info').textContent='';$('logs').replaceChildren();$('send-result').textContent='';$('crypto-result').textContent='Belum diuji';$('storage-result').textContent='Belum diuji';$('probe-stat').textContent='Belum diuji';notice('')}
+function logout(){$('data-restore-form').reset();$('data-preview-result').textContent='';$('data-reset-form').reset();$('data-result').textContent='';resetAnalytics();renderAdmin({status:'offline'});businessState=null;catalogManageModule='digital';generation++;active=false;loadedViews.clear();showPage('dashboard',false);selectAiTab('identity');$('menu-toggle').hidden=true;clearPhotoUrls();$('photo-result').textContent='';nextOverviewProbe=0;lastPollStatus='';pollFailures=0;lastOverviewAt=null;manualRefreshBusy=false;$('system-diagnostic-summary').textContent='Menunggu data backend.';$('resource-estimate').textContent='Menunggu data backend.';$('runtime-savings').textContent='Menunggu data backend.';$('polling-mode').textContent='Polling adaptif aktif.';syncState('');$('catalog-feed').replaceChildren();syncCatalogSelection();$('bot-save').disabled=true;$('bot-form').reset();$('bot-result').textContent='';resetFaq();resetCrm();resetFollowup();$('handoff-feed').replaceChildren();$('handoff-settings-form').reset?.();$('handoff-settings-save').disabled=true;$('handoff-settings-result').textContent='';handoffCursor=null;$('handoff-next').hidden=true;$('payment-form').reset?.();$('payment-result').textContent='';$('payment-save').disabled=true;$('orders-feed').replaceChildren();invoiceCursor=null;$('cart-feed').replaceChildren();cartCursor=null;$('cart-next').hidden=true;$('cart-count').textContent='Klik Muat keranjang untuk melihat data.';$('orders-next').hidden=true;resetProductForm();productCursor=null;$('catalog-next').hidden=true;token='';clearTimeout(timer);clearQr();$('console').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('token').value='';$('phone').value='';$('message').value='';resetInbox();$('delivery').replaceChildren();$('backend-version').textContent='Backend: —';pill($('nav-status'),'WhatsApp · —');$('uptime').textContent='—';$('retry-info').textContent='';$('logs').replaceChildren();$('send-result').textContent='';$('crypto-result').textContent='Belum diuji';$('storage-result').textContent='Belum diuji';$('probe-stat').textContent='Belum diuji';notice('')}
 async function api(path,method='GET',body){const r=await fetch(path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});if(!r.ok){let error='HTTP '+r.status;try{const b=await r.json();error=b.error||error}catch{}if(r.status===401&&active){logout();$('login-error').textContent='Token tidak valid. Masuk kembali.'}const e=Error(error);e.status=r.status;e.path=path;throw e}return r}
 async function data(path,method,body){return (await api(path,method,body)).json()}
 async function health(){try{const r=await fetch('/health',{cache:'no-store'});const b=await r.json();if(!r.ok||!b.ok)throw Error();$('engine-stat').textContent='Ready'}catch{$('engine-stat').textContent='Unavailable'}}
@@ -175,7 +176,7 @@ function renderAnalyticsProducts(rows){
  }
 }
 $('analytics-catalog').addEventListener('click',()=>showPage('catalog'));
-async function loadAnalytics(force=false){if(!active||currentPage!=='dashboard'||(!force&&Date.now()-analyticsAt<60000))return;const g=generation,period=$('analytics-period').value;try{const v=await data('/api/v1/analytics?days='+period);if(!active||g!==generation||period!==$('analytics-period').value)return;analyticsAt=Date.now();const fmt=n=>n.toLocaleString('id-ID'),money=n=>'Rp '+fmt(n);for(const k of ['contacts','incoming','bot','orders','revenue','conversion'])$('analytics-'+k).textContent=v[k]==null?'—':k==='revenue'?money(v[k]):k==='conversion'?fmt(v[k])+'%':fmt(v[k]);analyticsBars('sales',v.days.map(d=>({label:d.date,value:d.revenue,display:money(d.revenue)+' / '+d.orders+' pesanan'})));analyticsBars('chat',v.days.map(d=>({label:d.date,value:d.incoming,display:fmt(d.incoming)+' masuk / '+fmt(d.bot)+' balasan tercatat'})));analyticsBars('crm',v.stages.map(d=>({label:d.label,value:d.count,display:fmt(d.count)})));renderAnalyticsProducts(v.products);$('analytics-note').textContent=v.note}catch(e){if(active&&g===generation)$('analytics-note').textContent='Analisis belum tersedia: '+apiError(e)}}
+async function loadAnalytics(force=false){if(!active||currentPage!=='dashboard'||(!force&&Date.now()-analyticsAt<60000))return false;const g=generation,period=$('analytics-period').value;try{const v=await data('/api/v1/analytics?days='+period);if(!active||g!==generation||period!==$('analytics-period').value)return false;const fmt=n=>n.toLocaleString('id-ID'),money=n=>'Rp '+fmt(n);for(const k of ['contacts','incoming','bot','orders','revenue','conversion'])$('analytics-'+k).textContent=v[k]==null?'—':k==='revenue'?money(v[k]):k==='conversion'?fmt(v[k])+'%':fmt(v[k]);analyticsBars('sales',v.days.map(d=>({label:d.date,value:d.revenue,display:money(d.revenue)+' / '+d.orders+' pesanan'})));analyticsBars('chat',v.days.map(d=>({label:d.date,value:d.incoming,display:fmt(d.incoming)+' masuk / '+fmt(d.bot)+' balasan tercatat'})));analyticsBars('crm',v.stages.map(d=>({label:d.label,value:d.count,display:fmt(d.count)})));renderAnalyticsProducts(v.products);$('analytics-note').textContent=v.note;analyticsAt=Date.now();return true}catch(e){if(active&&g===generation)$('analytics-note').textContent='Analisis belum tersedia: '+apiError(e);return false}}
 $('analytics-period').addEventListener('change',()=>{resetAnalytics();void loadAnalytics(true)});
 $('data-backup').addEventListener('click',()=>action(async()=>{
  const g=generation,r=await api('/api/v1/data/backup'),blob=await r.blob();if(!active||g!==generation)return;
@@ -202,23 +203,24 @@ $('data-reset-form').addEventListener('submit',e=>{e.preventDefault();return act
  const v=await data('/api/v1/data/reset','POST',{confirm:'RESET TOTAL'});if(!active||g!==generation)return;
  logout();$('login-error').textContent='Reset selesai: '+v.count+' entri dibersihkan. Masuk kembali.';
 })});
-async function refreshPanel(){
+async function refreshPanel(forceAnalytics=false){
  const g=generation,snapshot=await readOverview();if(!active||g!==generation)return;
  await refreshStatus(snapshot.status);
- if(active&&g===generation)await loadAnalytics();
+ const analyticsUpdated=active&&g===generation?await loadAnalytics(forceAnalytics):false;
  if(!active||g!==generation)return;
  if(snapshot.events===null)empty($('logs'),'Log belum tersedia pada versi backend ini.');else await logs({events:snapshot.events});
  if(snapshot.messages===null)empty($('delivery'),'Delivery belum tersedia pada versi backend ini.');else await delivery({messages:snapshot.messages});
  $('backend-version').textContent='Backend: '+(snapshot.status.backendVersion||'belum diketahui');
  syncSucceeded(snapshot.compatibility?'Mode kompatibilitas backend · Status WhatsApp tetap dipantau; endpoint baru akan diperiksa kembali otomatis.':snapshot.status.backendVersion&&snapshot.status.backendVersion!=='0.9.7'?'Backend '+snapshot.status.backendVersion+' belum sama dengan dashboard 0.9.7. Tunggu backend menggunakan versi yang sama sebelum menguji pesan katalog atau menyimpan pengaturan.':'');
+ return analyticsUpdated;
 }
-async function tick(){if(!active||document.hidden||busy||polling)return;polling=true;const g=generation;try{await refreshPanel();if(active&&g===generation)pollFailures=0}catch(e){if(active&&g===generation){syncFailed(e)}}finally{polling=false}}
+async function tick(){if(!active||document.hidden||busy||polling||manualRefreshBusy)return;polling=true;const g=generation;try{await refreshPanel();if(active&&g===generation)pollFailures=0}catch(e){if(active&&g===generation){syncFailed(e)}}finally{polling=false}}
 function schedule(){clearTimeout(timer);if(active&&!document.hidden){
  const delay=pollDelay(lastPollStatus,pollFailures),g=generation;
  $('polling-mode').textContent='Refresh otomatis: '+(delay/1000)+' detik'+(pollFailures?' · backoff setelah gangguan':'')+'; berhenti saat tab tersembunyi.';
  timer=setTimeout(async()=>{if(!active||g!==generation)return;await tick();if(g===generation)schedule()},delay);
 }}
-async function action(fn){if(!active||busy)return;busy=true;const g=generation;for(const id of ['start','stop','reconnect','reset-session','send','probe','refresh','inbox-refresh','logs-refresh','delivery-refresh'])$(id).disabled=true;try{await fn()}catch(e){if(active&&g===generation)notice(apiError(e),true)}finally{busy=false;for(const id of ['start','stop','reconnect','probe','refresh','inbox-refresh','logs-refresh','delivery-refresh'])$(id).disabled=false;if(active&&g===generation){try{await refreshPanel();if(g===generation)pollFailures=0}catch(e){if(g===generation){syncFailed(e)}}finally{if(g===generation){schedule();drainQueuedView()}}}}}
+async function action(fn,{forceAnalytics=false,afterRefresh}={}){if(!active||busy)return;busy=true;let actionOk=false;const g=generation;for(const id of ['start','stop','reconnect','reset-session','send','probe','refresh','inbox-refresh','logs-refresh','delivery-refresh'])$(id).disabled=true;try{await fn();actionOk=true}catch(e){if(active&&g===generation)notice(apiError(e),true)}finally{busy=false;for(const id of ['start','stop','reconnect','probe','refresh','inbox-refresh','logs-refresh','delivery-refresh'])$(id).disabled=false;$('refresh').disabled=manualRefreshBusy;if(active&&g===generation){try{const analyticsUpdated=await refreshPanel(forceAnalytics);if(g===generation){pollFailures=0;if(actionOk&&afterRefresh)afterRefresh(analyticsUpdated)}}catch(e){if(g===generation){syncFailed(e)}}finally{if(g===generation){schedule();drainQueuedView()}}}}}
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();if(active)return;token=$('token').value;$('login-error').textContent='';try{await data('/status');active=true;generation++;$('token').value='';$('login').hidden=true;$('console').hidden=false;$('logout').hidden=false;$('menu-toggle').hidden=false;showPage('dashboard',false);await tick();schedule()}catch(e){if(!active){token='';$('login-error').textContent=e.message}else notice(apiError(e),true)}});
 $('logout').addEventListener('click',logout);
 $('start').addEventListener('click',()=>action(async()=>{await data('/start','POST');notice('Permintaan koneksi diterima. Tunggu status QR atau Online.')}));
@@ -593,7 +595,21 @@ $('bot-form').addEventListener('submit',e=>{e.preventDefault();if(busy){$('bot-r
  }catch(e){if(active&&g===generation)$('bot-result').textContent=apiError(e);throw e}
  finally{if(active&&g===generation)$('bot-save').disabled=false}
 })});
-$('refresh').addEventListener('click',()=>action(async()=>{nextOverviewProbe=0;await health();if(currentPage==='inbox')await inbox();notice('Data diperbarui.')}));
+async function refreshActivePage(){
+ if(!active||busy||manualRefreshBusy||['inbox','crm'].includes(currentPage))return;
+ if(polling){notice('Sinkronisasi otomatis sedang berjalan. Coba Refresh lagi setelah selesai.');return;}
+ const g=generation,page=currentPage;manualRefreshBusy=true;notice('');
+ try{await action(async()=>{
+  nextOverviewProbe=0;await health();if(!active||g!==generation||currentPage!==page)return;
+  if(page==='orders')await loadInvoices();
+ },{forceAnalytics:page==='dashboard',afterRefresh:analyticsUpdated=>{
+  if(!active||g!==generation||currentPage!==page)return;
+  if(page==='dashboard'){notice(analyticsUpdated?'Analisis dan status sesi diperbarui.':'Status sesi diperbarui, tetapi analisis belum diperbarui. Periksa keterangan analisis.',!analyticsUpdated);return;}
+  if(page==='orders'){notice('Daftar invoice dan status sesi diperbarui.');return;}
+  notice(['catalog','ai','faq','payment','data'].includes(page)?'Status sesi diperbarui. Formulir dan draft tidak dimuat ulang.':'Status sesi diperbarui.');
+ }})}finally{if(g===generation){manualRefreshBusy=false;$('refresh').disabled=busy}}
+}
+$('refresh').addEventListener('click',refreshActivePage);
 $('inbox-refresh').addEventListener('click',()=>action(inbox));$('logs-refresh').addEventListener('click',()=>action(logs));$('delivery-refresh').addEventListener('click',()=>action(delivery));
 ${crmJs}
 ${followupJs}

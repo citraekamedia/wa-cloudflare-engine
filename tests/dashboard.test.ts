@@ -455,3 +455,47 @@ test('navigation during an active action loads only the latest destination and p
  const second=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('catalog');ui.showPage('payment');assert.equal(get('page-load-state').hidden,true);release();await second;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('payment-instructions').value,'Draft belum disimpan');
  const third=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('ai');assert.equal(get('page-load-state').hidden,false);ui.reset();release();await third;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('page-load-state').hidden,true);
 });
+
+
+test('workspace Refresh is page-aware, preserves drafts, and reports results only after sync',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const ctx={calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true,version:'0.9.7'})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};let analyticsOk=true,overviewFail=false,invoiceFail=false;health=async()=>{calls.push('health')};refreshPanel=async(force)=>{calls.push('overview:'+force);if(overviewFail)throw Object.assign(Error('Unavailable'),{path:'/api/v1/overview',status:503});return analyticsOk};loadInvoices=async()=>{calls.push('invoices');if(invoiceFail)throw Error('Invoice gagal dimuat')};loadModulePage=loadBot=loadPayment=loadFaq=loadHandoffPage=loadCarts=async()=>{calls.push('UNSAFE reload')};({showPage,refreshActivePage,setPolling:v=>{polling=v},setAnalytics:v=>{analyticsOk=v},setOverviewFail:v=>{overviewFail=v},setInvoiceFail:v=>{invoiceFail=v}})`,ctx);
+ ui.showPage('dashboard',false);assert.equal(get('refresh').textContent,'Refresh analisis');
+ await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:true']);assert.equal(get('notice').textContent,'Analisis dan status sesi diperbarui.');
+ ui.setAnalytics(false);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:true']);assert.match(get('notice').textContent,/analisis belum diperbarui/);assert.equal(get('notice').className,'notice bad');
+ ui.showPage('orders',false);get('invoice-search').value='INV-123';get('invoice-filter').value='pending';assert.equal(get('refresh').textContent,'Refresh invoice');
+ await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','invoices','overview:false']);assert.equal(get('invoice-search').value,'INV-123');assert.equal(get('invoice-filter').value,'pending');assert.match(get('notice').textContent,/Daftar invoice dan status sesi diperbarui/);
+ ui.setInvoiceFail(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','invoices','overview:false']);assert.equal(get('notice').textContent,'Invoice gagal dimuat');assert.equal(get('notice').className,'notice bad');ui.setInvoiceFail(false);
+ for(const [page,id] of [['catalog','product-name'],['ai','bot-welcome'],['faq','faq-rows'],['payment','payment-instructions'],['data','data-restore-confirm']]){
+  ui.showPage(page,false);get(id).value='Draft belum disimpan';assert.equal(get('refresh').textContent,'Refresh status');
+  await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get(id).value,'Draft belum disimpan');assert.match(get('notice').textContent,/draft tidak dimuat ulang/);
+ }
+ for(const page of ['whatsapp','diagnostics']){ui.showPage(page,false);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get('notice').textContent,'Status sesi diperbarui.')}
+ for(const page of ['inbox','crm']){ui.showPage(page,false);assert.equal(get('refresh').hidden,true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),[])}
+ ui.showPage('payment',false);ui.setPolling(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),[]);assert.match(get('notice').textContent,/Sinkronisasi otomatis sedang berjalan/);ui.setPolling(false);
+ ui.setOverviewFail(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get('notice').hidden,true);assert.match(get('sync-state').textContent,/HTTP 503/);assert.equal(get('refresh').disabled,false);
+});
+
+test('manual analytics refresh bypasses cache and distinguishes failed reads',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let fail=false;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:id==='analytics-period'?'7':'',hidden:false});return nodes.get(id)};
+ const payload={contacts:2,incoming:3,bot:1,orders:1,revenue:2000,conversion:50,days:[],stages:[],products:[],note:'Analisis dimuat'};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true}):fail?Response.json({error:'Tidak tersedia'},{status:503}):Response.json(payload)}};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;analyticsBars=()=>{};renderAnalyticsProducts=()=>{};({loadAnalytics})`,ctx);
+ assert.equal(await ui.loadAnalytics(true),true);assert.equal(await ui.loadAnalytics(),false);assert.equal(await ui.loadAnalytics(true),true);
+ fail=true;assert.equal(await ui.loadAnalytics(true),false);assert.match(get('analytics-note').textContent,/HTTP 503/);
+ assert.equal(calls.filter(p=>p==='/api/v1/analytics?days=7').length,3);
+});
+
+test('manual Refresh ignores duplicate clicks and an abandoned destination while waiting',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let finishHealth!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const healthGate=new Promise<void>(resolve=>{finishHealth=resolve});
+ const ctx={healthGate,calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};health=async()=>{calls.push('health');await healthGate};refreshPanel=async()=>{calls.push('overview')};loadInvoices=async()=>{calls.push('invoices')};({showPage,refreshActivePage})`,ctx);
+ ui.showPage('orders',false);const first=ui.refreshActivePage();assert.equal(get('refresh').disabled,true);await ui.refreshActivePage();assert.deepEqual(calls,['health']);
+ ui.showPage('payment',false);get('payment-instructions').value='Draft';finishHealth();await first;
+ assert.deepEqual(calls,['health','overview']);assert.equal(get('notice').hidden,true);assert.equal(get('payment-instructions').value,'Draft');assert.equal(get('refresh').disabled,false);
+});
