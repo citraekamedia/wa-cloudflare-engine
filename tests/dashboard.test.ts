@@ -439,3 +439,19 @@ test('overview failures visibly invalidate stale connection status and retain la
  ui.setFail(true);await ui.action(async()=>{});assert.equal(ui.failures(),1);assert.equal(get('nav-status').className,'pill warn');assert.match(get('sync-state').textContent,/Sinkronisasi berhasil terakhir:/);assert.doesNotMatch(get('sync-state').textContent,/Belum ada sinkronisasi berhasil/);
  assert.deepEqual(calls,['/health']); // status presentation adds no network requests
 });
+
+
+test('navigation during an active action loads only the latest destination and preserves loaded forms',async()=>{
+ assert.match(dashboardHtml,/id="page-load-state"[^>]*role="status"[^>]*hidden/);
+ const nodes=new Map<string,any>(),viewCalls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const ctx={viewCalls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true,version:'0.9.7'})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};refreshPanel=async()=>{};loadModulePage=async()=>{viewCalls.push('catalog')};loadPayment=async()=>{viewCalls.push('payment')};loadBot=async()=>{viewCalls.push('ai')};({showPage,action,loaded:page=>loadedViews.has(page),reset:()=>{generation++;active=false;showPage('dashboard',false)}})`,ctx);
+ let release!:()=>void;const first=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));
+ ui.showPage('catalog');assert.equal(get('page-load-state').hidden,false);assert.match(get('page-load-state').textContent,/dimuat otomatis/);
+ ui.showPage('payment');assert.deepEqual(viewCalls,[]);assert.equal(get('page-title').textContent,'Rekening & E-Wallet');
+ release();await first;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('page-load-state').hidden,true);assert.equal(ui.loaded('payment'),true);
+ get('payment-instructions').value='Draft belum disimpan';
+ const second=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('catalog');ui.showPage('payment');assert.equal(get('page-load-state').hidden,true);release();await second;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('payment-instructions').value,'Draft belum disimpan');
+ const third=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('ai');assert.equal(get('page-load-state').hidden,false);ui.reset();release();await third;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('page-load-state').hidden,true);
+});
