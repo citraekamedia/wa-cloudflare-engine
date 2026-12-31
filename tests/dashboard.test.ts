@@ -79,7 +79,7 @@ test('photo upload does not report success when server readback differs or is mi
 
 test('product manager edits existing product, archives/restores and removes photo through correct routes',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
- function makeNode(){return {querySelectorAll(selector:string){return this.children.filter((n:any)=>String(n.className??'').split(' ').includes(selector.slice(1)))},value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){this.children.push(...children)},replaceChildren(...children:any[]){this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
+ function makeNode(){return {querySelectorAll(selector:string):any[]{return this.children.flatMap((n:any)=>[...(String(n.className??'').split(' ').includes(selector.slice(1))?[n]:[]),...n.querySelectorAll(selector)])},querySelector(selector:string):any{return this.querySelectorAll(selector)[0]??null},closest(selector:string):any{return String((this as any).className??'').split(' ').includes(selector.slice(1))?this:(this as any).parentElement?.closest(selector)??null},value:'',textContent:'',hidden:false,children:[] as any[],listeners:{} as Record<string,Function>,files:[],dataset:{},append(...children:any[]){for(const child of children)child.parentElement=this;this.children.push(...children)},replaceChildren(...children:any[]){for(const child of children)child.parentElement=this;this.children=children},setAttribute(){},focus(){},reset(){},addEventListener(type:string,cb:Function){this.listeners[type]=cb}}}
  function get(id:string){if(!nodes.has(id))nodes.set(id,makeNode());return nodes.get(id)}
  let item={id:'test-product',name:'Kopi',category:'Minuman',description:'Kopi Aceh',price:12000,stock:5,active:true,hasImage:true};
  const path='/api/v1/products/test-product';
@@ -95,6 +95,7 @@ test('product manager edits existing product, archives/restores and removes phot
  }};
  const manager=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({loadProducts,productPayload})',ctx);
  const find=(text:string):any=>{const all=(n:any):any[]=>[n,...n.children.flatMap(all)];return all(get('catalog-feed')).find(n=>n.textContent===text)};
+ get('catalog-status').value='all';
  await manager.loadProducts();
  await find('Edit').listeners.click();
  assert.equal(get('product-name').value,'Kopi');assert.equal(get('product-description').value,'Kopi Aceh');assert.equal(get('product-save').textContent,'Simpan perubahan');
