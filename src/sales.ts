@@ -281,7 +281,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  }
  if(!direct&&/^(?:keranjang|kembali ke keranjang|checkout|konfirmasi|batal|batalkan|tambah|pilih|hapus|ubah)\b/.test(input))return 'Modul ini tidak menggunakan keranjang atau checkout. '+help;
  const buy=/^beli\s+([1-8])$/.exec(input);
- if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input)){const reply=await prepareBuy(db,id,cfg,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);if(reply.startsWith('Minat pada '))onHandoff?.();if(reply.startsWith('✅ '))onShoppingButtons?.([{id:'waec:continue',text:'Belanja Lagi'},{id:'waec:cart',text:'Keranjang'},{id:'waec:checkout',text:'Checkout'}]);return reply;}
+ if(button?.action==='buy'||buy||/^(?:(?:oke[, ]+|baik[, ]+)?(?:saya |aku )?(?:mau |ingin |jadi )?beli(?: sekarang)?)[.!]?$/.test(input)){const reply=await prepareBuy(db,id,cfg,button?.action==='buy'?button.number:buy?Number(buy[1]):undefined,button?.action==='buy'?button.token:undefined);if(reply.startsWith('Minat pada '))onHandoff?.();if(reply.startsWith('✅ ')||reply.startsWith('Produk sudah ada di keranjang.'))onShoppingButtons?.([{id:'waec:continue',text:'Belanja Lagi'},{id:'waec:cart',text:'Keranjang'},{id:'waec:checkout',text:'Checkout'}]);return reply;}
  const demo=/^demo(?:\s+([1-8]))?$/.exec(input);
  if(button?.action==='demo'||demo||/^(?:boleh |mau |saya mau )?(?:lihat|coba|minta) demo[.!?]?$/.test(input)){
   const chosen=await db.get<Selection>(key('selection',id)),number=button?.action==='demo'?button.number:demo?.[1]?Number(demo[1]):chosen?.ids.length===1?1:0;
@@ -319,17 +319,29 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
     const prior=await latestInvoice(tx,id);if(prior?.status==='pending')return invoiceText(prior);
     const payment=await tx.get<PaymentSettings>('ec:payment');if(!payment?.methods.length)return 'Metode pembayaran belum tersedia. Hubungi ADMIN. Keranjang tetap tersimpan.';
    }
-   const quote=await cartQuote(tx,id),summary=renderLines(quote.items)+'\nTotal produk: '+money(quote.total);
+   const cart=await readShoppingCart(tx,id,cfg);
+   if(!cart?.items.length)return 'Keranjang kosong. Ketik KATALOG untuk memilih produk.';
+   const entries=await Promise.all(cart.items.map(async(line,i)=>{
+    const p=await tx.get<Product>(key('product',line.productId));
+    const available=!!p&&purchasable(p,cfg)&&productAvailable(p,line.quantity);
+    const subtotal=available&&p?effectivePrice(p)*line.quantity:0;
+    return {available,subtotal,text:(i+1)+'. '+(p?.name??'Produk tidak ditemukan')+' × '+line.quantity+' — '+(available?money(subtotal):'Tidak tersedia / stok kurang')};
+   }));
+   const blocked=entries.filter(line=>!line.available);
+   if(input!=='checkout'){
+    if(input==='kembali ke keranjang')await tx.delete(catalogKey('quote',id,cartModule(cfg)));
+    return ('🛒 Keranjang:\n'+entries.map(line=>line.text).join('\n')+'\n\nTotal produk tersedia: '+money(entries.reduce((sum,line)=>sum+line.subtotal,0))+(blocked.length?'\nHapus atau ubah produk yang tidak tersedia sebelum checkout.':'')+'\n\nUBAH nomor jumlah / HAPUS KERANJANG nomor\nBELANJA LAGI / CHECKOUT').slice(0,2000);
+   }
+   if(blocked.length)return 'Checkout belum dapat dilanjutkan. Ada produk tidak tersedia atau stok kurang. Ketik KERANJANG untuk melihat dan memperbaiki pilihan. Keranjang tetap tersimpan.';
+   const quote=await cartQuote(tx,id,cfg),summary=renderLines(quote.items)+'\nTotal produk: '+money(quote.total);
    if(summary.length>1500)return 'Keranjang terlalu panjang untuk diringkas dalam satu pesan. Hubungi admin untuk memastikan rincian dan total pesanan.';
-   if(input==='kembali ke keranjang')await tx.delete(catalogKey('quote',id,cartModule(cfg)));
-   if(input!=='checkout')return ('🛒 Keranjang:\n'+quote.items.map((line,i)=>(i+1)+'. '+line.name+' × '+line.quantity+' — '+money(line.subtotal)).join('\n')+'\n\nTotal produk: '+money(quote.total)+'\n\nUBAH nomor jumlah / HAPUS KERANJANG nomor\nBELANJA LAGI / CHECKOUT').slice(0,2000);
    if(quote.items.reduce((n,line)=>n+line.name.length+60,0)>950)return 'Pesanan terlalu panjang untuk satu invoice. Kurangi produk atau hubungi ADMIN.';
    const token=crypto.randomUUID().slice(0,8);
    await tx.put(catalogKey('quote',id,cartModule(cfg)),{moduleRevision:cfg.revision,token,expiresAt:Date.now()+10*60_000,...quote} satisfies Quote);
    await promoteCrmInTransaction(tx,id,'negotiation');
    // Keep the confirmation command even for long carts.
    return 'Konfirmasi pesanan:\n'+summary+'\n\nApakah pesanan Kakak sudah sesuai?\n\nKetik *KONFIRMASI PESANAN* dalam 10 menit untuk membuat invoice.\nKEMBALI KE KERANJANG — periksa atau ubah pesanan\nBATALKAN CHECKOUT — kembali tanpa invoice.';
-  });if(reply.startsWith('Konfirmasi pesanan:')){const q=await db.get<Quote>(catalogKey('quote',id,cartModule(cfg)));if(q&&correctRevision(q,cfg)&&q.expiresAt>Date.now())onShoppingButtons?.([{id:'waec:confirm:'+q.token,text:'Konfirmasi Pesanan'},{id:'waec:back:'+q.token,text:'Kembali ke Keranjang'},{id:'waec:cancel:'+q.token,text:'Batalkan Checkout'}]);}else if(reply.startsWith('🛒 Keranjang:'))onShoppingButtons?.([{id:'waec:continue',text:'Belanja Lagi'},{id:'waec:checkout',text:'Checkout'}]);return reply}catch{return 'Keranjang kosong atau stok berubah. Ketik KATALOG untuk memilih produk lagi.'}
+  });if(reply.startsWith('Konfirmasi pesanan:')){const q=await db.get<Quote>(catalogKey('quote',id,cartModule(cfg)));if(q&&correctRevision(q,cfg)&&q.expiresAt>Date.now())onShoppingButtons?.([{id:'waec:confirm:'+q.token,text:'Konfirmasi Pesanan'},{id:'waec:back:'+q.token,text:'Kembali ke Keranjang'},{id:'waec:cancel:'+q.token,text:'Batalkan Checkout'}]);}else if(reply.startsWith('🛒 Keranjang:'))onShoppingButtons?.([{id:'waec:continue',text:'Belanja Lagi'},{id:'waec:checkout',text:'Checkout'}]);return reply}catch{await diagnostic?.('cart_read_failed').catch(()=>{});return 'Keranjang belum dapat ditampilkan atau checkout belum dapat diproses. Silakan coba KERANJANG lagi atau hubungi ADMIN.'}
  }
  const quoteNavigation=/^(kembali ke keranjang|batalkan checkout)\s+([a-f0-9]{8})$/.exec(input);
  if(quoteNavigation&&direct)return db.transaction(async tx=>{
