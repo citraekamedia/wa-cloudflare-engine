@@ -168,7 +168,7 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
   }
   if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Tambah ke Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!visibleProduct(p,cfg)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
-  if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Belum ada invoice.';}
+  if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Mohon ditunggu ya.';}
   const cart=await readShoppingCart(tx,id,cfg)??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
   if(cart.items.length>=20)return 'Keranjang maksimal 20 produk berbeda.';
@@ -223,10 +223,10 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
   const p=await tx.get<Product>(key('product',productId));
   if(!p||!visibleProduct(p,cfg)||isDirectModule(productModule(p))||!productAvailable(p))return 'Penawaran tidak tersedia. Ketik KATALOG kembali.';
   await saveInquiry(tx,id,p,cfg);
-  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Belum ada pesanan atau invoice. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat. ':'')+'Chatbot dijeda sementara. Ketik BOT untuk kembali.';
+  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Mohon ditunggu ya. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat. ':'')+'Chatbot dijeda sementara. Ketik BOT untuk kembali.';
  })}catch{return 'Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.'}
 }
-export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
+async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
  const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled){await diagnostic?.('chatbot_disabled');return;}
  const direct=checkoutEnabled(cfg),restricted=!cfg.unified&&['finance','clinic','pharmacy'].includes(cfg.activeModule),bot=restricted?{...original,aiEnabled:false,aiMemory:false}:original;
  const assistantName=bot.assistantName?.trim()||(/\b(?:perkenalkan\s+)?saya\s+([\p{L}\p{N}][\p{L}\p{N} -]{0,30}?)\s+(?:assistant|asisten)(?:\s+AI)?\b/iu.exec(bot.welcome)?.[1]??'');
@@ -498,4 +498,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return recover();
  }
  return escalate(bot.fallback);
+}
+
+// All sales handoff responses must reflect the persisted pause state.
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
+ let requested=false;
+ const reply=await salesReplyCore(db,item,config,photos,diagnostic,request,()=>{requested=true;onHandoff?.()},onShoppingButtons);
+ if(!reply||!requested)return reply;
+ const h=await db.get<Handoff>(key('handoff',customerIdOf(item)));
+ if(!h||h.paused===false||/chatbot (?:sedang )?dijeda sementara/i.test(reply))return reply;
+ return reply+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik *BOT* untuk kembali.';
 }
