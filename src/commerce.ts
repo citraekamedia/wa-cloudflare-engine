@@ -7,7 +7,7 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
-export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
@@ -70,12 +70,13 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
  const discountType=v.discountType??'none',discountValue=v.discountValue??0,promoStart=v.promoStart??0,promoEnd=v.promoEnd??0;
  if(!['none','percent','amount'].includes(discountType as string)||!integer(discountValue,0,discountType==='percent'?100:price as number)||!integer(promoStart,0,8640000000000000)||!integer(promoEnd,0,8640000000000000)||(promoStart&&promoEnd&&Number(promoEnd)<=Number(promoStart))||(discountType!=='none'&&(mode==='ask'||Number(discountValue)<=0)))return fail(400,'Diskon atau periode promo tidak valid.');
  const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
- let demoUrl='';
- if(v.demoUrl!==undefined&&v.demoUrl!==''){
-  if(!plain(v.demoUrl,1,500))return fail(400,'Invalid demo URL');
-  try{const u=new URL(v.demoUrl as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,'Demo URL must be public HTTPS');demoUrl=u.href;}catch{return fail(400,'Demo URL must be public HTTPS')}
+ const links: {demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string}={};
+ for(const field of ['demoUrl','landingPageUrl','checkoutUrl'] as const){
+  const value=v[field];if(value===undefined||value===''){links[field]='';continue;}
+  if(!plain(value,1,500))return fail(400,'Invalid '+field+' URL');
+  try{const u=new URL(value as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,field+' must be public HTTPS');links[field]=u.href;}catch{return fail(400,field+' must be public HTTPS')}
  }
- return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',demoUrl,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',...links,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
