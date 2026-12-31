@@ -34,7 +34,13 @@ try{
  assert.deepEqual((await get('/api/v1/invoices')).items,[]);
  const cfg={enabled:true,adminPhone:'6281234567890',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
  await get('/api/v1/handoff-settings',{method:'PUT',body:cfg});
- assert.deepEqual(await get('/api/v1/handoff-settings'),cfg);
+ assert.deepEqual(await get('/api/v1/handoff-settings'),{...cfg,onInquiry:true,pauseOnInquiry:true});
+ const inquiryOff={...cfg,onInquiry:false,pauseOnInquiry:false};
+ await get('/api/v1/handoff-settings',{method:'PUT',body:inquiryOff});
+ assert.deepEqual(await get('/api/v1/handoff-settings'),inquiryOff);
+ const inquiryOn={...cfg,onInquiry:true,pauseOnInquiry:true};
+ await get('/api/v1/handoff-settings',{method:'PUT',body:inquiryOn});
+ assert.deepEqual(await get('/api/v1/handoff-settings'),inquiryOn);
  const handoff=await get('/api/v1/handoff-settings/test',{method:'POST',body:{}});
  assert.deepEqual(handoff,{state:'not_sent',reason:'offline'});
  await req('/api/v1/handoff-settings/test',{method:'POST',body:{},status:429});
