@@ -531,17 +531,14 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  const active=settings.enabled&&validPhone(settings.adminPhone);
  // Fallback always opens a paused admin request; notification settings only govern alerts.
  if(reason==='order'&&(!active||!settings.onOrder)||reason==='payment'&&(!active||!settings.onPayment))return undefined;
- const customer=await tx.get<Customer>(key('customer',customerId));
- // Allow consultation by the notification recipient, but never send a self-alert.
- const selfAdmin=active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone);
- if(selfAdmin&&reason!=='manual'&&reason!=='inquiry')return undefined;
+ // The notification recipient may also be a customer. The transport guards against sending to the linked bot itself.
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
  const paused=reason==='manual'||(reason==='inquiry'&&settings.pauseOnInquiry!==false)||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
  const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
- const alert:HandoffAlert|undefined=active&&!selfAdmin&&(reason!=='fallback'||settings.onFallback)&&(reason!=='inquiry'||settings.onInquiry!==false)?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
+ const alert:HandoffAlert|undefined=active&&(reason!=='fallback'||settings.onFallback)&&(reason!=='inquiry'||settings.onInquiry!==false)?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
  const next:Handoff={customerId,requestedAt:old?.requestedAt??Date.now(),updatedAt:Date.now(),paused,status:old?.status??'waiting',reason,alerts:alert?[...alerts,alert].slice(-8):alerts};
  await tx.put(k,next);return next;
 }
@@ -565,8 +562,6 @@ export async function notifyHandoff(db:DB,customerId:string,send:NoticeSender,re
   const claim=await db.transaction(async tx=>{
    const h=await tx.get<Handoff>(k);const cfg=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
    if(!h||!cfg.enabled||!validPhone(cfg.adminPhone))return undefined;
-   const recipientCustomer=await tx.get<Customer>(key('customer',customerId));
-   if(customerId==='pn-'+cfg.adminPhone||recipientCustomer?.phone===cfg.adminPhone)return undefined;
    const a=h.alerts?.find(a=>retry==='auto'?canAutoRetryHandoff(a):a.state==='queued'||(retry===true&&a.state==='not_sent'));if(!a)return undefined;
    if(retry==='auto'&&a.state==='not_sent')a.autoRetries=(a.autoRetries??0)+1;
    a.state='sending';a.at=Date.now();await tx.put(k,h);
