@@ -223,7 +223,7 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
   const p=await tx.get<Product>(key('product',productId));
   if(!p||!visibleProduct(p,cfg)||isDirectModule(productModule(p))||!productAvailable(p))return 'Penawaran tidak tersedia. Ketik KATALOG kembali.';
   await saveInquiry(tx,id,p,cfg);
-  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Mohon ditunggu ya. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat. ':'')+'Chatbot dijeda sementara. Ketik BOT untuk kembali.';
+  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Mohon ditunggu ya. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat.':'');
  })}catch{return 'Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.'}
 }
 async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{

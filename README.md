@@ -1,4 +1,4 @@
-# WA Chatbot AI Sales Assistant v0.9.7
+# WA Chatbot AI Sales Assistant v0.9.8
 
 Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
 
@@ -20,7 +20,7 @@ Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu a
 
 ## Verifikasi sebelum produksi
 1. Pastikan CI main hijau dan deployment Cloudflare sesuai commit.
-2. Periksa /health dan backendVersion /status sama-sama 0.9.7.
+2. Periksa /health dan backendVersion /status sama-sama 0.9.8.
 3. Periksa WhatsApp online dan watchdog tanpa mereset sesi; uji pesan hanya ke nomor uji berizin.
 4. Uji katalog, keranjang, invoice dan handoff dengan data uji terisolasi; jangan gunakan pembayaran nyata untuk smoke test.
 5. Amati stabilitas selama 72 jam; cek log dan kuota Free. Jangan klaim uptime kontinu dari sampel.

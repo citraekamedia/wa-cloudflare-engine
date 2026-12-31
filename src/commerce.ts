@@ -28,8 +28,8 @@ export type Tone="friendly"|"professional"|"casual";
 export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry';
 export type HandoffAlert={id:string;reason:HandoffReason;inquiryId?:string;productName?:string;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
 export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
-export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean};
-export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
+export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean;onInquiry?:boolean;pauseOnInquiry?:boolean};
+export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true,onInquiry:true,pauseOnInquiry:true};
 export type Inquiry={id:string;module:ModuleId;customerId:string;productId:string;productName:string;status:'new'|'contacted'|'closed';createdAt:number;updatedAt:number};
 export type FAQ={id:string;question:string;answer:string};
 export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number};
@@ -288,7 +288,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    return json(outcome);
   }
   if(resource==='handoff-settings'&&!id){
-   if(method==='GET')return json(await db.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff);
+   if(method==='GET')return json({...defaultHandoff,...await db.get<HandoffSettings>('ec:handoff-settings')});
    if(method==='PUT'){const v=await body(req);const settings=validateHandoffSettings(v);await db.put('ec:handoff-settings',settings);return json(settings)}
   }
   if(resource==='handoffs'){
@@ -521,8 +521,9 @@ function customerJid(id:string,customer?:Customer){
 }
 function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
  const phone=typeof v.adminPhone==='string'?v.adminPhone.trim().replace(/^\+/,''):'';
+ if(['onInquiry','pauseOnInquiry'].some(k=>v[k]!==undefined&&typeof v[k]!=='boolean'))return fail(400,'Pengaturan minat tidak valid.');
  if(typeof v.enabled!=='boolean'||(phone!==''&&!validPhone(phone))||(v.enabled&&!validPhone(phone))||['onFallback','onOrder','onPayment','pauseOnOrder','pauseOnPayment'].some(k=>typeof v[k]!=='boolean'))return fail(400,'Masukkan nomor admin internasional (contoh 628xxx), dan pengaturan pemicu yang valid.');
- return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean};
+ return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean,onInquiry:v.onInquiry!==false,pauseOnInquiry:v.pauseOnInquiry!==false};
 }
 export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry){
  const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
@@ -533,12 +534,12 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  // Do not create a notification loop if the designated admin chats with the bot.
  if(active&&(customerId==='pn-'+settings.adminPhone||customer?.phone===settings.adminPhone))return undefined;
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
- const paused=reason==='manual'||reason==='inquiry'||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
+ const paused=reason==='manual'||(reason==='inquiry'&&settings.pauseOnInquiry!==false)||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
  const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
- const alert:HandoffAlert|undefined=active&&(reason!=='fallback'||settings.onFallback)?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
+ const alert:HandoffAlert|undefined=active&&(reason!=='fallback'||settings.onFallback)&&(reason!=='inquiry'||settings.onInquiry!==false)?{id,reason,...(inquiry?{inquiryId:inquiry.id,productName:inquiry.productName}:{}),invoiceCode:order?.invoice?.code,total:order?.total,state:'queued',at:Date.now()}:undefined;
  const next:Handoff={customerId,requestedAt:old?.requestedAt??Date.now(),updatedAt:Date.now(),paused,status:old?.status??'waiting',reason,alerts:alert?[...alerts,alert].slice(-8):alerts};
  await tx.put(k,next);return next;
 }

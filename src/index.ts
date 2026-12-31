@@ -33,7 +33,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
-  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.7',experimental:true}));
+  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return secureResponse(asset);}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
@@ -162,7 +162,7 @@ export class WhatsAppSession {
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
-       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];const reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
+       const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];let reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
        // Final reply guard: catalog misses and FAQ replies can also contain the configured fallback.
        if(reply&&!follow.handled&&!handoff){
         const bot=await this.ctx.storage.get<Bot>('ec:bot');
@@ -171,6 +171,7 @@ export class WhatsAppSession {
         if((configured&&normalize(reply)===normalize(configured))||/(?:belum|tidak)\s+(?:diberi|diberikan|memiliki|mempunyai)\s+(?:kewenangan|wewenang|otoritas)|(?:mohon|harap|silakan)\s+tunggu\s+(?:untuk\s+)?(?:dibalas|dijawab|dihubungi)\s+(?:oleh\s+)?(?:admin|cs|customer service)/i.test(reply)){
          const h=await requestHandoff(this.ctx.storage,customerIdOf(item),'fallback');
          handoff=!!h;await this.log(handoff?'handoff_final_reply_opened':'handoff_final_reply_skipped');
+         if(h&&h.paused!==false&&!/chatbot (?:sedang )?dijeda sementara/i.test(reply)){reply+='\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik *BOT* untuk kembali.';photos.length=0;shoppingButtons=[];}
         }
        }
        if(handoff)this.track(notifyHandoff(this.ctx.storage,customerIdOf(item),(jid,text)=>epoch===this.epoch?this.sendBusinessNotice(jid,text,'handoff_notice'):Promise.resolve({state:'not_sent',reason:'offline'}),'auto').catch(()=>this.log('handoff_notice_failed')));
@@ -399,7 +400,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.7',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
+  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.8',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  // One-time, explicitly authorized cleanup of the five completed test invoices.
