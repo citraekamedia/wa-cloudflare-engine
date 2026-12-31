@@ -546,3 +546,39 @@ test('catalog reload protects editor, selected photos, and FAQ across module rev
  late=false;await ui.loadModulePage(true);assert.equal(ui.revision(),1);assert.equal(get('product-editor').hidden,true);
  get('product-photo').files=[{name:'pending.png'}];allow=false;const prior=calls.length;assert.equal(await ui.loadModulePage(true),false);assert.equal(calls.length,prior);
 });
+
+test('action lock survives follow-up overview, rejects duplicate writes and restores controls',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',disabled:false,attrs:{} as Record<string,string>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(){}});return nodes.get(id)};
+ let finish!:()=>void;const gate=new Promise<void>(r=>{finish=r});
+ const ctx={gate,calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};refreshPanel=async()=>{calls.push('overview');await gate;sessionControlState={send:true,'reset-session':true,start:true,reconnect:false,stop:false}};({action,isBusy:()=>busy})`,ctx);
+ const first=ui.action(async()=>{calls.push('write')},{controls:['payment-save','payment-load']});await new Promise(r=>setImmediate(r));
+ assert.equal(ui.isBusy(),true);assert.equal(get('payment-save').disabled,true);assert.equal(get('payment-save').attrs['aria-busy'],'true');
+ assert.equal(await ui.action(async()=>{calls.push('duplicate')}),false);assert.deepEqual(calls,['write','overview']);
+ finish();assert.equal(await first,true);assert.equal(ui.isBusy(),false);assert.equal(get('payment-save').disabled,false);assert.equal(get('payment-save').attrs['aria-busy'],undefined);assert.equal(get('send').disabled,true);assert.equal(get('reconnect').disabled,false);
+});
+
+test('payment save reports verification state, prevents a duplicate and preserves a newer draft',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let saved:any={methods:[],instructions:'Initial',expiryHours:24},late=false,fail=false,release!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',disabled:false,textContent:'',listeners:{} as Record<string,Function>,addEventListener(t:string,cb:Function){this.listeners[t]=cb}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,o:any)=>{
+ if(path==='/status')return Response.json({backendVersion:'0.9.7'});if(path==='/health')return Response.json({ok:true});
+ if(path==='/api/v1/payment'){calls.push(o.method);if(o.method==='PUT'){saved=JSON.parse(o.body);return Response.json(saved)}if(late)await new Promise<void>(r=>{release=r});return fail?Response.json({error:'Unavailable'},{status:503}):Response.json(saved)}return Response.json({error:'Not found'},{status:404})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;refreshPanel=async()=>{};schedule=()=>{};({loadPayment})',ctx);await ui.loadPayment();
+ get('payment-instructions').value='Save me';late=true;const submit=()=>get('payment-form').listeners.submit({preventDefault(){}});const first=submit();await new Promise(r=>setImmediate(r));
+ assert.equal(get('payment-save').disabled,true);assert.match(get('payment-result').textContent,/Memverifikasi/);
+ await submit();assert.equal(calls.filter(c=>c==='PUT').length,1);get('payment-instructions').value='New draft';release();await first;
+ assert.equal(get('payment-save').disabled,false);assert.equal(get('payment-instructions').value,'New draft');assert.match(get('payment-result').textContent,/draft baru belum disimpan/);
+ late=false;fail=true;await submit();assert.match(get('payment-result').textContent,/verifikasi belum berhasil/);assert.equal(get('payment-instructions').value,'New draft');assert.equal(get('payment-save').disabled,false);
+});
+
+test('old action completion cannot unlock or relabel controls after a new generation',async()=>{
+ const nodes=new Map<string,any>();const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',disabled:false,addEventListener(){}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;refreshPanel=async()=>{};schedule=()=>{};({action,reset:()=>{releaseActionLocks();generation++;busy=false},isBusy:()=>busy})',ctx);
+ let oldDone!:()=>void,newDone!:()=>void;
+ const old=ui.action(()=>new Promise<void>(r=>{oldDone=r}),{controls:['bot-save']});ui.reset();
+ const fresh=ui.action(()=>new Promise<void>(r=>{newDone=r}),{controls:['bot-save']});oldDone();await old;assert.equal(ui.isBusy(),true);assert.equal(get('bot-save').disabled,true);
+ newDone();await fresh;assert.equal(ui.isBusy(),false);assert.equal(get('bot-save').disabled,false);
+});

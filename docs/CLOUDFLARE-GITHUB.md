@@ -46,3 +46,8 @@ Wrangler custom build.command otomatis memanggil patch saat dry-run, dev dan dep
 - https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
 - https://developers.cloudflare.com/workers/configuration/secrets/
 - https://developers.cloudflare.com/durable-objects/platform/pricing/
+
+## Audit Professional UX v0.9.8 — stage 5 (2026-12-31)
+- PR #24 (`63ba8bd`) and draft PR #25 (`c350608`, stage 4) report Cloudflare Failed / Not deployed; stage 4 GitHub CI #107 passed all 185 tests, typecheck, Wrangler dry-run, and isolated runtime smoke. Dry-run previously reported 1534.68 KiB gzip; this is not an upload or a proof of Free-plan acceptance.
+- GitHub Connector exposes the Cloudflare bot status and build link, not the underlying Cloudflare account build log. The actual failure cause (including any quota or environment issue) remains unverified. Do not guess or change build commands, plan, secrets, migration, or deployed Worker to fix it.
+- Keep PR #25 draft and stacked on PR #24; do not merge either into the production branch until the original Cloudflare build log has been reviewed and the existing safety gate is met. Stage 5 UX changes do not activate deployments or change storage, scheduled jobs, or WhatsApp credentials.
