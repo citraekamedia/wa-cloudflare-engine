@@ -15,3 +15,14 @@ export function secureResponse(response:Response){
  if(!headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
+
+// Fixed-size digest comparison avoids early exit on a matching token prefix.
+// Do not log credentials, and do not allocate storage for failed requests.
+export async function validBearer(header:string|null,token:string){
+ if(!header||!header.startsWith('Bearer ')||header.length!==token.length+7)return false;
+ const encoder=new TextEncoder();
+ const [actual,expected]=await Promise.all([crypto.subtle.digest('SHA-256',encoder.encode(header.slice(7))),crypto.subtle.digest('SHA-256',encoder.encode(token))]);
+ const a=new Uint8Array(actual),b=new Uint8Array(expected);let diff=0;
+ for(let j=0;j<a.length;j++)diff|=a[j]^b[j];
+ return diff===0;
+}

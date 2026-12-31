@@ -1,4 +1,4 @@
-import {secureResponse} from './request-security.ts';
+import {secureResponse,validBearer} from './request-security.ts';
 import {HEALTH_KEY,observeHealth,healthSummary,type HealthHistory} from './health-monitor.ts';
 import {dataManagement} from './data-management.ts';
 import {analyticsResponse} from './analytics.ts';
@@ -35,7 +35,7 @@ export default {
   if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.6',experimental:true}));
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return secureResponse(asset);}
   if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
-  if(req.headers.get('Authorization')!=='Bearer '+env.API_TOKEN)return secureResponse(json({error:'Unauthorized'},401));
+  if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
   return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req));
  },
  async scheduled(_controller:ScheduledController,env:Env){
