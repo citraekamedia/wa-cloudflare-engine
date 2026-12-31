@@ -75,12 +75,14 @@ export function localShoppingQuery(products:Product[],text:string):string|undefi
  const input=norm(text),words=new Set(tokenize(input));
  if(/\b(?:bayar|pembayaran|transfer|checkout|konfirmasi|batalkan|hapus|tambah|pesan|order|ongkir|pengiriman|lokasi|alamat|jam buka)\b/.test(input))return;
  const broad=/\b(?:rekomendasi|saran|pilihan|alternatif|menu lain(?:nya)?|produk lain(?:nya)?|makanan lain(?:nya)?)\b/.test(input);
- const shopping=broad||/\b(?:ada|harga|berapa|jual|punya|stok|detail|foto|lihat)\b/.test(input);
+ const shopping=broad||/\b(?:ada|adakah|harga|berapa|jual|punya|stok|detail|foto|lihat|cari)\b/.test(input);
  if(!shopping)return;
  const active=products.filter(p=>productAvailable(p));
  const matches=(label:string)=>{const terms=tokenize(label);return terms.length>0&&terms.every(t=>words.has(t))};
  const labels=active.flatMap(p=>[p.name,p.category??'',p.digitalType??'']).filter(matches).sort((a,b)=>b.length-a.length);
  if(labels.length)return labels[0];
+ // Explicit shopping wording can provide a literal query even when the first inventory page has no match.
+
  if(broad&&active.length)return ''; // broad request, show actual available products, not a fictitious category
 }
 export function findFaq(faqs:FAQ[],query:string):FAQ|undefined{
@@ -104,9 +106,15 @@ async function catalog(db:DB,id:string,bot:Bot,cfg:BusinessSettings,page:Catalog
  const {query,category,forcePhotos,forceText,cursor}=page;
  // Cursor traversal has no fixed total product count. Each request scans at
  // most 101 records and plans up to three images, never an unlimited upload.
- const rows=await visibleProductPage(db,cfg,101,cursor);
- const pairs=[...rows],batch=pairs.slice(0,100),products=batch.map(([,p])=>p).filter(p=>visibleProduct(p,cfg));
- const matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
+ // Skip empty filtered pages within a bounded scan; preserve the cursor when the budget is exhausted.
+ let scanCursor=cursor,pairs:[string,Product][]=[],batch:[string,Product][]=[],products:Product[]=[],matches:Product[]=[];
+ for(let scan=0;scan<5;scan++){
+  pairs=[...await visibleProductPage(db,cfg,101,scanCursor)];batch=pairs.slice(0,100);
+  products=batch.map(([,p])=>p).filter(p=>visibleProduct(p,cfg));
+  matches=matchingProducts(products,query).filter(p=>category===undefined||norm(productCategory(p))===norm(category));
+  if(matches.length||pairs.length<=100||(!query&&category===undefined))break;
+  scanCursor=batch.at(-1)?.[0];
+ }
  const carousel=!!bot.catalogCarousel&&!forcePhotos;
  const images=!!bot.catalogImages&&!forceText,limit=images?(carousel?5:2):8;
  const shown=matches.slice(0,limit),last=shown.at(-1);
@@ -430,12 +438,16 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   if(field&&ref&&current.length===1)return answerKnown(current[0],field);
   if(field&&(named.length>1||(ref&&current.length>1)))return clarify();
   const localQuery=localShoppingQuery(all,input);
+  // Literal fallback is only for an unavailable provider. Do not preempt an
+  // actual intent classification or route generic questions away from handoff.
+  const literal=/^(?:apakah\s+)?(?:ada(?:kah)?|jual|punya|lihat|cari)\s+(?:produk\s+)?(.{2,100}?)(?:\s+(?:nggak|gak|tidak|kak|dong|ya))?[?!.]*$/.exec(input);
+  const fallbackQuery=literal&&!/\b(?:hal|tanya|tanyakan|pertanyaan|bantuan|admin|kendala|masalah|informasi|kabar|orang)\b/.test(literal[1])&&tokenize(literal[1]).length?literal[1]:undefined;
   // Explicit shopping requests use the catalog before asking the model.
   if(localQuery!==undefined&&localQuery!==''&&!/\b(?:rekomendasi|saran|pilihan|alternatif)\b/.test(input)&&(!field||field==='price'||field==='availability'))return renderCatalog(localQuery);
-  const recover=async()=>{if(localQuery!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(localQuery)}return escalate(fallback)};
-  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover();
-  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover()}
-  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover()}
+  const recover=async(providerUnavailable=false)=>{const query=localQuery??(providerUnavailable?fallbackQuery:undefined);if(query!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(query)}return escalate(fallback)};
+  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover(true);
+  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover(true)}
+  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover(true)}
   const selected=current.map(p=>p.name);
   // Rank explicit/name/category/description matches and the current product first.
   const terms=tokenize(input).filter(w=>!referringWords.has(w));
@@ -446,7 +458,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const faqs=await faq();
   const history=bot.aiMemory?await readMemory(db,memoryId):[];
   const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,systemPrompt:bot.aiSystemPrompt,salesInstructions:bot.aiSalesInstructions,closingInstructions:bot.aiClosingInstructions,checkout:direct,productProfiles:ranked.slice(0,8).map(productProfile),products:ranked.map(p=>p.name+(p.category?' / '+p.category:'')+(p.digitalType?' / '+p.digitalType:'')),faq:faqs.map(f=>f.question),selected},request);
-  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover()}
+  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover(true)}
   if(bot.aiMemory)await rememberTurn(db,memoryId,item.text);
   await diagnostic?.('ai_reply_ready');
   const intent=result.intent;missStyle=intent.missStyle;

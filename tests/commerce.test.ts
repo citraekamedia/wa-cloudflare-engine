@@ -522,8 +522,8 @@ test('category carousel pagination spans all matching records, keeps each page b
  }
  assert.equal(seen.size,103);
  assert.match(await salesReply(store,{...item,text:'LANJUT'})??'',/semua pilihan/);
- const next:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATEGORI Ebook'},{},next);assert.equal(next.length,0); // first scan has no Ebook
- const ebooks:CatalogPhoto[]=[];await salesReply(store,{...item,text:'LANJUT'},{},ebooks);assert.equal(ebooks.length,5);assert.ok(ebooks.every(p=>Number(p.productId)>=103));
+ const next:CatalogPhoto[]=[];await salesReply(store,{...item,text:'KATEGORI Ebook'},{},next);assert.equal(next.length,5);assert.ok(next.every(p=>Number(p.productId)>=103));
+ const ebooks:CatalogPhoto[]=[];await salesReply(store,{...item,text:'LANJUT'},{},ebooks);assert.equal(ebooks.length,2);assert.ok(ebooks.every(p=>Number(p.productId)>=108));
 });
 test('mixed photo page falls back to text without hiding a product',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'mixed',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
@@ -868,4 +868,12 @@ test('P0: recovery rotates past the first page and never retries uncertain order
  assert.equal(await recoverOrderNotices(store,retry,()=>true,now),0);
  assert.equal(await recoverOrderNotices(store,retry,()=>true,now),1);
  assert.deepEqual(calls,['scan-31']);
+});
+
+test('P0: natural shopping finds a product beyond the first page without Gemini',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'late-search',jid:'123@lid',text:'Ada Kamera Unik?',receivedAt:Date.now()};
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
+ for(let i=0;i<105;i++){const id=String(i).padStart(3,'0');await store.put('ec:product:'+id,{id,name:i===104?'Kamera Unik':'Produk '+id,description:'',price:123000,stock:1,active:true,updatedAt:1})}
+ const reply=await salesReply(store,item,{},[],undefined,async()=>{throw Error('Gemini must not be called')});
+ assert.match(reply??'',/Kamera Unik/);assert.match(reply??'',/123[.]000/);
 });
