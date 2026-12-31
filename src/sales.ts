@@ -168,7 +168,7 @@ async function prepareBuy(db:DB,id:string,expected:BusinessSettings,index?:numbe
   }
   if(!productId)return 'Produk mana yang ingin Kakak beli? Pilih Tambah ke Keranjang pada kartu produk atau ketik BELI diikuti nomor produk.';
   const p=await tx.get<Product>(key('product',productId));if(!p||!visibleProduct(p,cfg)||!productAvailable(p))return 'Produk tidak tersedia. Ketik KATALOG lagi.';
-  if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Belum ada invoice.';}
+  if(!purchasable(p,cfg)) {await saveInquiry(tx,id,p,cfg);return 'Minat pada '+p.name+' tercatat. Admin akan membantu Kakak. Mohon ditunggu ya.';}
   const cart=await readShoppingCart(tx,id,cfg)??{customerId:id,items:[],updatedAt:0};
   if(cart.items.some(line=>line.productId===productId))return 'Produk sudah ada di keranjang. Ketik KERANJANG, BELANJA LAGI atau CHECKOUT.';
   if(cart.items.length>=20)return 'Keranjang maksimal 20 produk berbeda.';
@@ -223,11 +223,11 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
   const p=await tx.get<Product>(key('product',productId));
   if(!p||!visibleProduct(p,cfg)||isDirectModule(productModule(p))||!productAvailable(p))return 'Penawaran tidak tersedia. Ketik KATALOG kembali.';
   await saveInquiry(tx,id,p,cfg);
-  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Belum ada pesanan atau invoice. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat. ':'')+'Chatbot dijeda sementara. Ketik BOT untuk kembali.';
+  return 'Minat pada '+p.name+' tercatat. Admin dapat membantu konsultasi'+(cfg.activeModule==='property'?' atau survei':cfg.activeModule==='dealer'?' atau test drive':'')+'. Mohon ditunggu ya. '+(cfg.activeModule==='finance'?'Jangan kirim dokumen identitas atau data rekening di chat. ':'')+'Chatbot dijeda sementara. Ketik BOT untuk kembali.';
  })}catch{return 'Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.'}
 }
-export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
- const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled)return;
+async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
+ const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled){await diagnostic?.('chatbot_disabled');return;}
  const direct=checkoutEnabled(cfg),restricted=!cfg.unified&&['finance','clinic','pharmacy'].includes(cfg.activeModule),bot=restricted?{...original,aiEnabled:false,aiMemory:false}:original;
  const assistantName=bot.assistantName?.trim()||(/\b(?:perkenalkan\s+)?saya\s+([\p{L}\p{N}][\p{L}\p{N} -]{0,30}?)\s+(?:assistant|asisten)(?:\s+AI)?\b/iu.exec(bot.welcome)?.[1]??'');
  const id=customerIdOf(item),memoryId=memoryCustomer(id,cfg.activeModule),input=norm(item.text),faq=()=>db.get<FAQ[]>(faqKey(cfg.activeModule)).then(rows=>rows??[]);
@@ -251,7 +251,7 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   const h=await requestHandoff(db,id,'fallback');
   if(!h)return fallback||undefined;
   onHandoff?.();await diagnostic?.('handoff_fallback');
-  return (fallback||bot.handoffReply?.trim()||'Maaf, Kak. Admin kami akan membantu.')+'\nChatbot dijeda sementara. Ketik BOT untuk kembali.';
+  return (fallback||bot.handoffReply?.trim()||'Maaf, Kak. Admin kami akan membantu.')+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik BOT untuk kembali.';
  };
  // Explicit payment reports are recorded even during handoff, never sent to AI.
  const paid=/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)(?:\s+(inv-(?:[0-9]{8}|[a-f0-9]{16})))?[.!]?$/.exec(paymentInput(item.text));
@@ -277,12 +277,24 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
 
  const manualHandoff=async()=>{
   const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin. Gunakan nomor pelanggan lain untuk menguji handoff.';onHandoff?.();
-  return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+' Ketik BOT untuk kembali ke chatbot.';
+  return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik BOT untuk kembali ke chatbot.';
  };
  if(/^(?:(?:(?:saya|aku|kak) |(?:mau|ingin|boleh|bisa|tolong|minta) |(?:langsung|dong) )*(?:(?:hubungi|hubungin|sambungkan(?: saya)?(?: ke| dengan)?|(?:bicara|ngobrol|chat)(?: dengan| sama| ke)?|minta|panggil|ketemu) )?(?:admin|cs|customer service|operator|agent manusia|agen manusia)(?: (?:dong|ya|aja|tolong|langsung|kak))*)[.!?]?$/.test(input))return manualHandoff();
- if(input==='bot'){await db.delete(hk);return 'Chatbot siap membantu kembali. Ketik KATALOG untuk melihat produk.'}
+ if(input==='bot'){await db.delete(hk);await diagnostic?.('chatbot_resumed');return '✅ AI Assistant kembali aktif. Ada yang bisa saya bantu, Kak? 😊\nKetik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){for(const module of Object.keys(MODULES) as ModuleId[])await forgetMemory(db,memoryCustomer(id,module));await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
- const handoff=await db.get<Handoff>(hk);if(handoff?.alerts?.some(a=>canAutoRetryHandoff(a)))onHandoff?.();if(handoff&&handoff.paused!==false)return;
+ const handoff=await db.get<Handoff>(hk);if(handoff?.alerts?.some(a=>canAutoRetryHandoff(a)))onHandoff?.();if(handoff&&handoff.paused!==false){
+  await diagnostic?.('chatbot_paused_handoff');
+  // Do not interrupt an administrator who has explicitly taken over.
+  if(handoff.status==='handling')return;
+  const now=Date.now();
+  const notice=await db.transaction(async tx=>{
+   const current=await tx.get<Handoff & {pauseNoticeAt?:number}>(hk);
+   if(!current||current.paused===false||current.status==='handling'||(current.pauseNoticeAt!==undefined&&now-current.pauseNoticeAt<5*60_000))return false;
+   await tx.put(hk,{...current,pauseNoticeAt:now});return true;
+  });
+  if(notice)return '⏳ *Status: Menunggu Admin*\n\nChatbot sedang dijeda sementara. Ketik *BOT* untuk kembali menggunakan AI Assistant.';
+  return;
+ }
  if(isNameCommand(item.text)||(isBareNameCandidate(item.text)&&!/^(?:beli|checkout|keranjang|konfirmasi|batal|katalog|kategori|lanjut|admin|menu|bot)$/i.test(input))){const named=await crmNameCommand(db,id,item.text,assistantName);if(named!==undefined)return named;}
  if(input==='ingat chat'){
   if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
@@ -486,4 +498,14 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
   return recover();
  }
  return escalate(bot.fallback);
+}
+
+// All sales handoff responses must reflect the persisted pause state.
+export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
+ let requested=false;
+ const reply=await salesReplyCore(db,item,config,photos,diagnostic,request,()=>{requested=true;onHandoff?.()},onShoppingButtons);
+ if(!reply||!requested)return reply;
+ const h=await db.get<Handoff>(key('handoff',customerIdOf(item)));
+ if(!h||h.paused===false||/chatbot (?:sedang )?dijeda sementara/i.test(reply))return reply;
+ return reply+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik *BOT* untuk kembali.';
 }
