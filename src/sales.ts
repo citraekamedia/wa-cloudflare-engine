@@ -258,7 +258,10 @@ export async function salesReply(db:DB,item:Incoming,config:GeminiConfig={},phot
  if(paid){
   const order=await claimInvoice(db,id,paid[1]);
   if(!order?.invoice)return 'Invoice tidak ditemukan untuk chat ini, Kak. Silakan hubungi ADMIN.';
-  if(order.status==='cancelled')return 'Invoice sudah dibatalkan. Jangan transfer; hubungi admin jika sudah membayar.';
+  if(order.status==='cancelled'){
+   if(order.invoice.expiredAt!==undefined){onHandoff?.();return 'Invoice '+order.invoice.code+' sudah kedaluwarsa. Laporan pembayaran Kakak telah dicatat untuk pemeriksaan admin. Jangan transfer ulang. Ketik ADMIN untuk bantuan.';}
+   return 'Invoice sudah dibatalkan. Jangan transfer; hubungi admin jika sudah membayar.';
+  }
   if(order.status==='confirmed'||order.status==='processing'||order.status==='fulfilled')return 'Invoice '+order.invoice.code+' sudah diverifikasi admin. Status: '+orderStatusLabel(order.status)+'.';
   onHandoff?.();
   const name=(await db.get<Customer>(key('customer',id)))?.name?.trim();
