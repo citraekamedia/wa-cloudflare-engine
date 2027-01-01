@@ -372,7 +372,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  }
  const addressCommand=/^alamat\s+(.+)/is.exec(item.text.trim());
  if(addressCommand&&direct){
-  const fields=addressCommand[1].split('|').map(s=>s.trim());
+  const rawAddress=addressCommand[1].trim();const fields=(rawAddress.includes('|')?rawAddress.split('|'):rawAddress.split(/\\r?\\n/)).map(s=>s.trim()).filter(Boolean);
   if(fields.length!==7)return 'Format alamat belum sesuai. Kirim dengan format:\\n*ALAMAT*\\nNama: ...\\nNomor WA: ...\\nAlamat jalan/nomor rumah: ...\\nKecamatan: ...\\nKota/Kabupaten: ...\\nProvinsi: ...\\nKode Pos: ...';
   try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
