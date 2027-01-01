@@ -13,8 +13,12 @@ const FULL_SHA=/^[a-f0-9]{40}$/;
 const exactVersion=/^\d+\.\d+\.\d+$/;
 const safePath=p=>typeof p==='string'&&/^(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/.test(p)&&p.split('/').every(s=>s!=='.'&&s!=='..')&&!p.split('/').some(s=>['.git','node_modules','dist','.wrangler','.dev.vars','secrets.json'].includes(s)||s.startsWith('.env')||s.startsWith('.dev.vars.')&&s!=='.dev.vars.example'||/\.(?:pem|key|p12|tgz|zip|sqlite|db)$/i.test(s));
 const reviewedScopes=p=>['.dev.vars.example','.gitignore','.node-version','README.md','package.json','package-lock.json','tsconfig.json','wrangler.jsonc','.github/workflows/commerce-ci.yml'].includes(p)||/^(?:src\/[a-zA-Z0-9_.-]+\.ts|scripts\/[a-zA-Z0-9_-]+\.(?:mjs|js|json)|tests\/[a-zA-Z0-9_.-]+\.(?:ts|mjs)|docs\/[a-zA-Z0-9_.-]+\.(?:md|txt|json))$/.test(p);
-export function validateTrackedInventory(list,stageOutput){
+export function validateDistributionList(list){
  if(!Array.isArray(list)||list.length<1||new Set(list).size!==list.length||list.some(p=>!safePath(p)||!reviewedScopes(p))||!isDeepStrictEqual(list,[...list].sort()))throw Error('Inventory distribusi tidak valid.');
+ return true;
+}
+export function validateTrackedInventory(list,stageOutput){
+ validateDistributionList(list);
  const tracked=[];
  for(const line of stageOutput.split('\0').filter(Boolean)){
   const m=/^(100644) [a-f0-9]{40} 0\t(.+)$/.exec(line);

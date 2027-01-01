@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,3 +26,33 @@ jobs:
       - run: npm run build
       - run: npm run test:runtime
       - run: npm run release:gate -- --build-check
+      - name: Verify full isolated dedicated clean install (master only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          kind="$(node --input-type=module -e "import {readFileSync} from 'node:fs'; import {validateProjectConfig} from './scripts/client-preflight.mjs'; console.log(validateProjectConfig(JSON.parse(readFileSync('wrangler.jsonc','utf8'))));")"
+          if [ "$kind" = dedicated ]; then
+            echo "Dedicated repository: normal verification already ran; no nested client export."
+            exit 0
+          fi
+          test "$kind" = master
+          tmp="$(mktemp -d "${RUNNER_TEMP}/wa-client-XXXXXX")"
+          node scripts/client-package.mjs --client ci-client "Asisten Uji" "Toko Uji" CU --write "$tmp/client" > /dev/null
+          node scripts/client-package-verify.mjs "$tmp/client"
+          cd "$tmp/client/source"
+          git init -q
+          git config user.name "Synthetic CI"
+          git config user.email "ci@example.invalid"
+          git config core.autocrlf false
+          git add -A
+          git -c commit.gpgsign=false commit -qm "Synthetic dedicated source only"
+          test "$(git rev-list --count HEAD)" = 1
+          test -z "$(git remote)"
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm test
+          npm run typecheck
+          npm run build
+          npm run test:runtime
+          npm run release:gate -- --build-check
+          echo "PASS: isolated dedicated full clean install, no deploy."

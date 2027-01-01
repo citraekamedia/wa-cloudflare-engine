@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto';
 import {reviewedMasterConfig,validateDedicatedConfig} from '../scripts/client-preflight.mjs';
 import {runGate} from '../scripts/release-gate.mjs';
 import {prepareClientPackage,writeClientPackage,runClientPackage} from '../scripts/client-package.mjs';
+import {verifyClientPackage} from '../scripts/client-package-verify.mjs';
 const config=reviewedMasterConfig(),branding={name:'Asisten Uji',owner:'Toko Uji',mark:'TU'};
 const options={slug:'sample',branding};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
@@ -67,4 +68,34 @@ test('source drift, unsafe output, invalid slug and a modified plan fail closed'
  assert.throws(()=>writeClientPackage(plan,existing),{code:'EEXIST'});assert.equal(readFileSync(join(existing,'keep'),'utf8'),'keep');
  plan.files.set('README.md',Buffer.from('tampered'));const failed=join(parent,'incomplete');assert.throws(()=>writeClientPackage(plan,failed),/berubah/);assert.equal(existsSync(join(failed,'client-package-manifest.json')),false);
  writeFileSync(join(root,'src/example.ts'),'changed');assert.throws(()=>prepareClientPackage(options,root),/Tracked source/);
+});
+
+test('fresh draft verifier validates files, allowlist, manifest and dedicated baseline without authorizing deploy',t=>{
+ const {root,parent}=fixture(t),target=join(parent,'verified');
+ const plan=prepareClientPackage(options,root);writeClientPackage(plan,target);
+ const result=verifyClientPackage(target);
+ assert.equal(result.status,'integrity-pass-review-only');assert.equal(result.fileCount,plan.manifest.files.length);
+ assert.equal(result.inventoryDigest,plan.manifest.inventoryDigest);assert.equal(result.signatureVerified,false);assert.equal(result.canDeploy,false);
+ const source=join(target,'source');writeFileSync(join(source,'README.md'),'tampered');
+ assert.throws(()=>verifyClientPackage(target));
+});
+test('fresh draft rejects untracked secrets, empty extra directories, symlinks and incomplete export',t=>{
+ const {root,parent}=fixture(t),target=join(parent,'verified'),plan=prepareClientPackage(options,root);writeClientPackage(plan,target);
+ const source=join(target,'source'),extra=join(source,'.dev.vars');
+ writeFileSync(extra,'API_TOKEN=synthetic');assert.throws(()=>verifyClientPackage(target));rmSync(extra);
+ mkdirSync(join(source,'extra'));assert.throws(()=>verifyClientPackage(target));rmSync(join(source,'extra'),{recursive:true});
+ const path=join(source,'README.md');rmSync(path);symlinkSync(join(root,'README.md'),path);assert.throws(()=>verifyClientPackage(target));
+ rmSync(join(target,'client-package-manifest.json'));assert.throws(()=>verifyClientPackage(target));
+});
+test('fresh draft rejects self-rehashed traversal, master configuration or claimed permission',t=>{
+ const {root,parent}=fixture(t),plan=prepareClientPackage(options,root);
+ const target=join(parent,'verified');writeClientPackage(plan,target);
+ const manifestPath=join(target,'client-package-manifest.json'),manifest=structuredClone(plan.manifest);
+ const rewrite=m=>writeFileSync(manifestPath,JSON.stringify(m));
+ const invalid=structuredClone(manifest);invalid.files[0].path='../escape';invalid.inventoryDigest=hash(JSON.stringify(invalid.files));rewrite(invalid);
+ assert.throws(()=>verifyClientPackage(target));
+ rewrite({...manifest,canDeploy:true});assert.throws(()=>verifyClientPackage(target));
+ const config=Buffer.from(JSON.stringify(reviewedMasterConfig()));writeFileSync(join(target,'source','wrangler.jsonc'),config);
+ const item=manifest.files.find(f=>f.path==='wrangler.jsonc');item.bytes=config.length;item.sha256=hash(config);manifest.inventoryDigest=hash(JSON.stringify(manifest.files));rewrite(manifest);
+ assert.throws(()=>verifyClientPackage(target));
 });
