@@ -2,6 +2,7 @@
 export type FulfillmentMethod='delivery'|'pickup'|'cod';
 export type ProductFulfillment={delivery?:boolean;pickup?:boolean;cod?:boolean};
 export type FulfillmentSelection={method:FulfillmentMethod;address?:ShippingAddress};
+export type FulfillmentChoice={method:FulfillmentMethod;basis:string};
 // Customer-facing label: the customer pays the delivery charge on arrival, not the product invoice.
 export function fulfillmentMethodLabel(method:FulfillmentMethod):string{return ({delivery:'Kirim ke Alamat',pickup:'Ambil Sendiri',cod:'Ongkir Bayar Di Tempat'} as const)[method];}
 // Pickup and COD never ask the customer to quote, approve, or pay a shipping fee.
