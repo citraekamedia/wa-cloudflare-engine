@@ -10,3 +10,12 @@ export function recoveryDecision(s:RecoveryInput):'disabled'|'healthy'|'waiting'
  if(s.retryAt===undefined&&s.attempts>=6)return 'retry-limit';
  return 'resume';
 }
+
+// A read-only status observation must never report Online for a vanished
+// transport. The watchdog remains the sole recovery mechanism.
+type SessionStatus='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
+export function reportedSessionStatus(s:{status:SessionStatus;enabled:boolean;hasSocket:boolean;transportOpen:boolean;resetPending:boolean;loginRequired:boolean;retryAt?:number;now:number}):SessionStatus{
+ if(s.resetPending)return 'offline';if(s.loginRequired)return 'blocked';
+ if((s.status==='online'&&!s.transportOpen)||(s.status==='offline'&&!s.hasSocket&&s.enabled))return !s.enabled?'offline':s.retryAt!==undefined&&s.retryAt>s.now?'retrying':'recovering';
+ return s.status;
+}

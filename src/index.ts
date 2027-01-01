@@ -1,3 +1,4 @@
+import {brandingFromEnv} from './branding.ts';
 import {systemDiagnostics} from './system-diagnostics.ts';
 import {secureResponse,validBearer} from './request-security.ts';
 import {HEALTH_KEY,observeHealth,healthSummary,resourceEstimate,type HealthHistory} from './health-monitor.ts';
@@ -14,7 +15,7 @@ import {authStore} from './auth.ts';
 import {BLOCKED_CODE,RESET_PENDING,RESET_CONFIRMATION,resetLocalSession,authNamespace,lidPrefix,cleanupStatus,cleanupRetired} from './session-reset.ts';
 import {shouldRetry,validPhone,validText} from './policy.ts';
 import {STABLE_MS,HANDSHAKE_MS,WATCHDOG_MS,MAX_RETRIES,retryWait,advanceDelivery,statusFromAck,statusFromReceipt,pnFromJid,normalizeLid,activeAdmin,type Outgoing,type DeliveryState} from './stability.ts';
-import {expireInvoicePage,commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type Order,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
+import {expireInvoicePage,commerceRequest,captureIncoming,customerIdOf,notifyHandoff,recoverHandoffAlerts,recoverOrderNotices,notifyOrder,key,type Handoff,type NoticeSender,type Bot,requestHandoff,type Incoming as InboxMessage} from './commerce.ts';
 import {emitWebhook} from './webhook.ts';
 import {salesReply,allowedDuringTakeover} from './sales.ts';
 import {requestImage,nextCatalogImage,reserveMediaQuota,type CatalogPhoto} from './product-media.ts';
@@ -23,27 +24,46 @@ import {buildCatalogCarousel,buildCatalogCard,buildShoppingButtons,type Carousel
 import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
-import {recoveryDecision} from './recovery.ts';
+import {recoveryDecision,reportedSessionStatus} from './recovery.ts';
+import {connectionBudget,utcReset,durationQuotaError,type ConnectionBudget} from './free-tier.ts';
 import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
-interface Env {SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
+interface Env {BRAND_NAME?:string; BRAND_OWNER?:string; BRAND_MARK?:string; SESSION:DurableObjectNamespace; API_TOKEN?:string; WEBHOOK_URL?:string; WEBHOOK_SECRET?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string}
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 type Diagnostic={at:number;event:string;code?:number};
 type Status='recovering'|'offline'|'connecting'|'qr'|'online'|'retrying'|'blocked'|'error';
+// Best-effort per-isolate cooldown: platform may block the DO before its code runs.
+let quotaCooldownUntil=0;
+function quotaBlocked(e:unknown){if(durationQuotaError(e instanceof Error?e.message:String(e))){quotaCooldownUntil=utcReset(Date.now());return true}return false}
+function quotaResponse(){return json({error:'Durable Objects duration quota exhausted',retryAt:quotaCooldownUntil},503)}
 export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
-  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.7',experimental:true}));
-  if(req.method==='GET'){const asset=dashboardResponse(url.pathname);if(asset)return secureResponse(asset);}
-  if(!env.API_TOKEN||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
+  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
+  if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
+  if(typeof env.API_TOKEN!=='string'||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
-  return secureResponse(await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req));
+  // Admin authentication must not start or read the session Durable Object.
+  if(url.pathname==='/api/v1/auth/check')return secureResponse(req.method==='GET'?json({authenticated:true}):json({error:'Method not allowed'},405));
+  if(Date.now()<quotaCooldownUntil)return secureResponse(quotaResponse());
+  const statusRead=req.method==='GET'&&(url.pathname==='/status'||url.pathname==='/api/v1/overview');
+  try{
+   if(!env.SESSION&&statusRead)return secureResponse(json({error:'SESSION binding unavailable',code:'SESSION_BINDING_UNAVAILABLE'},503));
+   const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch(req);
+   if(statusRead&&response.status>=500){await response.body?.cancel().catch(()=>{});return secureResponse(json({error:'Session service unavailable; check Worker logs and Free usage',code:'SESSION_UNAVAILABLE'},503))}
+   return secureResponse(response);
+  }catch(e){
+   if(quotaBlocked(e))return secureResponse(quotaResponse());
+   if(statusRead){console.warn('session_status_unavailable');return secureResponse(json({error:'Session service unavailable; check Worker logs and Free usage',code:'SESSION_UNAVAILABLE'},503))}
+   throw e;
+  }
  },
  async scheduled(_controller:ScheduledController,env:Env){
   // Internal stub only; public fetch rejects this route before authentication.
-  const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch('https://internal.invalid/__internal/watchdog',{method:'POST'});
-  if(!response.ok)throw Error('Watchdog Durable Object returned '+response.status);
-  await response.body?.cancel();
+  if(Date.now()<quotaCooldownUntil)return;
+  try{const response=await env.SESSION.get(env.SESSION.idFromName('single-session')).fetch('https://internal.invalid/__internal/watchdog',{method:'POST'});
+  if(!response.ok){const message=await response.text();if(quotaBlocked(message))return;throw Error('Watchdog Durable Object returned '+response.status)}
+  await response.body?.cancel()}catch(e){if(!quotaBlocked(e))throw e}
  }
 };
 export class WhatsAppSession {
@@ -100,7 +120,11 @@ export class WhatsAppSession {
  private async start(){
   if(this.starting)return this.starting;
   if(this.socket)return;
-  this.starting=this.connect().finally(()=>{this.starting=undefined});
+  this.starting=(async()=>{
+   const budget=await this.ctx.storage.transaction(async tx=>{const b=connectionBudget(await tx.get<ConnectionBudget>('wa-recovery:daily-budget'),Date.now());if(b.allowed)await tx.put('wa-recovery:daily-budget',b.next);return b});
+   if(!budget.allowed){this.status='retrying';await this.ctx.storage.put('retryAt',budget.resetAt);await this.ctx.storage.setAlarm(budget.resetAt);await this.log('daily_connection_budget_exhausted');return}
+   await this.connect();
+  })().finally(()=>{this.starting=undefined});
   return this.starting;
  }
  private async connect(){
@@ -408,66 +432,15 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
  private async readStatus(){
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
-  const status=resetPending?'offline':loginRequired?'blocked':enabled&&!this.socket&&this.status==='offline'?(retryAt&&retryAt>Date.now()?'retrying':'recovering'):this.status;
-  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.7',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:this.connectedSince??null,uptimeSeconds:this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
+  const status=reportedSessionStatus({status:this.status,enabled:!!enabled,hasSocket:!!this.socket,transportOpen:!!this.socket?.ws.isOpen,resetPending:!!resetPending,loginRequired,retryAt,now:Date.now()});
+  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.8',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:status==='online'?this.connectedSince??null:null,uptimeSeconds:status==='online'&&this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
- // One-time, explicitly authorized cleanup of the five completed test invoices.
- private testInvoiceCleanupChecked=false;
- private async cleanTestInvoicesOnce(){
-  if(this.testInvoiceCleanupChecked)return;
-  const marker='ec:maintenance:clear-test-invoices-20261230';
-  const expected=new Map<string,number>([
-   ['INV-80CBD061B4AA4A76',500000],['INV-EFC364A7231940E7',500000],
-   ['INV-A2FEB58A35444F74',299000],['INV-538F317B430E4746',299000],
-   ['INV-FD8778DE4EB149C4',299000]
-  ]);
-  const result=await this.ctx.storage.transaction(async tx=>{
-   if(await tx.get(marker))return 'already_checked';
-   const indexes=await tx.list<string>({prefix:'ec:invoice-list:',limit:6});
-   const rows:Order[]=[];
-   // Fail closed if the invoice set changed, including any newly issued invoice.
-   if(indexes.size!==expected.size){
-    await tx.put(marker,{status:'blocked',reason:'invoice_count_changed',at:Date.now()});return 'blocked';
-   }
-   for(const [index,id] of indexes){
-    const order=await tx.get<Order>(key('order',id));
-    const code=order?.invoice?.code;
-    if(!order||!code||order.status!=='fulfilled'||expected.get(code)!==order.total||
-       await tx.get<string>(key('invoice-code',code))!==id||
-       index!==key('invoice-list',String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+id)||
-       rows.some(row=>row.id===id||row.invoice?.code===code)){
-     await tx.put(marker,{status:'blocked',reason:'invoice_mismatch',at:Date.now()});return 'blocked';
-    }
-    rows.push(order);
-   }
-   const customers=new Set(rows.map(row=>row.customerId));
-   if(customers.size!==1){await tx.put(marker,{status:'blocked',reason:'customer_mismatch',at:Date.now()});return 'blocked'}
-   const ids=new Set(rows.map(row=>row.id));
-   for(const customer of customers){
-    const latest=key('latest-invoice',customer);
-    const prior=await tx.get<string>(latest);
-    if(prior&&!ids.has(prior)){await tx.put(marker,{status:'blocked',reason:'latest_invoice_changed',at:Date.now()});return 'blocked'}
-   }
-   for(const [index,id] of indexes){await tx.delete(index);await tx.delete(key('order',id))}
-   for(const row of rows)await tx.delete(key('invoice-code',row.invoice!.code));
-   for(const customer of customers){
-    await tx.delete(key('latest-invoice',customer));
-    const hk=key('handoff',customer),handoff=await tx.get<Handoff>(hk);
-    if(handoff?.alerts){
-     const alerts=handoff.alerts.filter(alert=>!((alert.invoiceCode&&expected.has(alert.invoiceCode))||[...ids].some(id=>alert.id==='order:'+id||alert.id==='payment:'+id)));
-     if(alerts.length!==handoff.alerts.length)await tx.put(hk,{...handoff,alerts});
-    }
-   }
-   // Do not restore fulfilled stock, alter CRM stages, or rewind a used sequence.
-   await tx.put(marker,{status:'completed',removed:rows.length,at:Date.now()});return 'completed';
-  });
-  this.testInvoiceCleanupChecked=true;
-  if(result!=='already_checked')await this.log('test_invoice_cleanup_'+result);
- }
+ // Historical test-invoice cleanup is retired in the release candidate.
+ // No automatic deletion of business invoices or maintenance marker is performed.
  async fetch(req:Request){
   const path=new URL(req.url).pathname;
-  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{if(await this.ctx.storage.get<boolean>('enabled')&&((await this.ctx.storage.get<{expiryHours?:number}>('ec:payment'))?.expiryHours||await this.ctx.storage.get<boolean>('wa-recovery:expiry-enabled')))await expireInvoicePage(this.ctx.storage)}catch{await this.log('invoice_expiry_scan_failed')}try{await this.cleanTestInvoicesOnce()}catch{await this.log('test_invoice_cleanup_failed')}if(result==='healthy'){if(this.lastHandoffRecoveryAt===undefined||Date.now()-this.lastHandoffRecoveryAt>=10*60_000)await this.recoverHandoffs(this.epoch);await this.followupCron()}return json({result})}
+  if(req.method==='POST'&&path==='/__internal/watchdog'){const result=await this.watchdog('cron');try{await this.observeHealth()}catch{await this.log('health_sample_failed')}try{if(await this.ctx.storage.get<boolean>('enabled')&&((await this.ctx.storage.get<{expiryHours?:number}>('ec:payment'))?.expiryHours||await this.ctx.storage.get<boolean>('wa-recovery:expiry-enabled')))await expireInvoicePage(this.ctx.storage)}catch{await this.log('invoice_expiry_scan_failed')}if(result==='healthy'){if(this.lastHandoffRecoveryAt===undefined||Date.now()-this.lastHandoffRecoveryAt>=10*60_000)await this.recoverHandoffs(this.epoch);await this.followupCron()}return json({result})}
   if(req.method==='GET'&&path==='/status')return json(await this.readStatus());
   if(req.method==='GET'&&path==='/api/v1/overview'){
    const [status,events,messages]=await Promise.all([this.readStatus(),this.ctx.storage.get<Diagnostic[]>('diagnostics'),this.ctx.storage.get<Outgoing[]>('outgoing:v1')]);
@@ -564,6 +537,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   if(req.method==='POST'&&path==='/reconnect'){
    return this.serial(async()=>{
     if(await this.ctx.storage.get<boolean>(RESET_PENDING)||await this.ctx.storage.get<number>(BLOCKED_CODE)===401)return json({error:'Login ulang diperlukan. Reset Session terlebih dahulu.'},409);
+    const budget=connectionBudget(await this.ctx.storage.get<ConnectionBudget>('wa-recovery:daily-budget'),Date.now());if(!budget.allowed)return json({error:'Batas koneksi harian tercapai. Sesi aktif dipertahankan.',retryAt:budget.resetAt},429);
     await this.disable();await this.log('reconnect_requested');await this.enable();return json({status:this.status},202);
    });
   }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dashboardResponse,dashboardJs,dashboardHtml} from '../src/dashboard.ts';
+import {dashboardResponse,dashboardJs,dashboardHtml,dashboardCss} from '../src/dashboard.ts';
 import {qrSvg} from '../src/qr.ts';
 test('dashboard routes served with CSP and no cache',async()=>{
  for(const path of ['/','/dashboard.css','/dashboard.js']){
@@ -14,7 +14,7 @@ test('dashboard script parses and does not use persistent token storage or unsaf
  assert.doesNotThrow(()=>new Function(dashboardJs));
  assert.doesNotMatch(dashboardJs.replace(/localStorage\.(?:getItem|removeItem)\('wa-catalog-default-kind'\)|localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/g,''),/(localStorage|sessionStorage|innerHTML|https?:\/\/)/);
  assert.match(dashboardJs,/localStorage\.setItem\('wa-catalog-default-kind',catalogManageModule\)/);
- assert.match(dashboardJs,/Authorization:'Bearer '\+token/);
+ assert.match(dashboardJs,/Authorization:'Bearer '\+requestToken/);
 });
 test('QR SVG contains only generated geometry with quiet zone, never raw payload',()=>{
  const svg=qrSvg('private-test-qr-payload');
@@ -85,7 +85,7 @@ test('product manager edits existing product, archives/restores and removes phot
  const path='/api/v1/products/test-product';
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(url:string,opt:any)=>{
   const method=opt.method,body=opt.body?JSON.parse(opt.body):undefined;requests.push({url,method,body});
-  if(url==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(url==='/status')return Response.json({backendVersion:'0.9.8'});
   if(url.startsWith('/api/v1/products?'))return Response.json({items:[item],nextCursor:null});
   if(url===path&&method==='GET')return Response.json(item);
   if(url===path&&method==='PUT'){item={...item,...body};return Response.json(item)}
@@ -154,7 +154,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   const method=opt?.method??'GET';requests.push(method+' '+path);
   if(path==='/health')return Response.json({ok:true,version:'0.4.5'});
-  if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path==='/api/v1/chatbot'){if(method==='PUT')stored={...stored,...JSON.parse(opt.body)};return Response.json(stored)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -169,7 +169,7 @@ test('chatbot catalog response fields load and save with readback feedback',asyn
 test('reset session requires an explicit dashboard confirmation and the matching disconnected backend',async()=>{
  const nodes=new Map<string,any>(),requests:any[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,disabled:false,removeAttribute(){},listeners:{} as Record<string,Function>,addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- let approved=false,enabled=false,version='0.9.7';
+ let approved=false,enabled=false,version='0.9.8';
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>approved,fetch:async(path:string,opt:any)=>{requests.push({path,method:opt?.method??'GET',body:opt?.body?JSON.parse(opt.body):undefined});
  if(path==='/health')return Response.json({ok:true,version});
  if(path==='/status')return Response.json({backendVersion:version,enabled});
@@ -179,8 +179,8 @@ test('reset session requires an explicit dashboard confirmation and the matching
  runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();',ctx);
  await get('reset-session').listeners.click();assert.equal(requests.filter(r=>r.path==='/session/reset').length,0);
  approved=true;enabled=true;await assert.rejects(get('reset-session').listeners.click(),/Disconnect/);
- enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.9.7/);
- version='0.9.7';await get('reset-session').listeners.click();
+ enabled=false;version='0.6.0';await assert.rejects(get('reset-session').listeners.click(),/backend 0.9.8/);
+ version='0.9.8';await get('reset-session').listeners.click();
  assert.deepEqual(requests.filter(r=>r.path==='/session/reset'),[{path:'/session/reset',method:'POST',body:{confirm:'RESET_SESSION'}}]);
  assert.match(get('notice').textContent,/Klik Connect/);
  assert.ok(!requests.some(r=>r.path==='/start')); // never auto connect
@@ -194,7 +194,7 @@ test('sidebar pages and AI subtabs preserve existing forms, IDs, and draft state
  for(const id of ['product-form','bot-form','send-form','faq-save','probe','card-probe','reset-session','logs','delivery'])assert.ok(ids.includes(id));
  const nodes=new Map<string,any>(),calls:string[]=[];
  const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',hidden:false,checked:false,disabled:false,attrs:{} as Record<string,string>,listeners:{} as Record<string,Function>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(type:string,cb:Function){this.listeners[type]=cb}});return nodes.get(id)};
- const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.9.7'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true,version:'0.9.8'}):path==='/api/v1/chatbot'?Response.json({enabled:true,welcome:'Halo',aiSystemPrompt:'Saved prompt'}):Response.json({error:'Not found'},{status:404})}};
  const ui=runInNewContext(dashboardJs+'\n;active=true;action=fn=>fn();({showPage,selectAiTab})',ctx);
  ui.showPage('dashboard',false);
  assert.deepEqual(pages.filter(p=>!get('page-'+p).hidden),['dashboard']);
@@ -214,7 +214,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
  let settings={methods:[{kind:'bank',provider:'BANK UJI',number:'000001',holder:'Uji'}],instructions:'Catatan'};
  const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path==='/api/v1/payment'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   return Response.json({error:'Not found'},{status:404});
  }};
@@ -229,7 +229,7 @@ test('payment dashboard loads and saves exact bank/wallet settings with server r
 
 test('adaptive polling keeps QR fast, reduces stable polling, and backs off on errors',()=>{
  const node={addEventListener(){},textContent:''};
- const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.9.7'})};
+ const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true,version:'0.9.8'})};
  const delay=runInNewContext(dashboardJs+'\n;pollDelay',ctx);
  for(const s of ['qr','connecting','recovering','retrying',''])assert.equal(delay(s),10000);
  assert.equal(delay('online'),30000);assert.equal(delay('offline'),60000);assert.equal(delay('blocked'),60000);
@@ -245,7 +245,7 @@ test('Smart CRM dashboard loads, searches, saves profiles/settings and requests 
  let settings={askName:false,autoStage:true,saveOutgoing:false,namePrompt:'Boleh tahu nama?'};
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.7',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/health')return Response.json({version:'0.9.8',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path==='/api/v1/crm/settings'){if(opt.method==='PUT')settings=JSON.parse(opt.body);return Response.json(settings)}
   if(path==='/api/v1/crm/customers/'+id){if(opt.method==='PUT'){const p=JSON.parse(opt.body);profile={...profile,name:p.name,crm:{stage:p.stage,tags:p.tags,notes:p.notes,stageLocked:p.stageLocked}}}return Response.json(profile)}
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
@@ -274,7 +274,7 @@ test('follow-up dashboard loads rules, saves/readbacks, schedules one consenting
  const contact=()=>({id,name:'Budi',phone:id.slice(3),eligibleRecipient:true,consent,consentActive:consent?.status==='granted',consentExpiresAt:now+86400000,rule:'interested',reason:!consent?'consent_required':null,reasonMessage:!consent?'Persetujuan diperlukan':null,pending,lastAttemptAt:null});
  const ctx={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},confirm:()=>true,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.7',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/health')return Response.json({version:'0.9.8',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path===settingsBase){if(opt.method==='PUT'){settings={...JSON.parse(opt.body),revision:settings.revision+1};return Response.json({settings,cleared:0})}return Response.json(settings)}
   if(path==='/api/v1/followup/queue')return Response.json({items:pending?[pending]:[],queued:pending?1:0,capacity:100,dailyAttempted:0,dailyLimit:settings.dailyLimit,enabled:settings.enabled,insideWindow:true});
   if(path.startsWith('/api/v1/followup/history'))return Response.json({items:history,nextCursor:null});
@@ -371,7 +371,7 @@ test('contact reset and removal require confirmation and update CRM view',async(
  const id='pn-6281234567890';let profile={id,name:'Budi',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:true},updatedAt:1234};
  const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string,opt:any)=>{
   calls.push(opt.method+' '+path);
-  if(path==='/health')return Response.json({version:'0.9.7',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/health')return Response.json({version:'0.9.8',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path==='/api/v1/crm/reset-contact/'+id){assert.equal(JSON.parse(opt.body).confirm,'RESET_CRM_CONTACT');profile={...profile,name:'',crm:{stage:'prospect',tags:[],notes:'',stageLocked:false}};return Response.json(profile)}
   if(path==='/api/v1/crm/customers/'+id){if(opt.method==='DELETE'){assert.equal(JSON.parse(opt.body).confirm,'DELETE_CRM_CONTACT');removed=true;return Response.json({ok:true,id,removedFromCrm:true})}return Response.json(profile)}
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:removed?[]:[profile],nextCursor:null});
@@ -391,7 +391,7 @@ test('CRM workspace has compact directory, tabs and collapsible add/contact sett
  function get(id:string){if(!nodes.has(id))nodes.set(id,node(id));return nodes.get(id)}
  const id='pn-6281234567890',profile={id,name:'Budi Santoso',phone:'6281234567890',crm:{stage:'customer',tags:['VIP'],notes:'catatan',stageLocked:false},updatedAt:1234};
  const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,opt:any)=>{
-  calls.push(opt.method+' '+path);if(path==='/health')return Response.json({ok:true,version:'0.9.7'});
+  calls.push(opt.method+' '+path);if(path==='/health')return Response.json({ok:true,version:'0.9.8'});
   if(path==='/api/v1/crm/customers/'+id)return Response.json(profile);
   if(path.startsWith('/api/v1/crm/customers?'))return Response.json({items:[profile],nextCursor:null});
   return Response.json({error:'Not found'},{status:404});
@@ -413,7 +413,7 @@ test('manual follow-up composer sends now or schedules exact WIB date with confi
  const id='pn-6281234567890',now=Date.now();
  const profile={id,name:'Budi',phone:'6281234567890',consentActive:true,consent:{source:'admin',status:'granted'},eligibleRecipient:true,consentExpiresAt:now+86400000,manualReason:null,pending:null,reason:'disabled'};
  const context={document:{getElementById:get,createElement:makeNode,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},fetch:async(path:string,o:any)=>{
-  if(path==='/health')return Response.json({version:'0.9.7',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.7'});
+  if(path==='/health')return Response.json({version:'0.9.8',ok:true});if(path==='/status')return Response.json({backendVersion:'0.9.8'});
   if(path==='/api/v1/followup/contacts/'+id)return Response.json(profile);
   if(path==='/api/v1/followup/manual/'+id){const body=JSON.parse(o.body);requests.push(body);return Response.json({state:body.mode==='now'?'submitted':'scheduled',job:{dueAt:body.dueAt}})}
   if(path==='/api/v1/followup/queue')return Response.json({items:[],enabled:false,queued:0,capacity:100,dailyAttempted:0,dailyLimit:10});
@@ -426,4 +426,230 @@ test('manual follow-up composer sends now or schedules exact WIB date with confi
  allow=true;await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests[0].mode,'now');assert.equal(requests[0].text,'Halo Budi');assert.match(get('fu-manual-result').textContent,/diserahkan/);
  get('fu-manual-text').value='Jadwal';get('fu-manual-mode').value='schedule';get('fu-manual-mode').listeners.change();assert.equal(get('fu-manual-date-wrap').hidden,false);const date=new Date(now+86400000+7*3600000).toISOString().slice(0,16);get('fu-manual-date').value=date;
  await get('fu-manual-form').listeners.submit({preventDefault(){}});assert.equal(requests[1].mode,'schedule');assert.equal(requests[1].dueAt,new Date(date+'+07:00').getTime());assert.match(get('fu-manual-result').textContent,/Dijadwalkan/);
+});
+
+
+test('overview failures visibly invalidate stale connection status and retain last successful sync time',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',className:'',hidden:true,disabled:false});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{calls.push(path);return Response.json({ok:true,version:'0.9.8'})}};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;let failSync=true;schedule=()=>{};refreshPanel=async()=>{if(failSync)throw Object.assign(Error('Unavailable'),{path:'/api/v1/overview',status:503});pill($('nav-status'),'WhatsApp · Online','good');pill($('session-pill'),'Online','good');$('status-stat').textContent='Online';syncSucceeded('')};({tick,action,setFail:v=>{failSync=v},failures:()=>pollFailures})`,ctx);
+ await ui.tick();assert.equal(get('nav-status').textContent,'WhatsApp · Belum terverifikasi');assert.equal(get('nav-status').className,'pill warn');assert.equal(get('session-pill').textContent,'Status belum terverifikasi');assert.equal(get('status-stat').textContent,'Belum terverifikasi');assert.equal(get('sync-state').hidden,false);assert.match(get('sync-state').textContent,/HTTP 503/);assert.match(get('sync-state').textContent,/Belum ada sinkronisasi berhasil/);assert.equal(ui.failures(),1);
+ ui.setFail(false);await ui.tick();assert.equal(ui.failures(),0);assert.equal(get('nav-status').textContent,'WhatsApp · Online');assert.equal(get('sync-state').hidden,true);
+ ui.setFail(true);await ui.action(async()=>{});assert.equal(ui.failures(),1);assert.equal(get('nav-status').className,'pill warn');assert.match(get('sync-state').textContent,/Sinkronisasi berhasil terakhir:/);assert.doesNotMatch(get('sync-state').textContent,/Belum ada sinkronisasi berhasil/);
+ assert.deepEqual(calls,['/health']); // status presentation adds no network requests
+});
+
+
+test('navigation during an active action loads only the latest destination and preserves loaded forms',async()=>{
+ assert.match(dashboardHtml,/id="page-load-state"[^>]*role="status"[^>]*hidden/);
+ const nodes=new Map<string,any>(),viewCalls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const ctx={viewCalls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true,version:'0.9.8'})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};refreshPanel=async()=>{};loadModulePage=async()=>{viewCalls.push('catalog')};loadPayment=async()=>{viewCalls.push('payment')};loadBot=async()=>{viewCalls.push('ai')};({showPage,action,loaded:page=>loadedViews.has(page),reset:()=>{generation++;active=false;showPage('dashboard',false)}})`,ctx);
+ let release!:()=>void;const first=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));
+ ui.showPage('catalog');assert.equal(get('page-load-state').hidden,false);assert.match(get('page-load-state').textContent,/dimuat otomatis/);
+ ui.showPage('payment');assert.deepEqual(viewCalls,[]);assert.equal(get('page-title').textContent,'Rekening & E-Wallet');
+ release();await first;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('page-load-state').hidden,true);assert.equal(ui.loaded('payment'),true);
+ get('payment-instructions').value='Draft belum disimpan';
+ const second=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('catalog');ui.showPage('payment');assert.equal(get('page-load-state').hidden,true);release();await second;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('payment-instructions').value,'Draft belum disimpan');
+ const third=ui.action(()=>new Promise<void>(resolve=>{release=resolve}));ui.showPage('ai');assert.equal(get('page-load-state').hidden,false);ui.reset();release();await third;await new Promise(r=>setImmediate(r));assert.deepEqual(viewCalls,['payment']);assert.equal(get('page-load-state').hidden,true);
+});
+
+
+test('workspace Refresh is page-aware, preserves drafts, and reports results only after sync',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const ctx={calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true,version:'0.9.8'})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};let analyticsOk=true,overviewFail=false,invoiceFail=false;health=async()=>{calls.push('health')};refreshPanel=async(force)=>{calls.push('overview:'+force);if(overviewFail)throw Object.assign(Error('Unavailable'),{path:'/api/v1/overview',status:503});return analyticsOk};loadInvoices=async()=>{calls.push('invoices');if(invoiceFail)throw Error('Invoice gagal dimuat')};loadModulePage=loadBot=loadPayment=loadFaq=loadHandoffPage=loadCarts=async()=>{calls.push('UNSAFE reload')};({showPage,refreshActivePage,setPolling:v=>{polling=v},setAnalytics:v=>{analyticsOk=v},setOverviewFail:v=>{overviewFail=v},setInvoiceFail:v=>{invoiceFail=v}})`,ctx);
+ ui.showPage('dashboard',false);assert.equal(get('refresh').textContent,'Refresh analisis');
+ await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:true']);assert.equal(get('notice').textContent,'Analisis dan status sesi diperbarui.');
+ ui.setAnalytics(false);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:true']);assert.match(get('notice').textContent,/analisis belum diperbarui/);assert.equal(get('notice').className,'notice bad');
+ ui.showPage('orders',false);get('invoice-search').value='INV-123';get('invoice-filter').value='pending';assert.equal(get('refresh').textContent,'Refresh invoice');
+ await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','invoices','overview:false']);assert.equal(get('invoice-search').value,'INV-123');assert.equal(get('invoice-filter').value,'pending');assert.match(get('notice').textContent,/Daftar invoice dan status sesi diperbarui/);
+ ui.setInvoiceFail(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','invoices','overview:false']);assert.equal(get('notice').textContent,'Invoice gagal dimuat');assert.equal(get('notice').className,'notice bad');ui.setInvoiceFail(false);
+ for(const [page,id] of [['catalog','product-name'],['ai','bot-welcome'],['faq','faq-rows'],['payment','payment-instructions'],['data','data-restore-confirm']]){
+  ui.showPage(page,false);get(id).value='Draft belum disimpan';assert.equal(get('refresh').textContent,'Refresh status');
+  await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get(id).value,'Draft belum disimpan');assert.match(get('notice').textContent,/draft tidak dimuat ulang/);
+ }
+ for(const page of ['whatsapp','diagnostics']){ui.showPage(page,false);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get('notice').textContent,'Status sesi diperbarui.')}
+ for(const page of ['inbox','crm']){ui.showPage(page,false);assert.equal(get('refresh').hidden,true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),[])}
+ ui.showPage('payment',false);ui.setPolling(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),[]);assert.match(get('notice').textContent,/Sinkronisasi otomatis sedang berjalan/);ui.setPolling(false);
+ ui.setOverviewFail(true);await ui.refreshActivePage();assert.deepEqual(calls.splice(0),['health','overview:false']);assert.equal(get('notice').hidden,true);assert.match(get('sync-state').textContent,/HTTP 503/);assert.equal(get('refresh').disabled,false);
+});
+
+test('manual analytics refresh bypasses cache and distinguishes failed reads',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let fail=false;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:id==='analytics-period'?'7':'',hidden:false});return nodes.get(id)};
+ const payload={contacts:2,incoming:3,bot:1,orders:1,revenue:2000,conversion:50,days:[],stages:[],products:[],note:'Analisis dimuat'};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{calls.push(path);return path==='/health'?Response.json({ok:true}):fail?Response.json({error:'Tidak tersedia'},{status:503}):Response.json(payload)}};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;analyticsBars=()=>{};renderAnalyticsProducts=()=>{};({loadAnalytics})`,ctx);
+ assert.equal(await ui.loadAnalytics(true),true);assert.equal(await ui.loadAnalytics(),false);assert.equal(await ui.loadAnalytics(true),true);
+ fail=true;assert.equal(await ui.loadAnalytics(true),false);assert.match(get('analytics-note').textContent,/HTTP 503/);
+ assert.equal(calls.filter(p=>p==='/api/v1/analytics?days=7').length,3);
+});
+
+test('manual Refresh ignores duplicate clicks and an abandoned destination while waiting',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let finishHealth!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:'',className:'',hidden:true,disabled:false,setAttribute(){},removeAttribute(){}});return nodes.get(id)};
+ const healthGate=new Promise<void>(resolve=>{finishHealth=resolve});
+ const ctx={healthGate,calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};health=async()=>{calls.push('health');await healthGate};refreshPanel=async()=>{calls.push('overview')};loadInvoices=async()=>{calls.push('invoices')};({showPage,refreshActivePage})`,ctx);
+ ui.showPage('orders',false);const first=ui.refreshActivePage();assert.equal(get('refresh').disabled,true);await ui.refreshActivePage();assert.deepEqual(calls,['health']);
+ ui.showPage('payment',false);get('payment-instructions').value='Draft';finishHealth();await first;
+ assert.deepEqual(calls,['health','overview']);assert.equal(get('notice').hidden,true);assert.equal(get('payment-instructions').value,'Draft');assert.equal(get('refresh').disabled,false);
+});
+
+test('explicit AI and payment reloads preserve canceled and mid-request drafts',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let allow=false,prompts=0,late=false,fail=false,release!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,hidden:false,disabled:false,textContent:'',addEventListener(){}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>{prompts++;return allow},fetch:async(path:string)=>{
+  calls.push(path);if(late)await new Promise<void>(r=>{release=r});if(fail)return Response.json({error:'Unavailable'},{status:503});
+  return Response.json(path==='/api/v1/chatbot'?{welcome:'Server AI'}:{methods:[],instructions:'Server payment',expiryHours:24});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadBot,loadPayment})',ctx);
+ for(const [load,id,result] of [[ui.loadBot,'bot-welcome','bot-result'],[ui.loadPayment,'payment-instructions','payment-result']] as const){
+  allow=false;await load();const saved=get(id).value;get(id).value='Draft';const count=calls.length;
+  assert.equal(await load(false),false);assert.equal(prompts,0);assert.equal(await load(),false);assert.equal(calls.length,count);assert.equal(get(id).value,'Draft');assert.match(get(result).textContent,/Draft tetap aman/);
+  allow=true;fail=true;await assert.rejects(load(),/Unavailable/);assert.equal(get(id).value,'Draft');fail=false;
+  late=true;const pending=load();get(id).value='New draft';release();assert.equal(await pending,false);assert.equal(get(id).value,'New draft');late=false;
+  await load();assert.equal(get(id).value,saved);const before=prompts;await load();assert.equal(prompts,before);prompts=0;
+ }
+});
+
+test('FAQ reload detects raw draft changes and never replaces edits during fetch',async()=>{
+ const nodes=new Map<string,any>();let allow=false,calls=0,late=false,release!:()=>void;
+ function node(){return {value:'',textContent:'',children:[] as any[],append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},addEventListener(){}}}
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string)=>{if(path!=='/api/v1/knowledge')return Response.json({ok:true});calls++;if(late)await new Promise<void>(r=>{release=r});return Response.json({items:[{question:'Q',answer:'A'}],revision:1})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadFaq})',ctx);
+ await ui.loadFaq();const field=get('faq-rows').children[0].children[1];field.value='Draft';
+ assert.equal(await ui.loadFaq(),false);assert.equal(calls,1);assert.equal(field.value,'Draft');
+ allow=true;late=true;const pending=ui.loadFaq();field.value='New draft';release();assert.equal(await pending,false);assert.equal(field.value,'New draft');
+ late=false;await ui.loadFaq();assert.equal(get('faq-rows').children[0].children[1].value,'A');
+});
+
+test('catalog reload protects editor, selected photos, and FAQ across module revisions',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let allow=false,revision=0,late=false,fail=false,release!:()=>void;
+ function node(){return {value:'',checked:false,hidden:true,disabled:false,textContent:'',dataset:{},files:[] as any[],children:[] as any[],querySelectorAll(){return []},append(...v:any[]){this.children.push(...v)},replaceChildren(...v:any[]){this.children=v},setAttribute(){},reset(){},addEventListener(){}}}
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+ const ctx={document:{getElementById:get,createElement:node,addEventListener(){}},window:{addEventListener(){}},confirm:()=>allow,fetch:async(path:string)=>{
+  calls.push(path);if(path==='/api/v1/business-module')return Response.json({activeModule:'digital',revision});
+  if(late)await new Promise<void>(r=>{release=r});if(fail)return Response.json({error:'Unavailable'},{status:503});return Response.json({items:[]});
+ }};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;({loadModulePage,addFaqRow,markFaq:()=>{faqDirty=true},clearFaq:()=>{faqDirty=false;faqBaseline=faqSnapshot()},revision:()=>businessState?.revision})',ctx);
+ await ui.loadModulePage();get('product-editor').hidden=false;get('product-name').value='Draft';const count=calls.length;
+ assert.equal(await ui.loadModulePage(true),false);assert.equal(calls.length,count);assert.equal(get('product-name').value,'Draft');
+ allow=true;revision=1;fail=true;await assert.rejects(ui.loadModulePage(true),/Unavailable/);assert.equal(get('product-editor').hidden,false);assert.equal(ui.revision(),0);fail=false;
+ ui.addFaqRow('Q','Draft FAQ');ui.markFaq();assert.equal(await ui.loadModulePage(true),false);assert.equal(ui.revision(),0);ui.clearFaq();
+ get('product-photo').files=[{name:'one.png'}];late=true;const pending=ui.loadModulePage(true);await new Promise(r=>setImmediate(r));get('product-photo').files=[{name:'two.png'}];release();assert.equal(await pending,false);assert.equal(ui.revision(),0);assert.equal(get('product-photo').files[0].name,'two.png');
+ late=false;await ui.loadModulePage(true);assert.equal(ui.revision(),1);assert.equal(get('product-editor').hidden,true);
+ get('product-photo').files=[{name:'pending.png'}];allow=false;const prior=calls.length;assert.equal(await ui.loadModulePage(true),false);assert.equal(calls.length,prior);
+});
+
+test('action lock survives follow-up overview, rejects duplicate writes and restores controls',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',disabled:false,attrs:{} as Record<string,string>,setAttribute(k:string,v:string){this.attrs[k]=v},removeAttribute(k:string){delete this.attrs[k]},addEventListener(){}});return nodes.get(id)};
+ let finish!:()=>void;const gate=new Promise<void>(r=>{finish=r});
+ const ctx={gate,calls,document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+`\n;active=true;schedule=()=>{};refreshPanel=async()=>{calls.push('overview');await gate;sessionControlState={send:true,'reset-session':true,start:true,reconnect:false,stop:false}};({action,isBusy:()=>busy})`,ctx);
+ const first=ui.action(async()=>{calls.push('write')},{controls:['payment-save','payment-load']});await new Promise(r=>setImmediate(r));
+ assert.equal(ui.isBusy(),true);assert.equal(get('payment-save').disabled,true);assert.equal(get('payment-save').attrs['aria-busy'],'true');
+ assert.equal(await ui.action(async()=>{calls.push('duplicate')}),false);assert.deepEqual(calls,['write','overview']);
+ finish();assert.equal(await first,true);assert.equal(ui.isBusy(),false);assert.equal(get('payment-save').disabled,false);assert.equal(get('payment-save').attrs['aria-busy'],undefined);assert.equal(get('send').disabled,true);assert.equal(get('reconnect').disabled,false);
+});
+
+test('payment save reports verification state, prevents a duplicate and preserves a newer draft',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[];let saved:any={methods:[],instructions:'Initial',expiryHours:24},late=false,fail=false,release!:()=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',disabled:false,textContent:'',listeners:{} as Record<string,Function>,addEventListener(t:string,cb:Function){this.listeners[t]=cb}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},confirm:()=>true,fetch:async(path:string,o:any)=>{
+ if(path==='/status')return Response.json({backendVersion:'0.9.8'});if(path==='/health')return Response.json({ok:true});
+ if(path==='/api/v1/payment'){calls.push(o.method);if(o.method==='PUT'){saved=JSON.parse(o.body);return Response.json(saved)}if(late)await new Promise<void>(r=>{release=r});return fail?Response.json({error:'Unavailable'},{status:503}):Response.json(saved)}return Response.json({error:'Not found'},{status:404})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;refreshPanel=async()=>{};schedule=()=>{};({loadPayment})',ctx);await ui.loadPayment();
+ get('payment-instructions').value='Save me';late=true;const submit=()=>get('payment-form').listeners.submit({preventDefault(){}});const first=submit();await new Promise(r=>setImmediate(r));
+ assert.equal(get('payment-save').disabled,true);assert.match(get('payment-result').textContent,/Memverifikasi/);
+ await submit();assert.equal(calls.filter(c=>c==='PUT').length,1);get('payment-instructions').value='New draft';release();await first;
+ assert.equal(get('payment-save').disabled,false);assert.equal(get('payment-instructions').value,'New draft');assert.match(get('payment-result').textContent,/draft baru belum disimpan/);
+ late=false;fail=true;await submit();assert.match(get('payment-result').textContent,/verifikasi belum berhasil/);assert.equal(get('payment-instructions').value,'New draft');assert.equal(get('payment-save').disabled,false);
+});
+
+test('old action completion cannot unlock or relabel controls after a new generation',async()=>{
+ const nodes=new Map<string,any>();const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',disabled:false,addEventListener(){}});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>Response.json({ok:true})};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;refreshPanel=async()=>{};schedule=()=>{};({action,reset:()=>{releaseActionLocks();generation++;busy=false},isBusy:()=>busy})',ctx);
+ let oldDone!:()=>void,newDone!:()=>void;
+ const old=ui.action(()=>new Promise<void>(r=>{oldDone=r}),{controls:['bot-save']});ui.reset();
+ const fresh=ui.action(()=>new Promise<void>(r=>{newDone=r}),{controls:['bot-save']});oldDone();await old;assert.equal(ui.isBusy(),true);assert.equal(get('bot-save').disabled,true);
+ newDone();await fresh;assert.equal(ui.isBusy(),false);assert.equal(get('bot-save').disabled,false);
+});
+
+ test('API errors provide actionable guidance and omit query strings from displayed paths',async()=>{
+ const node={addEventListener(){}};const ctx={document:{getElementById:()=>node,addEventListener(){}},window:{addEventListener(){}},fetch:async()=>{throw Error('network')}};
+ const ui=runInNewContext(dashboardJs+'\n;({apiError,api})',ctx);
+ assert.match(ui.apiError({path:'/api/v1/products?cursor=private',status:503,message:'Unavailable'}),/HTTP 503.*Periksa Diagnostik/);
+ assert.doesNotMatch(ui.apiError({path:'/api/v1/products?cursor=private',status:503,message:'Unavailable'}),/private/);
+ assert.match(ui.apiError({path:'/upload',status:413,message:'Too large'}),/Kurangi ukuran/);
+ await assert.rejects(ui.api('/status'),(e:any)=>e.status===0&&/Periksa koneksi internet/.test(ui.apiError(e)));
+ });
+
+test('responsive dashboard retains viewport, narrow-screen containment and touch accessibility rules',()=>{
+ assert.match(dashboardHtml,/name="viewport" content="width=device-width,initial-scale=1"/);
+ assert.ok(dashboardCss.includes('@media(max-width:340px)'));
+ assert.ok(dashboardCss.includes('min-height:44px'));
+ assert.ok(dashboardCss.includes('font-size:16px'));
+ assert.ok(dashboardCss.includes('grid-column:2/-1;flex-wrap:wrap'));
+ assert.ok(dashboardCss.includes('@media(prefers-reduced-motion:reduce)'));
+});
+
+test('onboarding guide provides six explicit navigation links without automatic setup or persisted completion',()=>{
+ for(const id of ['whatsapp','ai','catalog','payment','faq','diagnostics'])assert.ok(dashboardHtml.includes('id="guide-'+id+'"'));
+ assert.ok(dashboardHtml.includes('Panduan mulai menggunakan chatbot'));
+ assert.ok(dashboardHtml.includes('tidak mengubah pengaturan secara otomatis'));
+ assert.ok(dashboardJs.includes("for(const id of guidePages)$('guide-'+id).addEventListener('click',()=>showPage(id))"));
+ assert.doesNotThrow(()=>new Function(dashboardJs));
+});
+
+test('analytics shares identical in-flight reads and rejects a superseded period response',async()=>{
+ const nodes=new Map<string,any>(),calls:string[]=[],pending:{resolve:(r:Response)=>void;path:string}[]=[];
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:id==='analytics-period'?'7':'',hidden:false});return nodes.get(id)};
+ const result=(contacts:number)=>Response.json({contacts,incoming:3,bot:1,orders:1,revenue:1000,conversion:50,days:[],stages:[],products:[],note:'Loaded'});
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{if(!path.startsWith('/api/v1/analytics?'))return Response.json({ok:true,items:[]});calls.push(path);return new Promise<Response>(resolve=>pending.push({resolve,path}))}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;analyticsBars=()=>{};renderAnalyticsProducts=()=>{};({loadAnalytics})',ctx);
+ const first=ui.loadAnalytics(true),duplicate=ui.loadAnalytics(true);assert.equal(calls.length,1);
+ pending[0].resolve(result(1));assert.equal(await first,true);assert.equal(await duplicate,true);
+ const old=ui.loadAnalytics(true);get('analytics-period').value='30';const next=ui.loadAnalytics(true);assert.equal(calls.length,3);
+ pending[2].resolve(result(30));assert.equal(await next,true);pending[1].resolve(result(7));assert.equal(await old,false);assert.equal(get('analytics-contacts').textContent,'30');
+});
+
+test('late unauthorized response from previous login cannot log out a newer dashboard session',async()=>{
+ const nodes=new Map<string,any>(),headers:string[]=[];let release!:(r:Response)=>void;
+ const get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{addEventListener(){},textContent:'',value:''});return nodes.get(id)};
+ const ctx={document:{getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string,o:any)=>{if(path==='/health')return Response.json({ok:true});headers.push(o.headers.Authorization);return new Promise<Response>(r=>{release=r})}};
+ const ui=runInNewContext(dashboardJs+'\n;active=true;token="old";let logouts=0;logout=()=>{logouts++;active=false;generation++};({api,newSession:()=>{generation++;token="new";active=true},state:()=>[active,logouts]})',ctx);
+ const old=ui.api('/status');ui.newSession();release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(old,/sesi dashboard sebelumnya/);assert.deepEqual(Array.from(ui.state()),[true,0]);assert.equal(headers[0],'Bearer old');
+ const current=ui.api('/status');release(Response.json({error:'Unauthorized'},{status:401}));await assert.rejects(current,/Unauthorized/);assert.deepEqual(Array.from(ui.state()),[false,1]);
+});
+
+test('public dashboard branding renders safe client labels and preserves security policy, IDs and default branding',async()=>{
+ const base=await dashboardResponse('/')!.text(),brand={name:'Asisten Aceh',owner:'Toko & Mitra',mark:'AM'};
+ const r=dashboardResponse('/',brand)!;const html=await r.text();
+ assert.match(html,/<title>Asisten Aceh<\/title>/);assert.match(html,/<span class="logo">AM<\/span>/);assert.match(html,/Toko &amp; Mitra/);
+ assert.deepEqual([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]),[...base.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
+ assert.equal(await dashboardResponse('/',{...brand,name:'<script>alert(1)</script>'})!.text(),base);
+ assert.equal(await dashboardResponse('/dashboard.js',brand)!.text(),dashboardJs);
+});
+
+
+test('login authenticates independently of session storage, with 404-only legacy fallback',async()=>{
+ const calls:string[]=[];let authResponse=Response.json({authenticated:true});let oldStatus=Response.json({status:'offline'});const el={addEventListener(){},textContent:'',className:''};
+ const ctx={document:{getElementById:()=>el,addEventListener(){}},window:{addEventListener(){}},fetch:async(path:string)=>{if(path==='/health')return Response.json({ok:true});calls.push(path);return path==='/api/v1/auth/check'?authResponse:oldStatus}};
+ const ui=runInNewContext(dashboardJs+'\n;({verifyAdminLogin,api,awaitSync:()=>{loginAwaitingSync=true},synced:()=>syncSucceeded("")})',ctx);
+ await ui.verifyAdminLogin();assert.deepEqual(calls,['/api/v1/auth/check']);
+ authResponse=Response.json({error:'Unauthorized'},{status:401});await assert.rejects(ui.verifyAdminLogin(),/Unauthorized/);assert.equal(calls.includes('/status'),false);
+ authResponse=Response.json({error:'Service unavailable'},{status:503});await assert.rejects(ui.verifyAdminLogin(),/Service unavailable/);assert.equal(calls.includes('/status'),false);
+ authResponse=Response.json({authenticated:false});await assert.rejects(ui.verifyAdminLogin(),/Respons autentikasi/);
+ authResponse=Response.json({error:'Not found'},{status:404});await ui.verifyAdminLogin();assert.equal(calls.at(-1),'/status');
+ ui.awaitSync();const count=calls.length;await assert.rejects(ui.api('/send','POST',{}),/belum terverifikasi/);await assert.rejects(ui.api('/probe'),/belum terverifikasi/);assert.equal(calls.length,count);
+ ui.synced();oldStatus=Response.json({ok:true});await ui.api('/send','POST',{});assert.equal(calls.at(-1),'/send');
 });

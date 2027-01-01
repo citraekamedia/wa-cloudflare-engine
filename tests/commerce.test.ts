@@ -4,9 +4,9 @@ import {commerceRequest,captureIncoming,chatbotReply,validateItems,nextOrderStat
 import {emitWebhook} from '../src/webhook.ts';
 // A transaction mock restores data on failure; actual DO runtime tested separately.
 class MockStore{
- rows=new Map<string,unknown>();
+ rows=new Map<string,unknown>();writes=0;
  async get<T>(key:string):Promise<T|undefined>{return structuredClone(this.rows.get(key)) as T|undefined}
- async put(key:string,value:unknown){this.rows.set(key,structuredClone(value))}
+ async put(key:string,value:unknown){this.writes++;this.rows.set(key,structuredClone(value))}
  async delete(key:string){return this.rows.delete(key)}
  async list<T>(opts:{prefix:string;limit?:number;startAfter?:string}){return new Map([...this.rows].filter(([k])=>k.startsWith(opts.prefix)&&(!opts.startAfter||k>opts.startAfter)).sort(([a],[b])=>a.localeCompare(b)).slice(0,opts.limit??100).map(([k,v])=>[k,structuredClone(v) as T]))}
  async transaction<T>(fn:(db:MockStore)=>Promise<T>){const snapshot=structuredClone(this.rows);try{return await fn(this)}catch(e){this.rows=snapshot;throw e}}
@@ -921,4 +921,20 @@ test('empty recovery scans avoid redundant cursor writes',async()=>{
  assert.equal(await recoverOrderNotices(store,async()=>{throw Error('unexpected send')},()=>true),0);
  assert.equal(await expireInvoicePage(store),0);
  for(const name of ['handoff','order','expiry'])assert.equal(await db.get('wa-recovery:'+name+'-cursor'),undefined);
+});
+
+test('identical normalized AI, payment, handoff and FAQ saves do not write again; changes still persist',async()=>{
+ const db=new MockStore();
+ const cases:[string,any,any][]=[
+  ['chatbot',{enabled:true,welcome:'Halo',storeName:' Uji '},{enabled:true,welcome:'Halo baru',storeName:'Uji'}],
+  ['payment',{methods:[],instructions:' Uji ',expiryHours:24},{methods:[],instructions:'Uji',expiryHours:48}],
+  ['handoff-settings',{enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true},{enabled:false,adminPhone:'',onFallback:false,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true}],
+  ['knowledge',{items:[{question:'Q',answer:' A '}]},{items:[{question:'Q',answer:'B'}]}]
+ ];
+ for(const [path,base,changed] of cases){
+  const first=await call(db,path,'PUT',base);assert.equal(first.status,200,path);const count=db.writes;
+  const repeat=await call(db,path,'PUT',base);assert.equal(repeat.status,200,path);assert.equal(db.writes,count,path);assert.deepEqual(repeat.data,first.data,path);
+  const update=await call(db,path,'PUT',changed);assert.equal(update.status,200,path);assert.equal(db.writes,count+1,path);assert.notDeepEqual(update.data,first.data,path);
+  assert.deepEqual((await call(db,path)).data,update.data,path);
+ }
 });

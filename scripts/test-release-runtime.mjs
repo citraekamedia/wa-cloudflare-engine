@@ -11,7 +11,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({workers:[{
  name:'release-runtime-test',modules:[{type:'ESModule',path:path.join(dist,'index.js')},{type:'CompiledWasm',path:path.join(dist,wasm)}],modulesRoot:dist,
  compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],
  durableObjects:{SESSION:{className:'WhatsAppSession',useSQLite:true}},
- bindings:{API_TOKEN:token},
+ bindings:{API_TOKEN:token,BRAND_NAME:'Asisten Klien Uji',BRAND_OWNER:'Toko & Mitra Uji',BRAND_MARK:'KU'},
  outboundService:async()=>{throw Error('Unexpected outbound request in offline smoke')}
 }]}));
 try{
@@ -21,15 +21,18 @@ try{
   return response;
  };
  const get=async(endpoint,options)=> (await req(endpoint,options)).json();
- assert.equal((await get('/health',{auth:false})).version,'0.9.7');
+ assert.equal((await get('/health',{auth:false})).version,'0.9.8');
+ assert.deepEqual(await get('/api/v1/auth/check'),{authenticated:true});
+ await req('/api/v1/auth/check',{auth:false,status:401});
+ await req('/api/v1/auth/check',{method:'POST',status:405});
  const denied=await req('/status',{auth:false,status:401});assert.equal(denied.headers.get('WWW-Authenticate'),'Bearer');
  const wrong=await mf.dispatchFetch('http://example.test/status',{headers:{Authorization:'Bearer '+token.slice(0,-1)+'x'}});assert.equal(wrong.status,401);await wrong.body?.cancel();assert.equal(denied.headers.get('Cache-Control'),'no-store');assert.equal(denied.headers.get('X-Frame-Options'),'DENY');
  const publicPage=await req('/',{auth:false});assert.match(publicPage.headers.get('Content-Security-Policy')??'',/script-src 'self'/);assert.equal(publicPage.headers.get('X-Content-Type-Options'),'nosniff');
  await req('/__internal/watchdog',{method:'POST',status:404});
- const s=await get('/status');assert.equal(s.backendVersion,'0.9.7');assert.equal(s.status,'offline');assert.equal(s.diagnosticSummary.connection.level,'info');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);assert.equal(s.resourceEstimate.actualUsage,null);assert.equal(s.resourceEstimate.continuousGBSeconds,11059.2);
+ const s=await get('/status');assert.equal(s.backendVersion,'0.9.8');assert.equal(s.status,'offline');assert.equal(s.diagnosticSummary.connection.level,'info');assert.equal(s.health['1'].onlinePercent,null);assert.equal(s.health['1'].unknown,720);assert.equal(s.resourceEstimate.actualUsage,null);assert.equal(s.resourceEstimate.continuousGBSeconds,11059.2);
  assert.equal(s.runtimeSavings.incomingAccepted,0);assert.equal(s.runtimeSavings.authWritesAvoided,0);
  assert.equal((await get('/api/v1/overview')).status.runtimeSavings.incomingDuplicates,0);
- assert.match(await(await req('/',{auth:false})).text(),/WA Chatbot AI Sales Assistant/);
+ const branded=await(await req('/',{auth:false})).text();assert.match(branded,/<title>Asisten Klien Uji<\/title>/);assert.match(branded,/Toko &amp; Mitra Uji/);assert.match(branded,/<span class="logo">KU<\/span>/);
  const probe=await get('/probe');assert.equal(probe.crypto,true);assert.equal(probe.storage,true);
  assert.deepEqual((await get('/api/v1/invoices')).items,[]);
  const cfg={enabled:true,adminPhone:'6281234567890',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true};
@@ -133,3 +136,18 @@ try{
 
  console.log('Full-worker local smoke passed: versions, auth, runtime, CRM, follow-up settings, consent and unsendable contact guards, queues, history, offline send and unified catalog, cart guards and backup. No external sends.');
 }finally{await mf.dispose()}
+
+// Missing SESSION binding: authentication succeeds with the synthetic token,
+// while status fails explicitly. No storage or external sends are possible.
+const noSession=new Miniflare(convertV4MiniflareOptions({workers:[{
+ name:'auth-without-session-test',modules:[{type:'ESModule',path:path.join(dist,'index.js')},{type:'CompiledWasm',path:path.join(dist,wasm)}],modulesRoot:dist,
+ compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],bindings:{API_TOKEN:token},
+ outboundService:async()=>{throw Error('Unexpected outbound request in offline smoke')}
+}]}));
+try{
+ const headers={Authorization:'Bearer '+token};
+ const auth=await noSession.dispatchFetch('http://example.test/api/v1/auth/check',{headers});
+ assert.equal(auth.status,200);assert.deepEqual(await auth.json(),{authenticated:true});
+ const denied=await noSession.dispatchFetch('http://example.test/api/v1/auth/check');assert.equal(denied.status,401);await denied.body?.cancel();
+ const status=await noSession.dispatchFetch('http://example.test/status',{headers});assert.equal(status.status,503);assert.equal((await status.json()).code,'SESSION_BINDING_UNAVAILABLE');
+}finally{await noSession.dispose()}

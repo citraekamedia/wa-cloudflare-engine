@@ -7,6 +7,10 @@ import {validPhone} from './policy.ts';
 import {normalizeLid,pnFromJid} from './stability.ts';
 export const PREFIX='/api/v1';
 export type DB=DurableObjectStorage;
+// Compare durable values inside the write transaction. Only identical, validated
+// settings are skipped; unknown or changed records must still be persisted.
+async function writeSettingsIfChanged(tx:DurableObjectTransaction,key:string,next:unknown,previous:unknown){if(JSON.stringify(previous)!==JSON.stringify(next))await tx.put(key,next)}
+async function saveSettings(db:DB,key:string,next:unknown){await db.transaction(async tx=>writeSettingsIfChanged(tx,key,next,await tx.get(key)))}
 export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
@@ -196,7 +200,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
   }
   if(resource==='payment'&&!id){
    if(method==='GET')return json(await db.get<PaymentSettings>('ec:payment')??defaultPayment);
-   if(method==='PUT'){const settings=validatePayment(await body(req));await db.put('ec:payment',settings);return json(settings)}
+   if(method==='PUT'){const settings=validatePayment(await body(req));await saveSettings(db,'ec:payment',settings);return json(settings)}
   }
   if(resource==='invoices'&&!id&&method==='GET'){
    const indexed=await list<string>(db,'invoice-list',url);
@@ -265,7 +269,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    if(method==='GET')return json(await db.get<Bot>('ec:bot')??defaultBot);
    if(method==='PUT'){const v=await body(req);if(typeof v.enabled!=='boolean'||!plain(v.welcome,1,1000)||!plain(v.fallback??'',0,1000)||typeof(v.aiEnabled??false)!=='boolean'||typeof(v.catalogImages??false)!=='boolean'||typeof(v.catalogCarousel??false)!=='boolean'||(v.catalogCarousel===true&&v.catalogImages!==true))return fail(400,'Invalid chatbot settings');
     let catalogUrl='';if(v.catalogUrl!==undefined&&v.catalogUrl!==''){if(!plain(v.catalogUrl,1,500))return fail(400,'Invalid catalog URL');try{const u=new URL(v.catalogUrl as string);if(u.protocol!=='https:'||u.username||u.password)return fail(400,'Catalog URL must be HTTPS');catalogUrl=u.href}catch{return fail(400,'Invalid catalog URL')}}
-    const old=await db.get<Bot>('ec:bot')??defaultBot;
+    const bot=await db.transaction(async tx=>{const previous=await tx.get<Bot>('ec:bot'),old=previous??defaultBot;
     const storeName=v.storeName??old.storeName??'',assistantName=v.assistantName??old.assistantName??'',aiTone=v.aiTone??old.aiTone??'friendly',aiMemory=v.aiMemory??old.aiMemory??false;
     if(!plain(storeName,0,80)||!plain(assistantName,0,40)||!['friendly','professional','casual'].includes(aiTone as string)||typeof aiMemory!=='boolean')return fail(400,'Invalid assistant settings');
     const welcomeCatalogButton=v.welcomeCatalogButton??old.welcomeCatalogButton??true,welcomeCatalogLabel=v.welcomeCatalogLabel??old.welcomeCatalogLabel??'Katalog Produk';
@@ -274,7 +278,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     if(!plain(catalogMissReply,0,1000)||!plain(catalogEmptyReply,0,1000))return fail(400,'Balasan katalog maksimal 1000 karakter.');
     const preferences={aiSystemPrompt:v.aiSystemPrompt===undefined?old.aiSystemPrompt??'':v.aiSystemPrompt,aiSalesInstructions:v.aiSalesInstructions===undefined?old.aiSalesInstructions??'':v.aiSalesInstructions,aiClosingInstructions:v.aiClosingInstructions===undefined?old.aiClosingInstructions??'':v.aiClosingInstructions,handoffReply:v.handoffReply===undefined?old.handoffReply??'':v.handoffReply};
     if(!plain(preferences.aiSystemPrompt,0,2000)||!plain(preferences.aiSalesInstructions,0,1000)||!plain(preferences.aiClosingInstructions,0,1000)||!plain(preferences.handoffReply,0,500))return fail(400,'Instruksi AI melebihi batas atau tidak valid.');
-    const bot:Bot={welcomeCatalogButton,welcomeCatalogLabel:(welcomeCatalogLabel as string).trim(),aiSystemPrompt:(preferences.aiSystemPrompt as string).trim(),aiSalesInstructions:(preferences.aiSalesInstructions as string).trim(),aiClosingInstructions:(preferences.aiClosingInstructions as string).trim(),handoffReply:(preferences.handoffReply as string).trim(),catalogMissReply:(catalogMissReply as string).trim(),catalogEmptyReply:(catalogEmptyReply as string).trim(),storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await db.put('ec:bot',bot);return json(bot)}
+    const bot:Bot={welcomeCatalogButton,welcomeCatalogLabel:(welcomeCatalogLabel as string).trim(),aiSystemPrompt:(preferences.aiSystemPrompt as string).trim(),aiSalesInstructions:(preferences.aiSalesInstructions as string).trim(),aiClosingInstructions:(preferences.aiClosingInstructions as string).trim(),handoffReply:(preferences.handoffReply as string).trim(),catalogMissReply:(catalogMissReply as string).trim(),catalogEmptyReply:(catalogEmptyReply as string).trim(),storeName:(storeName as string).trim(),assistantName:(assistantName as string).trim(),aiTone:aiTone as Tone,aiMemory,enabled:v.enabled as boolean,welcome:v.welcome as string,fallback:(v.fallback as string|undefined)??'',catalogUrl,aiEnabled:(v.aiEnabled as boolean|undefined)??false,catalogImages:(v.catalogImages as boolean|undefined)??false,catalogCarousel:(v.catalogCarousel as boolean|undefined)??false};await writeSettingsIfChanged(tx,'ec:bot',bot,previous);return bot});return json(bot)}
   }
   if(resource==='handoff-settings'&&id==='test'&&!action&&method==='POST'&&sendNotice){
    const cfg=await db.transaction(async tx=>{
@@ -290,7 +294,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
   }
   if(resource==='handoff-settings'&&!id){
    if(method==='GET')return json({...defaultHandoff,...await db.get<HandoffSettings>('ec:handoff-settings')});
-   if(method==='PUT'){const v=await body(req);const settings=validateHandoffSettings(v);await db.put('ec:handoff-settings',settings);return json(settings)}
+   if(method==='PUT'){const v=await body(req);const settings=validateHandoffSettings(v);await saveSettings(db,'ec:handoff-settings',settings);return json(settings)}
   }
   if(resource==='handoffs'){
    if(!id&&method==='GET')return json(await list<Handoff>(db,'handoff',url));
@@ -323,7 +327,7 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    if(method==='PUT'){
     const v=await body(req);if(!Array.isArray(v.items)||v.items.length>30)return fail(400,'At most 30 FAQ entries');
     const items:FAQ[]=v.items.map(entry=>{if(!obj(entry)||!plain(entry.question,1,160)||!plain(entry.answer,1,800))return fail(400,'Invalid FAQ');return {id:crypto.randomUUID(),question:(entry.question as string).trim(),answer:(entry.answer as string).trim()}});
-    const cfg=await db.transaction(async tx=>{const current=await getBusiness(tx);if(v.revision!==undefined&&v.revision!==current.revision)return fail(409,'Modul berubah. Muat ulang Knowledge Base.');await tx.put(faqKey(current.activeModule),items);return current});return json({items,module:cfg.activeModule,revision:cfg.revision});
+    const result=await db.transaction(async tx=>{const current=await getBusiness(tx);if(v.revision!==undefined&&v.revision!==current.revision)return fail(409,'Modul berubah. Muat ulang Knowledge Base.');const k=faqKey(current.activeModule),previous=await tx.get<FAQ[]>(k);if(previous&&previous.length===items.length&&previous.every((f,i)=>f.question===items[i].question&&f.answer===items[i].answer))return {items:previous,module:current.activeModule,revision:current.revision};await tx.put(k,items);return {items,module:current.activeModule,revision:current.revision}});return json(result);
    }
   }
   if(resource==='events'&&!id&&method==='GET')return json(await list<CommerceEvent>(db,'event',url));

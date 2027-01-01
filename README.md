@@ -1,4 +1,4 @@
-# WA Chatbot AI Sales Assistant v0.9.7
+# WA Chatbot AI Sales Assistant v0.9.8
 
 Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
 
@@ -20,7 +20,7 @@ Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu a
 
 ## Verifikasi sebelum produksi
 1. Pastikan CI main hijau dan deployment Cloudflare sesuai commit.
-2. Periksa /health dan backendVersion /status sama-sama 0.9.7.
+2. Periksa /health dan backendVersion /status sama-sama 0.9.8.
 3. Periksa WhatsApp online dan watchdog tanpa mereset sesi; uji pesan hanya ke nomor uji berizin.
 4. Uji katalog, keranjang, invoice dan handoff dengan data uji terisolasi; jangan gunakan pembayaran nyata untuk smoke test.
 5. Amati stabilitas selama 72 jam; cek log dan kuota Free. Jangan klaim uptime kontinu dari sampel.
@@ -57,7 +57,7 @@ set WA_ENGINE_URL=http://127.0.0.1:8787
 set WA_ENGINE_TOKEN=token_acak_anda
 npm run smoke
 ```
-Smoke tidak mencoba koneksi WhatsApp. Untuk uji online dengan nomor cadangan milik sendiri:
+Smoke readiness hanya GET status/health dan uji akses internal; tidak menjalankan probe storage atau kirim pesan. Untuk uji online dengan nomor cadangan milik sendiri:
 ```cmd
 curl -X POST "%WA_ENGINE_URL%/start" -H "Authorization: Bearer %WA_ENGINE_TOKEN%"
 curl "%WA_ENGINE_URL%/status" -H "Authorization: Bearer %WA_ENGINE_TOKEN%"
@@ -74,7 +74,9 @@ Ganti nomor placeholder dengan nomor uji yang berizin dalam format internasional
 
 ## Deployment melalui GitHub dan Cloudflare Workers Builds
 
-Lihat [panduan deployment GitHub](docs/CLOUDFLARE-GITHUB.md). Tidak dibutuhkan GitHub Actions. Setup akun dan deploy aktual hanya setelah akun Free diverifikasi.
+Lihat [panduan deployment GitHub](docs/CLOUDFLARE-GITHUB.md). GitHub Actions memverifikasi kandidat, tidak melakukan deploy. Setup akun dan deploy aktual hanya setelah akun Free dan gate rilis diverifikasi.
+
+Untuk salinan dedicated per klien, gunakan [Master Template & preflight offline](docs/DEDICATED-CLIENT.md). Jangan menyalin data/session master atau menghubungkan pipeline klien ke produksi master. `npm run client:setup` adalah wizard branding offline, dan `npm run client:update -- --check manifest.json` menyiapkan rencana pemeriksaan versi khusus repo klien; belum menjalankan update atau deployment. Tahap 9 menambahkan `npm run client:release` untuk review offline manifest Ed25519, channel Stable/Beta, integritas artefak, kompatibilitas dan kandidat rollback; lihat kontrak manifest pada panduan dedicated. Tidak mengaktifkan deploy. Tahap 10 menambahkan Update Center untuk impor review dan backup lokal serta simulasi/riwayat sementara tanpa API atau deployment baru. Tahap 11: [Release Gate & Deployment Recovery](docs/RELEASE-GATE.md), gunakan `npm run release:gate -- --check` untuk validasi inventaris source, lockfile dan konfigurasi tanpa deployment.
 
 ## Deploy manual ke akun Free (opsional setelah smoke berhasil)
 Pastikan Anda menggunakan Workers Free dan tidak mengaktifkan add-on berbayar. Proyek memakai satu namespace SQLite. Pastikan nama Worker belum dipakai; jika sudah ubah nama di wrangler.jsonc. Proyek sudah pernah di-deploy; jangan membuat salinan tambahan.
