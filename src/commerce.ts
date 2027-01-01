@@ -1,3 +1,4 @@
+import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping, type ShippingRequest, type ShippingBasis} from './shipping.ts';
 import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
@@ -26,10 +27,10 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
-export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry';
+export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry'|'shipping';
 export type HandoffAlert={id:string;reason:HandoffReason;inquiryId?:string;productName?:string;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
 export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
 export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean;onInquiry?:boolean;pauseOnInquiry?:boolean};
@@ -176,6 +177,58 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     await db.transaction(async tx=>{const old=await tx.get<Customer>(key('customer',customer.id));await tx.put(key('customer',customer.id),{...old,...customer})});return json(customer,201);
    }
    if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
+  }
+  if(resource==='shipping'){
+   if(id&&action==='tracking'&&method==='PUT'){
+    ensureId(id);const v=await body(req);
+    if(!plain(v.number,1,100)||!plain(v.courier,1,100)||/[\x00-\x1f\x7f]/.test(String(v.number)+String(v.courier)))return fail(400,'Resi atau ekspedisi tidak valid');
+    const order=await db.transaction(async tx=>{
+     const k=key('order',id),o=await tx.get<Order>(k);
+     if(!o?.shipping||!o.invoice||!['confirmed','processing'].includes(o.status))return fail(409,'Pesanan fisik belum siap dikirim');
+     o.tracking={courier:String(v.courier).trim(),number:String(v.number).trim(),sentAt:Date.now()};o.updatedAt=Date.now();await tx.put(k,o);return o;
+    });return json(order);
+   }
+   if(id&&action==='tracking-notify'&&method==='POST'){
+    ensureId(id);if(!sendNotice)return fail(409,'WhatsApp tidak tersedia');
+    const o=await db.get<Order>(key('order',id));
+    if(!o?.tracking||!o.shipping||!o.invoice||!['confirmed','processing','fulfilled'].includes(o.status))return fail(409,'Resi belum tersedia');
+    const jid=customerJid(o.customerId,await db.get<Customer>(key('customer',o.customerId)));if(!jid)return fail(409,'Chat pelanggan tidak ditemukan');
+    const text='🚚 PESANAN DIKIRIM\\nInvoice: '+o.invoice.code+'\\nEkspedisi: '+o.tracking.courier+'\\nNomor resi: '+o.tracking.number;
+    let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,text)}catch{sent={state:'unknown'}}
+    if(sent.state!=='not_sent')await recordCrmOutgoing(db,o.customerId,'admin',text,sent.state);return json(sent);
+   }
+   if(!id&&method==='GET'){
+    const prefix='ec:shipping:',cursor=url.searchParams.get('cursor'),limit=Math.min(50,limitFrom(url));
+    if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');
+    const rows=[...await db.list<ShippingRequest>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})})];
+    return json({items:rows.slice(0,limit).map(([,v])=>v),nextCursor:rows.length>limit?rows[limit-1][0]:null});
+   }
+   if(id&&!action&&method==='PUT'){
+    ensureId(id);const v=await body(req);
+    const request=await db.transaction(async tx=>{
+     const old=await tx.get<ShippingRequest>(key('shipping',id));if(!old)return fail(404,'Permintaan ongkir tidak ditemukan');
+     if(v.requestId!==old.id||v.updatedAt!==old.updatedAt)return fail(409,'Permintaan berubah; muat ulang');
+     const cfg=await getBusiness(tx),context=await shippingContext(tx,id,cfg);
+     if(!context.required||old.basis!==shippingBasis(context.basis))return fail(409,'Keranjang berubah; pelanggan perlu meminta ongkir kembali');
+     let next:ShippingRequest;
+     try{next=offerShipping(old,{courier:v.courier,fee:v.fee,estimate:v.estimate})}catch{return fail(400,'Ongkir atau ekspedisi tidak valid')}
+     await tx.put(key('shipping',id),next);await tx.delete(catalogKey('quote',id,cartModule(cfg)));return next;
+    });
+    return json(request);
+   }
+   if(id&&action==='notify'&&method==='POST'){
+    ensureId(id);if(!sendNotice)return fail(409,'WhatsApp tidak tersedia');
+    const request=await db.get<ShippingRequest>(key('shipping',id));
+    if(!request?.offer||request.offer.expiresAt<=Date.now())return fail(409,'Penawaran tidak tersedia');
+    const cfg=await getBusiness(db);
+    const context=await db.transaction(tx=>shippingContext(tx,id,cfg));
+    if(!context.required||request.basis!==shippingBasis(context.basis))return fail(409,'Keranjang berubah');
+    const customer=await db.get<Customer>(key('customer',id)),jid=customerJid(id,customer);if(!jid)return fail(409,'Chat pelanggan tidak ditemukan');
+    const text='🚚 Ongkir tersedia: '+request.offer.courier+' — Rp'+request.offer.fee.toLocaleString('id-ID')+'\\nTotal: Rp'+shippingTotal(context.actual.total,request.offer.fee).toLocaleString('id-ID')+'\\nKetik CHECKOUT untuk memeriksa dan mengonfirmasi pesanan.';
+    let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,text)}catch{sent={state:'unknown'}}
+    if(sent.state!=='not_sent')await recordCrmOutgoing(db,id,'admin',text,sent.state);
+    return json(sent);
+   }
   }
   if(resource==='carts'&&!id&&method==='GET'){
    const cfg=await getBusiness(db);if(!checkoutEnabled(cfg))return json({items:[],nextCursor:null,module:cfg.activeModule});
@@ -407,6 +460,13 @@ export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cf
  }
  return {items:lines,total};
 }
+export async function shippingContext(tx:DurableObjectTransaction,customerId:string,cfg:BusinessSettings){
+ const cart=await readShoppingCart(tx,customerId,cfg);
+ const actual=await cartQuote(tx,customerId,cfg);
+ const products=await Promise.all(actual.items.map(line=>tx.get<Product>(key('product',line.productId))));
+ const basis:ShippingBasis={items:actual.items,cartUpdatedAt:cart!.updatedAt,moduleRevision:cfg.revision};
+ return {actual,basis,required:requiresShipping(products.map(p=>p?.module))};
+}
 export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
  return db.transaction(async tx=>{
   const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
@@ -418,6 +478,7 @@ export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmT
    const quote=await tx.get<Quote>(catalogKey('quote',customerId,cartModule(cfg)));
    if(!quote||!correctRevision(quote,cfg)||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
   }
+  if((await shippingContext(tx,customerId,cfg)).required)return fail(409,'Produk fisik memerlukan konfirmasi ongkir melalui checkout invoice.');
   const order=await persistOrder(tx,customerId,actual,undefined,cfg);
   await tx.put(ik,order.id);if(confirmToken)await openHandoff(tx,customerId,'order',order);return order;
  });
@@ -441,7 +502,7 @@ export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:st
  const o=id?await tx.get<Order>(key('order',id)):undefined;return o?.customerId===customerId&&o.invoice?o:undefined;
 }
 // One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
-export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string){
+export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string){
  const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan invoice.');
  const active=await latestInvoice(tx,customerId);
  if(active?.status==='pending')return active;
@@ -459,7 +520,14 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  await tx.put(sequenceKey,next);
  const expiry=payment.expiryHours;
  const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
- const order=await persistOrder(tx,customerId,actual,invoice,cfg);
+ const context=await shippingContext(tx,customerId,cfg);
+ let shipping:ReturnType<typeof acceptedShipping>|undefined;
+ if(context.required){
+  if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
+  shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+ }
+ const order=await persistOrder(tx,customerId,{...actual,total:shippingTotal(actual.total,shipping?.fee??0)},invoice,cfg);
+ if(shipping){order.shipping=shipping;await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));}
  if(invoice.expiresAt)await tx.put('wa-recovery:expiry-enabled',true);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
@@ -542,7 +610,7 @@ function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
  if(typeof v.enabled!=='boolean'||(phone!==''&&!validPhone(phone))||(v.enabled&&!validPhone(phone))||['onFallback','onOrder','onPayment','pauseOnOrder','pauseOnPayment'].some(k=>typeof v[k]!=='boolean'))return fail(400,'Masukkan nomor admin internasional (contoh 628xxx), dan pengaturan pemicu yang valid.');
  return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean,onInquiry:v.onInquiry!==false,pauseOnInquiry:v.pauseOnInquiry!==false};
 }
-export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry){
+export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry,shippingId?:string){
  const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
  const active=settings.enabled&&validPhone(settings.adminPhone);
  // Fallback always opens a paused admin request; notification settings only govern alerts.
@@ -550,7 +618,7 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  // The notification recipient may also be a customer. The transport guards against sending to the linked bot itself.
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
  const paused=reason==='manual'||(reason==='inquiry'&&settings.pauseOnInquiry!==false)||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
- const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
+ const id=shippingId?'shipping:'+shippingId:inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
@@ -567,7 +635,7 @@ export async function saveInquiry(tx:DurableObjectTransaction,customerId:string,
  await tx.put(key('inquiry',row.id),row);await tx.put(index,row.id);await promoteCrmInTransaction(tx,customerId,'negotiation');if(!await openHandoff(tx,customerId,'inquiry',undefined,row))return fail(409,'Nomor admin tidak dapat membuat minat.');return row;
 }
 export async function requestHandoff(db:DB,customerId:string,reason:HandoffReason){return db.transaction(tx=>openHandoff(tx,customerId,reason))}
-const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan',inquiry:'Minat / konsultasi produk'};
+const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan',inquiry:'Minat / konsultasi produk',shipping:'Permintaan cek ongkir — buka Invoice & Pesanan'};
 export function canAutoRetryHandoff(a:HandoffAlert,now=Date.now()){
  return a.state==='queued'||(a.state==='not_sent'&&a.failureReason==='offline'&&(a.autoRetries??0)<2&&now-a.at>=60_000);
 }
