@@ -17,7 +17,7 @@ function complete(){
  testDeployment:{...e.testDeployment,testCommit:'b'.repeat(40),version:'0.9.9',versionId:vid,workersBuild:'success',isolated:true},
  account:{freePlan:true,quotaHeadroom:true,preflightDigest:digest,postDeploymentReviewDigest:'e'.repeat(64),observedAt:at(-1)},
  commercial:{platformAuthority:true,privacyReview:true,syntheticAiVerified:true,consentVerified:true,backupEncryptionVerified:true,evidenceDigest:digest},
- licenses:{ownerRights:true,notices:true,dependencyReview:true,sbomScopeReviewed:true,noticeGapsReviewed:true,sourceMappingReviewed:true,nativeCoverageReviewed:true,bundleReviewDigest:digest,rightsEvidenceDigest:digest,noticeReportSha256:digest,evidenceDigest:digest},
+ licenses:{ownerRights:true,notices:true,dependencyReview:true,sbomScopeReviewed:true,noticeGapsReviewed:true,sourceMappingReviewed:true,nativeCoverageReviewed:true,bundleReviewDigest:digest,unmappedInputReviewDigest:digest,rightsEvidenceDigest:digest,noticeReportSha256:digest,evidenceDigest:digest},
  smoke:{versionId:vid,at:at(-75),health:true,auth:true,crypto:true,storage:true,waConnect:true,sendReceive:true,reconnect:true},
  observation:{versionId:vid,start:at(-74),end:at(-1),complete:true,quotaOk:true,noCriticalIssues:true},
  recovery:{mode:'previous-version',backupDigest:digest,backupEncrypted:true,rollbackVersionId:vid2,rollbackCommit:'c'.repeat(40),recoveryPlanReviewed:true,restoreSeparate:true},
@@ -25,7 +25,7 @@ function complete(){
  return e;
 }
 const simulatedProof={...binding,signatureVerified:true,keyFingerprint:digest,signatureEvidenceDigest:digest,noticeReportSha256:digest};
-const simulatedBundle={sourceCommit:binding.masterCommit,sourceInventoryDigest:binding.masterInventoryDigest,lockSha256:binding.lockSha256,configKind:'master',jsSizeMatchesMetafile:true,bundleReviewDigest:digest};
+const simulatedBundle={sourceCommit:binding.masterCommit,sourceInventoryDigest:binding.masterInventoryDigest,lockSha256:binding.lockSha256,configKind:'master',jsSizeMatchesMetafile:true,unmappedInputs:2,bundleReviewDigest:digest};
 const review=e=>assessFinalEvidence(binding,e,now,simulatedProof,simulatedBundle);
 test('blank release evidence is NO-GO; no action can be authorized even in a complete synthetic report',()=>{
  const blank=review(finalEvidenceTemplate(binding));assert.equal(blank.status,'no-go');assert.equal(blank.blockers.length,12);
@@ -38,7 +38,7 @@ test('all final gates independently fail closed on missing and contradictory evi
  ['ci.status','failure','EXACT_CI_EVIDENCE_PENDING'],['ci.prRunId','1234','EXACT_CI_EVIDENCE_PENDING'],['ci.currentMainCommit','f'.repeat(40),'EXACT_CI_EVIDENCE_PENDING'],
  ['artifactTrust.signatureVerified',false,'ARTIFACT_SIGNATURE_PENDING'],['testDeployment.isolated',false,'ISOLATED_WORKERS_BUILD_PENDING'],
  ['testDeployment.version','0.9.8','ISOLATED_WORKERS_BUILD_PENDING'],['account.freePlan',false,'FREE_ACCOUNT_EVIDENCE_PENDING'],
- ['account.observedAt',at(-7),'FREE_ACCOUNT_EVIDENCE_PENDING'],['account.postDeploymentReviewDigest',digest,'FREE_ACCOUNT_EVIDENCE_PENDING'],['commercial.platformAuthority',false,'COMMERCIAL_SECURITY_AND_PLATFORM_REVIEW_PENDING'],['commercial.syntheticAiVerified',null,'COMMERCIAL_SECURITY_AND_PLATFORM_REVIEW_PENDING'],['recovery.backupEncrypted',false,'RECOVERY_PLAN_PENDING'],['licenses.ownerRights',null,'LICENSE_CLEARANCE_PENDING'],['licenses.noticeReportSha256','f'.repeat(64),'LICENSE_CLEARANCE_PENDING'],['licenses.sbomScopeReviewed',false,'LICENSE_CLEARANCE_PENDING'],['licenses.nativeCoverageReviewed',false,'LICENSE_CLEARANCE_PENDING'],['licenses.bundleReviewDigest','f'.repeat(64),'DRY_RUN_COMPONENT_EVIDENCE_PENDING'],
+ ['account.observedAt',at(-7),'FREE_ACCOUNT_EVIDENCE_PENDING'],['account.postDeploymentReviewDigest',digest,'FREE_ACCOUNT_EVIDENCE_PENDING'],['commercial.platformAuthority',false,'COMMERCIAL_SECURITY_AND_PLATFORM_REVIEW_PENDING'],['commercial.syntheticAiVerified',null,'COMMERCIAL_SECURITY_AND_PLATFORM_REVIEW_PENDING'],['recovery.backupEncrypted',false,'RECOVERY_PLAN_PENDING'],['licenses.ownerRights',null,'LICENSE_CLEARANCE_PENDING'],['licenses.noticeReportSha256','f'.repeat(64),'LICENSE_CLEARANCE_PENDING'],['licenses.sbomScopeReviewed',false,'LICENSE_CLEARANCE_PENDING'],['licenses.nativeCoverageReviewed',false,'LICENSE_CLEARANCE_PENDING'],['licenses.bundleReviewDigest','f'.repeat(64),'DRY_RUN_COMPONENT_EVIDENCE_PENDING'],['licenses.unmappedInputReviewDigest',null,'DRY_RUN_COMPONENT_EVIDENCE_PENDING'],
  ['smoke.versionId',vid2,'LIVE_SMOKE_PENDING'],['smoke.crypto',false,'LIVE_SMOKE_PENDING'],
  ['observation.start',at(-72),'OBSERVATION_72H_PENDING'],['observation.end',at(1),'OBSERVATION_72H_PENDING'],
  ['observation.versionId',vid2,'OBSERVATION_72H_PENDING'],['observation.noCriticalIssues',false,'OBSERVATION_72H_PENDING'],

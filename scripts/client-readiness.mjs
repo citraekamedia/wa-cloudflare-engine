@@ -15,22 +15,23 @@ export function mapBundleInputs(meta,lock,root){
  const keys=Object.keys(meta.outputs),js=keys.filter(p=>basename(p.replaceAll('\\','/'))==='index.js');
  if(js.length!==1)fail();
  const out=meta.outputs[js[0]];if(!obj(out)||!obj(out.inputs)||!Number.isSafeInteger(out.bytes)||out.bytes<=0||Object.keys(out.inputs).length>20000)fail();
- const lockPaths=Object.keys(lock.packages).filter(p=>p).sort((a,b)=>b.length-a.length),packages=new Map();let projectInputs=0,unmappedInputs=0,virtualInputs=0,positiveInputs=0;
+ const lockPaths=Object.keys(lock.packages).filter(p=>p).sort((a,b)=>b.length-a.length),packages=new Map();let projectInputs=0,unmappedInputs=0,virtualInputs=0,positiveInputs=0;const unmappedInputHints=[];
+ const recordUnmapped=(raw,p,bytesInOutput)=>{unmappedInputs++;const candidate=p??basename(raw.replaceAll('\\','/'));const safe=/^[A-Za-z0-9@._/-]+\.(?:[cm]?js|ts|wasm)$/.test(candidate)&&!/(?:secret|token|credential|\.env|\.dev\.vars)/i.test(candidate)&&candidate.length<=180;unmappedInputHints.push({kind:p?'unmapped-root':'outside-root',hint:safe?candidate:null,inputIdSha256:sha256(raw),bytesInOutput});};
  for(const [raw,v] of Object.entries(out.inputs)){
   if(!obj(v)||!Number.isSafeInteger(v.bytesInOutput)||v.bytesInOutput<0||raw.length>4096)fail();
   if(!v.bytesInOutput)continue;
   positiveInputs++;
   const normalized=raw.replaceAll('\\','/');
   if(/^(?:<[^>]+>|node:|cloudflare:|workerd:)/.test(normalized)){virtualInputs++;continue;}
-  const p=within(root,resolve(root,normalized));if(!p){unmappedInputs++;continue;}
+  const p=within(root,resolve(root,normalized));if(!p){recordUnmapped(raw,null,v.bytesInOutput);continue;}
   const hit=lockPaths.find(k=>p.startsWith(k+'/'));
   if(hit){const e=lock.packages[hit],row=packages.get(hit)??{path:hit,version:e.version,license:e.license??'UNKNOWN',dev:e.dev===true,optional:e.optional===true,inputs:0,bytesInOutput:0};row.inputs++;row.bytesInOutput+=v.bytesInOutput;packages.set(hit,row);}
   else if(/^(?:src|scripts)\//.test(p))projectInputs++;
-  else unmappedInputs++;
+  else recordUnmapped(raw,p,v.bytesInOutput);
  }
  const rows=[...packages.values()].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  if(!rows.length||!positiveInputs)fail();
- return {jsBytesReported:out.bytes,positiveInputs,projectInputs,virtualInputs,unmappedInputs,observedNpmInputs:rows,lgplObserved:rows.filter(x=>/LGPL/i.test(x.license)).map(x=>x.path),devObserved:rows.filter(x=>x.dev).map(x=>x.path)};
+ return {jsBytesReported:out.bytes,positiveInputs,projectInputs,virtualInputs,unmappedInputs,unmappedInputHints:unmappedInputHints.sort((a,b)=>a.inputIdSha256.localeCompare(b.inputIdSha256)),observedNpmInputs:rows,lgplObserved:rows.filter(x=>/LGPL/i.test(x.license)).map(x=>x.path),devObserved:rows.filter(x=>x.dev).map(x=>x.path)};
 }
 export function buildBundleReview(root=defaultRoot){
  root=realpathSync(root);const gate=runGate(['--inventory'],root,()=>{}),config=JSON.parse(readRegularFile(resolve(root,'wrangler.jsonc'),65536)),lockBytes=readRegularFile(resolve(root,'package-lock.json'),4*1024*1024),lock=JSON.parse(lockBytes);
