@@ -384,7 +384,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    if(choice.method==='delivery')await openHandoff(tx,id,'shipping',undefined,undefined,request.id);
    await tx.delete(catalogKey('quote',id,cartModule(cfg)));
    return choice.method==='delivery'?'📦 Alamat diterima. Admin perlu memeriksa ongkir. Ketik CHECKOUT untuk melihat status.':'📦 Alamat diterima. Ongkir dibayar saat barang diterima dan tidak perlu dikonfirmasi sekarang. Ketik CHECKOUT untuk melanjutkan.';
-  });if(result.startsWith('📦 Alamat diterima'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
+  });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
