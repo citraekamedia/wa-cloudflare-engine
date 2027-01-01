@@ -74,3 +74,10 @@ test('customer-facing fulfillment labels use the requested wording',()=>{
  assert.equal(fulfillmentMethodLabel('pickup'),'Ambil Sendiri');
  assert.equal(fulfillmentMethodLabel('cod'),'Ongkir Bayar Di Tempat');
 });
+
+test('per-product fulfillment settings expose only enabled physical methods',()=>{
+ assert.deepEqual(availableFulfillment({delivery:true,pickup:true,cod:true}),['delivery','pickup','cod']);
+ assert.deepEqual(availableFulfillment({delivery:false,pickup:true,cod:true}),['pickup','cod']);
+ assert.deepEqual(availableFulfillment({delivery:true,pickup:false,cod:false}),['delivery']);
+ assert.deepEqual(availableFulfillment({delivery:false,pickup:false,cod:false}),[]);
+});
