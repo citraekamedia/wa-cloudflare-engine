@@ -434,6 +434,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    let shipping:ShippingRequest|undefined,choice:{method:FulfillmentMethod;basis:string}|undefined;
    if(context.required){
     choice=await tx.get(key('fulfillment',id));
+    if(!choice&&context.methods.length===1){choice={method:context.methods[0],basis:shippingBasis(context.basis)};await tx.put(key('fulfillment',id),choice)}
     if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return 'PILIH PENGIRIMAN\n'+context.methods.map(m=>'• '+(m==='delivery'?'Kirim ke Alamat':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')+' — ketik PILIH PENGIRIMAN '+(m==='delivery'?'KIRIM':m==='pickup'?'AMBIL':'ONGKIR')).join('\n');
     if(choice.method==='delivery'||choice.method==='cod'){
      shipping=await tx.get<ShippingRequest>(key('shipping',id));
