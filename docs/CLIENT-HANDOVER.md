@@ -3,6 +3,7 @@ Isi hanya pada private ticket/dokumen yang disetujui pemilik; jangan commit bukt
  
 ## Sebelum penerimaan
 - [ ] Pelanggan menyetujui ruang lingkup dedicated, risiko koneksi WhatsApp non-Cloud-API, batas Free dan penggunaan yang diizinkan.
+- [ ] Otorisasi platform/privasi dan persetujuan AI synthetic-only telah ditinjau; backup terenkripsi, passphrase terpisah, dan bukti preflight/post-deploy akun terdokumentasi.
 - [ ] Hak distribusi dan third-party license/notice ditinjau; artefak source, digest dan otentisitas penerbit dibuktikan.
 - [ ] Akun Cloudflare Free klien, repository privat, nama Worker baru, namespace SQLite terpisah dan kuota actual diverifikasi.
 - [ ] Source commit, artefak, CI, build dry-run, review akun, persetujuan, backup/rollback serta release gate tercatat.

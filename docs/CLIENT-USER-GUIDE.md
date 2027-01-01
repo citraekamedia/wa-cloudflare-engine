@@ -1,4 +1,6 @@
 # Panduan pelanggan — WA Chatbot AI Sales Assistant (draft)
+
+**Privasi AI dan backup (v0.9.9 draft):** baca [Commercial Hardening](CLIENT-COMMERCIAL-HARDENING.md). Gemini Free hanya memilih gaya balasan generik setelah persetujuan pelanggan; AI tidak membaca percakapan atau katalog. Gunakan frasa sandi backup unik minimal 16 karakter, simpan terpisah; file dashboard terenkripsi dan frasa sandi yang hilang tidak dapat dipulihkan. Restore tetap tindakan manual operator berizin.
 Panduan ini berlaku **setelah** penerbit menyetujui dan memasang instalasi dedicated milik pelanggan. Paket review lokal bukan produk siap rilis. Satu akun Cloudflare, satu repository privat, Worker, Durable Object SQLite dan kredensial terpisah per pelanggan. Tidak perlu VPS atau komputer terus menyala untuk Worker, tetapi koneksi WhatsApp dan kuota Free tidak dijamin tersedia 24/7. Baileys bukan WhatsApp Business Cloud API resmi; hanya gunakan nomor yang dikuasai dan untuk komunikasi yang diizinkan.
  
 ## Mulai menggunakan dashboard

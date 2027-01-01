@@ -8,7 +8,9 @@ const MAX_BYTES=8*1024*1024,MAX_ROWS=2000;
 type Row=[string,unknown];
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const allowed=(k:string)=>k.startsWith('msg:')||k==='outgoing:v1'||(k.startsWith('ec:')&&!k.startsWith('ec:maintenance:')&&!['ec:ai-budget','ec:media-budget','ec:fu-quota'].includes(k));
-const exportable=(k:string)=>allowed(k)&&k!=='ec:fu-queue';
+// Never transfer/replay consent or legacy text memory to another installation.
+const aiPrivate=(k:string)=>k.startsWith('ec:ai-consent:')||k.startsWith('ec:ai-memory:');
+const exportable=(k:string)=>allowed(k)&&k!=='ec:fu-queue'&&!aiPrivate(k);
 async function snapshot(db:DB|DurableObjectTransaction){
  const rows:Row[]=[];
  for(const prefix of ['ec:','msg:','outgoing:v1']){
@@ -63,9 +65,11 @@ function decode(rows:unknown):Row[]{
  if(!Array.isArray(rows)||rows.length>MAX_ROWS)throw Error('Format atau jumlah entri backup tidak valid.');
  const seen=new Set<string>(),out:Row[]=[];
  for(const item of rows){
-  if(!Array.isArray(item)||item.length!==2||typeof item[0]!=='string'||item[0].length>450||!exportable(item[0])||seen.has(item[0]))throw Error('Kunci backup tidak valid atau duplikat.');
+  if(!Array.isArray(item)||item.length!==2||typeof item[0]!=='string'||item[0].length>450||(!exportable(item[0])&&!aiPrivate(item[0]))||seen.has(item[0]))throw Error('Kunci backup tidak valid atau duplikat.');
   const k=item[0];let v:unknown=item[1];seen.add(k);
   if(v===null||v===undefined)throw Error('Nilai backup tidak valid.');
+  // Legacy plaintext backups may include these rows. Ignore them; never restore consent.
+  if(aiPrivate(k))continue;
   validateCoreRow(k,v);
   if(k.startsWith('ec:image:')){v=validateImage(v);if(!v)throw Error('Foto backup tidak valid.');}
   if(k.startsWith('ec:order:')){
@@ -79,7 +83,7 @@ function decode(rows:unknown):Row[]{
    const h=v as Handoff;if(typeof h!=='object'||!h.customerId)throw Error('Handoff backup tidak valid.');
    if(h.alerts)for(const n of h.alerts)if(['queued','sending','not_sent'].includes(n.state))n.state='unknown';
   }
-  if(k==='ec:bot'){const b=v as Bot;if(typeof b!=='object'||typeof b.welcome!=='string')throw Error('Pengaturan bot tidak valid.');v={...b,enabled:false}}
+  if(k==='ec:bot'){const b=v as Bot;if(typeof b!=='object'||typeof b.welcome!=='string')throw Error('Pengaturan bot tidak valid.');v={...b,enabled:false,aiEnabled:false,aiMemory:false}}
   if(k==='ec:fu-settings'){if(typeof v!=='object'||Array.isArray(v))throw Error('Pengaturan follow-up tidak valid.');v={...v,enabled:false}}
   if(k==='ec:business-module'){
    const cfg=v as BusinessSettings;if(typeof cfg!=='object'||!isModule(cfg.activeModule)||!Number.isSafeInteger(cfg.revision)||cfg.revision<0)throw Error('Konfigurasi katalog backup tidak valid.');v={...cfg,unified:true};

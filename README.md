@@ -1,5 +1,7 @@
 # WA Chatbot AI Sales Assistant v0.9.9 — kandidat review (draft)
 
+**v0.9.9 Stage 7 — Commercial Hardening (draft, NO-GO).** Mode Gemini Free dibatasi menjadi pemilihan gaya balasan sintetis dengan persetujuan kontak; katalog, chat, FAQ, instruksi bebas dan memori tidak dikirim ke Gemini. Backup dashboard terenkripsi secara lokal. Lihat [kebijakan dan batasan](docs/CLIENT-COMMERCIAL-HARDENING.md). Catatan versi lama di bawah merupakan riwayat, bukan kontrak AI terkini.
+
 **Status kandidat:** belum rilis; produksi sebelumnya v0.9.8 tidak diubah oleh branch ini. Tidak ada auto-merge, deploy, reset sesi, data deletion atau upgrade berbayar. Lihat [final release gate](docs/RELEASE-GATE.md).
 
 Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.

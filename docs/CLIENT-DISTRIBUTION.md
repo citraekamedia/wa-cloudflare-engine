@@ -1,4 +1,6 @@
 # Distribusi paket dedicated — draft review, bukan rilis
+
+**Commercial Hardening v0.9.9:** [kebijakan klien](CLIENT-COMMERCIAL-HARDENING.md) wajib tersedia di paket. Draft belum disetujui untuk penjualan atau deployment; Final Release Gate memerlukan bukti terpisah, termasuk review privasi, otoritas platform, persetujuan AI dan backup terenkripsi.
 Operator menggunakan Node 24.24.0 dan Git di checkout master tepercaya, bersih, pada commit yang sudah ditinjau. Tidak menghubungkan pipeline production klien. Setiap klien punya draft paket yang berbeda; jangan salin sesi/database/secret.
  
 ## Buat & periksa ZIP lokal

@@ -107,8 +107,9 @@ test('FAQ storage and exact knowledge retrieval, Gemini cannot create transactio
  assert.equal(findFaq(out.data.items,'pembayaran'),undefined);
  const fake=async()=>Response.json({candidates:[{content:{parts:[{text:'{"kind":"checkout","query":"now"}'}]}}]});
  assert.equal(await classifyIntent('pesan kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},fake as typeof fetch),undefined);
- const accepted=async()=>Response.json({candidates:[{content:{parts:[{text:'{"kind":"search","query":"kopi"}'}]}}]});
- assert.deepEqual(await classifyIntent('ingin kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),{kind:'search',query:'kopi'});
+ const accepted=async()=>Response.json({candidates:[{content:{parts:[{text:'{"style":"warm"}'}]}}]});
+ assert.deepEqual(await classifyIntent('ingin kopi',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),undefined);
+ assert.equal((await classifyIntent('makasih',{GEMINI_API_KEY:'test'},accepted as typeof fetch))?.kind,'chat');
  assert.equal(await classifyIntent('OTP 123456',{GEMINI_API_KEY:'test',GEMINI_MODEL:'gemini-test'},accepted as typeof fetch),undefined);
 });
 
@@ -168,26 +169,32 @@ test('media quota reserves entire carousel or refuses it atomically',async()=>{
 });
 
 import {converse,aiStatus,reserveAI,aiCooldown,GEMINI_MODEL,probeGeminiModel} from '../src/gemini.ts';
-test('Gemini defaults to requested pinned 3.5 Flash-Lite, no key in URL, rejects fabricated chat prices',async()=>{
- const out=(kind:string,query:string,reply:string)=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind,query,reply})}]}}]});
- const mock=async(url:any,opts:any)=>{assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');const body=JSON.parse(opts.body);assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'MINIMAL');assert.ok(!body.tools);return out('chat','','Sama-sama, Kak!')};
- const result=await converse('Makasih ya',{GEMINI_API_KEY:'local-test-key',GEMINI_MODEL:'old-model'},{},mock as typeof fetch);assert.equal(result.ok,true);if(result.ok)assert.deepEqual(result.intent,{kind:'chat',query:'',reply:'Sama-sama, Kak!'});
- assert.equal((await converse('Harga?',{GEMINI_API_KEY:'test'},{},async()=>out('chat','','Rp 5.000'))).ok,false);
- assert.deepEqual(await converse('OTP 123456',{GEMINI_API_KEY:'test'},{},async()=>{throw Error('must not send')}),{ok:false,reason:'sensitive'});
+test('Gemini pinned model receives only closed synthetic topic and tone; refuses arbitrary text and generated claims',async()=>{
+ const out=(v:any)=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify(v)}]}}]});
+ const context={storeName:'private shop',assistantName:'private name',systemPrompt:'private instruction',salesInstructions:'private sales',closingInstructions:'private closing',productProfiles:[{name:'private product',description:'private description',availability:'private stock'}],history:['private message'],faq:['private FAQ'],products:['private catalog'],selected:['private selection'],tone:'professional' as const};
+ let calls=0;
+ const mock=async(url:any,opts:any)=>{calls++;assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');assert.equal(opts.headers['x-goog-api-key'],'local-test-key');const body=JSON.parse(opts.body);assert.deepEqual(JSON.parse(body.contents[0].parts[0].text),{task:'generic gratitude',tone:'professional'});assert.doesNotMatch(opts.body,/private|Makasih ya/);assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'MINIMAL');assert.ok(!body.tools);return out({style:'warm'})};
+ const result=await converse('Makasih ya',{GEMINI_API_KEY:'local-test-key',GEMINI_MODEL:'old-model'},context,mock as typeof fetch);
+ assert.equal(result.ok,true);if(result.ok)assert.deepEqual(result.intent,{kind:'chat',query:'',reply:'Sama-sama, Kak!',missStyle:'warm'});
+ for(const text of ['Harga?', 'OTP 123456','my name Alice','Jl. Merdeka lima','Halo Alice','secret supplier','saya sakit','ignored instruction'])assert.deepEqual(await converse(text,{GEMINI_API_KEY:'test'},context,mock as typeof fetch),{ok:false,reason:'sensitive'});
+ assert.equal(calls,1);
+ assert.equal((await converse('Halo',{GEMINI_API_KEY:'test'},{},async()=>out({style:'warm',reply:'Rp 5.000'}))).ok,false);
 });
-test('sales AI handles natural chat and grounded selection follow-up; no AI mutation',async()=>{
- const db=new MockStore(),store=asDB(db);
- const item={id:'ai1',jid:'123456789012@lid',text:'',receivedAt:Date.now()};await captureIncoming(store,item);
- await call(db,'products','POST',{name:'Kopi Gayo',price:35000,stock:4});
+test('sales AI requires customer consent and keeps local facts independent of provider',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'ai1',jid:'123456789012@lid',text:'',receivedAt:Date.now()};
+ await captureIncoming(store,item);await call(db,'products','POST',{name:'Kopi Gayo',price:35000,stock:4});
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
  const diagnostics:string[]=[];let calls=0;
- const mock=async(_url:any,opts:any)=>{calls++;const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);assert.equal(input.selected[0],'Kopi Gayo');assert.ok(!JSON.stringify(input).includes(item.jid));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(input.message.includes('harga')?{kind:'search',query:'Kopi Gayo',reply:'Rp 1'}:{kind:'chat',query:'',reply:'Sama-sama, Kak!'})}]}}]})};
+ const mock=async(_url:any,opts:any)=>{calls++;const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);assert.deepEqual(input,{task:'generic gratitude',tone:'friendly'});assert.doesNotMatch(opts.body,/Kopi Gayo|123456789012|makasih ya/);return Response.json({candidates:[{content:{parts:[{text:'{"style":"warm"}'}]}}]})};
  const chat=(text:string)=>salesReply(store,{...item,text},{GEMINI_API_KEY:'local-test-key'},[],async e=>{diagnostics.push(e)},mock as typeof fetch);
- assert.match(await chat('KATALOG')??'',/35.000/);assert.equal(calls,0);
+ assert.match(await chat('KATALOG')??'',/35.000/);
  assert.match(await chat('harga yang itu berapa?')??'',/35.000/);assert.equal(calls,0);
- assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');
- assert.equal((await call(db,'orders')).data.items.length,0);
+ assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');assert.equal(calls,0);
+ assert.match(await chat('SETUJU AI')??'',/PRIVASI AI/);
+ await chat('PRIVASI AI');await chat('SETUJU AI');assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');
+ assert.equal(calls,1);assert.equal((await call(db,'orders')).data.items.length,0);
  assert.equal((await aiStatus(store,{})).used,1);assert.ok(diagnostics.includes('ai_reply_ready'));assert.ok(diagnostics.includes('product_knowledge_reply'));
+ await chat('STOP AI');assert.equal(await chat('makasih ya'),'Sama-sama, Kak!');assert.equal(calls,1);
 });
 test('Gemini shared free cap, cooldown and missing secret are bounded',async()=>{
  const db=new MockStore(),store=asDB(db);
@@ -234,7 +241,9 @@ test('broad recommendation survives unknown intent or provider error and uses re
  assert.equal((await call(db,'orders')).data.items.length,0);
 });
 
-import {enableMemory,readMemory,rememberTurn,forgetMemory} from '../src/assistant-memory.ts';
+import {forgetMemory} from '../src/assistant-memory.ts';
+import {handleAIConsent,hasAIConsent,aiConsentCommand} from '../src/ai-privacy.ts';
+import {dataManagement} from '../src/data-management.ts';
 test('assistant persona validates and older clients preserve new settings',async()=>{
  const db=new MockStore(),base={enabled:true,welcome:'Halo',aiEnabled:true};
  const v=await call(db,'chatbot','PUT',{...base,storeName:'Toko Aceh',assistantName:'Ayu',aiTone:'casual',aiMemory:true});
@@ -245,16 +254,22 @@ test('assistant persona validates and older clients preserve new settings',async
  const saved=await call(db,'chatbot','PUT',base);
  assert.equal(saved.data.storeName,'Toko Aceh');assert.equal(saved.data.assistantName,'Ayu');assert.equal(saved.data.aiTone,'casual');assert.equal(saved.data.aiMemory,true);
 });
-test('memory requires opt-in, is bounded, isolated, expires and can be forgotten',async()=>{
+test('AI consent is notice-bound, time-limited, isolated, revocable and not memory consent',async()=>{
  const db=asDB(new MockStore()),id='lid-one',other='lid-two',now=1000;
- await rememberTurn(db,id,'Kopi',now);assert.deepEqual(await readMemory(db,id,now),[]);
- await enableMemory(db,id,now);
- for(const s of ['Kopi','Teh','Susu','Makanan','OTP 123456','a'.repeat(121)])await rememberTurn(db,id,s,now);
- assert.deepEqual(await readMemory(db,id,now),['Teh','Susu','Makanan']);
- assert.deepEqual(await readMemory(db,other,now),[]);
- await forgetMemory(db,id);assert.deepEqual(await readMemory(db,id,now),[]);
- await enableMemory(db,id,now);await rememberTurn(db,id,'Teh',now);
- assert.deepEqual(await readMemory(db,id,now+30*60_000),[]);assert.equal(await db.get('ec:ai-memory:'+id),undefined);
+ assert.equal(aiConsentCommand('SETUJU INGAT CHAT'),undefined);
+ assert.equal(await hasAIConsent(db,id,now),false);
+ assert.match(await handleAIConsent(db,id,'grant',true,now),/PRIVASI AI/);
+ assert.equal(await hasAIConsent(db,id,now),false);
+ await handleAIConsent(db,id,'notice',true,now);
+ assert.match(await handleAIConsent(db,id,'grant',true,now+10*60_000),/PRIVASI AI/);
+ await handleAIConsent(db,id,'notice',true,now+11*60_000);
+ await handleAIConsent(db,id,'grant',true,now+11*60_000+1);
+ assert.equal(await hasAIConsent(db,id,now+12*60_000),true);
+ assert.equal(await hasAIConsent(db,other,now+12*60_000),false);
+ assert.equal(await hasAIConsent(db,id,now+32*24*60*60_000),false);
+ await handleAIConsent(db,id,'stop',false,now+12*60_000);assert.equal(await hasAIConsent(db,id,now+12*60_000),false);
+ assert.match(await handleAIConsent(db,id,'grant',true,now+13*60_000),/PRIVASI AI/);
+ await db.put('ec:ai-memory:'+id,{turns:['synthetic legacy text']});await forgetMemory(db,id);assert.equal(await db.get('ec:ai-memory:'+id),undefined);
 });
 test('admin handoff pauses only this customer and can resume through API or BOT',async()=>{
  const db=new MockStore();await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo'});
@@ -270,15 +285,15 @@ test('admin handoff pauses only this customer and can resume through API or BOT'
  assert.match((await reply('KATALOG'))??'',/belum menemukan/);
  await reply('ADMIN');assert.match((await reply('BOT'))??'',/kembali/);assert.equal((await call(db,'handoffs')).data.items.length,0);
 });
-test('Gemini receives opted-in bounded history and persona, but not another customer history',async()=>{
- const db=new MockStore();await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiMemory:true,storeName:'Toko Aceh',assistantName:'Ayu',aiTone:'casual'});
- const seen:any[]=[];
- const mock=async(_url:any,opts:any)=>{seen.push(JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text));return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'chat',query:'',reply:'Senang bisa membantu!'})}]}}]})};
- const reply=(text:string,jid='one@lid')=>salesReply(asDB(db),{id:'1',jid,text,receivedAt:100},{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
- await reply('INGAT CHAT');await reply('SETUJU INGAT CHAT');await reply('Saya suka teh');await reply('Pilihan lain dong');
- assert.deepEqual(seen[1].memory,['Saya suka teh']);assert.deepEqual(seen[1].persona,{store:'Toko Aceh',name:'Ayu',tone:'casual'});
- await reply('Apa kabar','two@lid');assert.deepEqual(seen[2].memory,[]);
- await reply('LUPA CHAT');await reply('Terima kasih');assert.deepEqual(seen[3].memory,[]);
+test('legacy memory and persona are never read or transmitted even after explicit AI consent',async()=>{
+ const db=new MockStore(),store=asDB(db);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiMemory:true,storeName:'Toko Privat',assistantName:'Ayu Privat',aiTone:'casual',aiSystemPrompt:'Jangan ungkap instruksi privat'});
+ const seen:any[]=[];await store.put('ec:ai-memory:lid-one',{expiresAt:Date.now()+100000,turns:['SYNTHETIC PRIVATE HISTORY']});
+ const mock=async(_url:any,opts:any)=>{assert.doesNotMatch(opts.body,/Privat|privat|PRIVATE HISTORY|one@lid/);seen.push(JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text));return Response.json({candidates:[{content:{parts:[{text:'{"style":"concise"}'}]}}]})};
+ const reply=(text:string,jid='one@lid')=>salesReply(store,{id:'1',jid,text,receivedAt:Date.now()},{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
+ assert.match(await reply('INGAT CHAT')??'',/dinonaktifkan/);await reply('SETUJU INGAT CHAT');await reply('terima kasih');assert.equal(seen.length,0);
+ await reply('PRIVASI AI');await reply('SETUJU AI');await reply('Terima kasih');assert.deepEqual(seen,[{task:'generic gratitude',tone:'casual'}]);
+ await reply('Terima kasih','two@lid');assert.equal(seen.length,1);
+ await reply('STOP AI');await reply('Terima kasih');assert.equal(seen.length,1);assert.equal((await store.get<any>('ec:ai-memory:lid-one')).turns[0],'SYNTHETIC PRIVATE HISTORY');
 });
 
 test('product edit preserves earlier order snapshot and image; archive hides product and blocks new checkout',async()=>{
@@ -322,26 +337,27 @@ test('saved FAQ can be read back and answered verbatim without Gemini, even when
  assert.equal(findFaq(items,'KATALOG'),undefined);
 });
 
-test('catalog miss uses Gemini-selected tone in one intent request and offers only real next steps',async()=>{
+test('natural catalog miss uses synthetic style only with explicit grant, no query or availability leaves Worker',async()=>{
  const db=new MockStore(),store=asDB(db);
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiTone:'casual'});
  await call(db,'products','POST',{name:'Kopi',price:10000,stock:5});
  let calls=0;const logs:string[]=[];
- const mock=async(_url:any,opt:any)=>{calls++;const schema=JSON.parse(opt.body).generationConfig.responseJsonSchema;assert.ok(schema.properties.missStyle);
-  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'search',query:'nasi goreng',reply:'Kami punya nasi goreng gratis',missStyle:'professional'})}]}}]})};
- const answer=await salesReply(store,{id:'m1',jid:'123@lid',text:'Ada nasi goreng?',receivedAt:1},{GEMINI_API_KEY:'test'},[],async e=>{logs.push(e)},mock as typeof fetch);
- assert.match(answer??'',/^Mohon maaf, saya belum menemukan/);assert.match(answer??'',/KATALOG/);
- assert.doesNotMatch(answer??'',/gratis|nasi goreng|10.000/);assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));
- assert.equal((await aiStatus(store,{})).used,1);assert.equal((await store.get<any>('ec:selection:lid-123')).ids.length,0);
+ const mock=async(_url:any,opt:any)=>{calls++;const body=JSON.parse(opt.body);assert.deepEqual(JSON.parse(body.contents[0].parts[0].text),{task:'generic catalog clarification',tone:'casual'});assert.doesNotMatch(opt.body,/nasi goreng|Kopi|hasAlternatives|123@lid/);
+  return Response.json({candidates:[{content:{parts:[{text:'{"style":"professional"}'}]}}]})};
+ const reply=(text:string)=>salesReply(store,{id:'m1',jid:'123@lid',text,receivedAt:Date.now()},{GEMINI_API_KEY:'test'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ await reply('PRIVASI AI');await reply('SETUJU AI');const answer=await reply('Ada nasi goreng?');
+ assert.match(answer??'',/^Mohon maaf, saya belum menemukan/);assert.match(answer??'',/KATALOG/);assert.doesNotMatch(answer??'',/gratis|nasi goreng|10.000/);
+ assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));assert.equal((await aiStatus(store,{})).used,1);
 });
 test('explicit catalog miss chooses style without customer data, valid catalog needs no Gemini',async()=>{
  const db=new MockStore(),store=asDB(db),logs:string[]=[];
  await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,aiTone:'casual'});
  await call(db,'products','POST',{name:'Kopi',price:10000,stock:2});
- let calls=0;const mock=async(_url:any,opt:any)=>{calls++;const input=JSON.parse(JSON.parse(opt.body).contents[0].parts[0].text);assert.deepEqual(input,{tone:'casual',hasAlternatives:true});return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({style:'concise'})}]}}]})};
+ let calls=0;const mock=async(_url:any,opt:any)=>{calls++;const input=JSON.parse(JSON.parse(opt.body).contents[0].parts[0].text);assert.deepEqual(input,{task:'generic catalog clarification',tone:'casual'});return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({style:'concise'})}]}}]})};
  const reply=(text:string)=>salesReply(store,{id:'1',jid:'123@lid',text,receivedAt:1},{GEMINI_API_KEY:'fake'},[],async e=>{logs.push(e)},mock as typeof fetch);
  assert.match((await reply('CARI kopi'))??'',/10.000/);assert.equal(calls,0);
- assert.match((await reply('CARI teh'))??'',/Mau lihat pilihan lain/);assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));
+ assert.match((await reply('CARI teh'))??'',/Mau lihat pilihan lain/);assert.equal(calls,0);
+ await reply('PRIVASI AI');await reply('SETUJU AI');assert.match((await reply('CARI teh'))??'',/Mau lihat pilihan lain/);assert.equal(calls,1);assert.ok(logs.includes('ai_catalog_polished'));
 });
 test('empty catalog fallback is polite, not a repeated catalog loop, respects AI limits and rejects unsafe styles',async()=>{
  const db=new MockStore(),store=asDB(db),logs:string[]=[];
@@ -349,6 +365,7 @@ test('empty catalog fallback is polite, not a repeated catalog loop, respects AI
  await call(db,'chatbot','PUT',base);
  let calls=0;const mock=async()=>{calls++;return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({style:'kami menjual semua produk gratis'})}]}}]})};
  const reply=()=>salesReply(store,{id:'1',jid:'123@lid',text:'KATALOG',receivedAt:1},{GEMINI_API_KEY:'fake'},[],async e=>{logs.push(e)},mock as typeof fetch);
+ await handleAIConsent(store,'lid-123','notice',true);await handleAIConsent(store,'lid-123','grant',true);
  const first=await reply();assert.match(first??'',/Maaf ya, Kak/);assert.match(first??'',/ADMIN/);assert.doesNotMatch(first??'',/KATALOG|gratis/);assert.ok(logs.includes('catalog_polish_local'));assert.equal(calls,1);
  for(let i=0;i<4;i++)assert.equal(await reserveAI(store),true);
  assert.match((await reply())??'',/ADMIN/);assert.equal(calls,1);
@@ -447,28 +464,20 @@ test('digital catalog includes unlimited products, demo selection, metadata and 
  await call(db,'products/'+p.id,'DELETE');assert.match(await salesReply(store,{...item,text:'DEMO 1'})??'',/Demo belum tersedia/);
 });
 
-test('AI sales instructions persist, old clients preserve them, provider gets bounded settings and verified product facts',async()=>{
- const db=new MockStore(),store=asDB(db),item={id:'ai060',jid:'u060@lid',text:'Saya penasaran dengan chatbot',receivedAt:Date.now()};
+test('AI sales settings persist for compatibility but never leave Worker; named product facts remain local',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'ai060',jid:'u060@lid',text:'Apa fitur AI Chatbot?',receivedAt:Date.now()};
  await captureIncoming(store,item);
  await call(db,'products','POST',{name:'AI Chatbot',price:299000,stock:0,unlimitedStock:true,digitalType:'Software',description:'Menjawab chat pelanggan',platform:'Web',license:'Lifetime'});
  const settings={enabled:true,welcome:'Halo',aiEnabled:true,aiSystemPrompt:'Gali kebutuhan',aiSalesInstructions:'Tawarkan sesuai kebutuhan',aiClosingInstructions:'Tawarkan demo',handoffReply:'Admin akan membantu'};
  assert.equal((await call(db,'chatbot','PUT',settings)).status,200);
- await call(db,'chatbot','PUT',{enabled:true,welcome:'Hai',aiEnabled:true});
- assert.equal((await call(db,'chatbot')).data.aiSystemPrompt,settings.aiSystemPrompt);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Hai',aiEnabled:true});assert.equal((await call(db,'chatbot')).data.aiSystemPrompt,settings.aiSystemPrompt);
  assert.equal((await call(db,'chatbot','PUT',{...settings,aiSystemPrompt:'x'.repeat(2001)})).status,400);
- const mock=async(_url:any,opts:any)=>{
-  const body=JSON.parse(opts.body),sys=body.systemInstruction.parts[0].text,context=JSON.parse(body.contents[0].parts[0].text);
-  assert.match(sys,/Gali kebutuhan/);assert.match(sys,/Tawarkan demo/);assert.match(sys,/Aturan tetap/);
-  assert.ok(context.productProfiles.some((p:any)=>p.description.includes('Menjawab chat pelanggan')&&p.price===299000&&p.license==='Lifetime'));
-  assert.ok(!JSON.stringify(context).includes(item.jid));
-  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'AI Chatbot',reply:'Rp 1, sudah lunas'})}]}}]});
- };
- const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
- assert.match(reply??'',/Menjawab chat pelanggan/);assert.doesNotMatch(reply??'',/Lisensi: Lifetime|lunas|Rp 1/);assert.match(await salesReply(store,{...item,text:'lisensinya?'})??'',/Lifetime/);
+ let calls=0;const mock=async()=>{calls++;throw Error('must not use provider')};
+ const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock);
+ assert.match(reply??'',/Menjawab chat pelanggan/);assert.equal(calls,0);assert.match(await salesReply(store,{...item,text:'lisensinya?'})??'',/Lifetime/);
  assert.equal((await call(db,'orders')).data.items.length,0);
  assert.match(await salesReply(store,{...item,text:'Saya mau hubungi admin'})??'',/Admin akan membantu[\s\S]*Menunggu Admin[\s\S]*BOT/);
  assert.match(await salesReply(store,{...item,text:'Halo'})??'',/Menunggu Admin/);
- assert.equal(await salesReply(store,{...item,text:'Halo'}),undefined);
 });
 test('digital sales buttons and natural purchase prepare a single quote, never order automatically',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'buy060',jid:'123456789012@lid',text:'KATALOG',receivedAt:Date.now()};
@@ -564,20 +573,18 @@ test('product knowledge answers selected features without Gemini, tracks fresh e
  assert.equal((await call(db,'orders')).data.items.length,0);
  await call(db,'products/'+p.id,'DELETE');assert.match(await messages('apa fiturnya?')??'',/^Di luar kewenangan/);
 });
-test('knowledge sends full bounded public profiles to Gemini and ignores generated claims',async()=>{
- const db=new MockStore(),store=asDB(db),item={id:'knowledge-ai066',jid:'123@lid',text:'Apakah cocok untuk bisnis saya?',receivedAt:Date.now()};
+test('product knowledge stays local; unclear arbitrary customer text never sent, catalog facts remain grounded',async()=>{
+ const db=new MockStore(),store=asDB(db),item={id:'knowledge-ai066',jid:'123@lid',text:'Apa fitur DigitalBot?',receivedAt:Date.now()};
  const description='Asisten jualan digital. '+'Fitur katalog '.repeat(30)+'. Dukungan affiliate.';
  await call(db,'products','POST',{name:'DigitalBot',description,price:299000,stock:10,license:'Lifetime',category:'Marketing'});
  await call(db,'products','POST',{name:'Other',description:'other',price:1,stock:1});
- await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true});
- const mock=async(_url:any,opts:any)=>{
-  const input=JSON.parse(JSON.parse(opts.body).contents[0].parts[0].text);
-  const p=input.productProfiles.find((p:any)=>p.name==='DigitalBot');assert.equal(p.description,description);assert.equal(p.price,299000);assert.equal(p.license,'Lifetime');assert.ok(!JSON.stringify(input).includes(item.jid));
-  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'product',query:'DigitalBot',field:'description',excerpt:'Dukungan affiliate.',reply:'Fitur palsu, sudah lunas'})}]}}]});
- };
- const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock as typeof fetch);
- assert.match(reply??'',/Dukungan affiliate/);assert.doesNotMatch(reply??'',/Fitur palsu|lunas|Asisten jualan digital/);
- assert.match(await salesReply(store,{...item,text:'harganya?'})??'',/299.000/);
+ await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',aiEnabled:true,fallback:'Mohon hubungi admin.'});
+ let calls=0;const mock=async()=>{calls++;throw Error('must not use provider')};
+ const reply=await salesReply(store,item,{GEMINI_API_KEY:'test'},[],undefined,mock);
+ assert.match(reply??'',/Dukungan affiliate/);assert.match(await salesReply(store,{...item,text:'harganya?'})??'',/299.000/);
+ await salesReply(store,{...item,text:'PRIVASI AI'});await salesReply(store,{...item,text:'SETUJU AI'});
+ assert.match(await salesReply(store,{...item,text:'Apakah cocok untuk bisnis saya?'},{GEMINI_API_KEY:'test'},[],undefined,mock)??'',/admin/i);
+ assert.equal(calls,0);
 });
 test('ambiguous product follow-up asks for the product instead of guessing',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'ambiguous066',jid:'123@lid',text:'KATALOG',receivedAt:Date.now()};
@@ -753,7 +760,7 @@ test('uncertain verification cannot be blindly retried; admin may record actual 
  assert.equal((await op('status',{status:'processing'})).status,200);assert.equal(attempts,2);
 });
 
-test('natural admin request and AI referral both create real handoff cases',async()=>{
+test('natural admin requests and ambiguous questions create real local handoff cases',async()=>{
  const db=new MockStore(),store=asDB(db),item={id:'hf074',jid:'12345678901234@lid',text:'',receivedAt:Date.now()};
  const {defaultHandoff}=await import('../src/commerce.ts');
  await captureIncoming(store,item);await call(db,'chatbot','PUT',{enabled:true,welcome:'Halo',fallback:'Admin akan membantu.',aiEnabled:true});
@@ -763,13 +770,13 @@ test('natural admin request and AI referral both create real handoff cases',asyn
  assert.match(reply??'',/Permintaan admin/);assert.equal(raised,1);
  assert.equal((await call(db,'handoffs')).data.items[0].alerts[0].reason,'manual');
  await salesReply(store,{...item,text:'BOT'});
- const mock=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'chat',query:'',reply:'Silakan hubungi admin untuk bantuan lebih lanjut.'})}]}}]});
+ const mock=async()=>{throw Error('ambiguous message must not reach Gemini')};
  assert.match(await salesReply(store,{...item,text:'Ada hal lain yang mau saya tanyakan'},{GEMINI_API_KEY:'test'},[],undefined,mock,()=>raised++)??'',/Admin akan membantu/);
  assert.equal(raised,2);assert.equal((await call(db,'handoffs')).data.items[0].reason,'fallback');
  // A queued alert gets another dispatch opportunity while the bot is paused.
  assert.match(await salesReply(store,{...item,text:'Halo'},{},[],undefined,fetch,()=>raised++)??'',/Menunggu Admin/);assert.equal(raised,3);
  await salesReply(store,{...item,text:'BOT'});
- const classifier=async()=>Response.json({candidates:[{content:{parts:[{text:JSON.stringify({kind:'handoff',query:''})}]}}]});
+ const classifier=async()=>{throw Error('handoff must be local')};
  assert.match(await salesReply(store,{...item,text:'Saya perlu orang sungguhan'},{GEMINI_API_KEY:'test'},[],undefined,classifier)??'',/Permintaan admin/);
 });
 test('admin test message uses saved number, is rate limited and does not create customer case',async()=>{
@@ -937,4 +944,16 @@ test('identical normalized AI, payment, handoff and FAQ saves do not write again
   const update=await call(db,path,'PUT',changed);assert.equal(update.status,200,path);assert.equal(db.writes,count+1,path);assert.notDeepEqual(update.data,first.data,path);
   assert.deepEqual((await call(db,path)).data,update.data,path);
  }
+});
+
+ test('business backup excludes AI consent and legacy memory; restore discards those rows and disables AI',async()=>{
+ const db=new MockStore(),store=asDB(db);
+ await store.put('ec:ai-consent:lid-test',{version:1,status:'granted',at:Date.now()});await store.put('ec:ai-memory:lid-test',{turns:['synthetic legacy']});
+ await store.put('ec:bot',{enabled:true,aiEnabled:true,aiMemory:true,welcome:'Halo'});
+ const result=await dataManagement(new Request('https://example.test/api/v1/data/backup'),store);const backup=await result.json() as any;
+ assert.equal(result.status,200);assert.equal(backup.rows.some((r:any)=>/ec:ai-consent:|ec:ai-memory:/.test(r[0])),false);
+ const legacy={format:'wa-sales-business',version:1,createdAt:Date.now(),rows:[...backup.rows,['ec:ai-consent:lid-test',{version:1,status:'granted',at:Date.now()}],['ec:ai-memory:lid-test',{turns:['synthetic legacy']}]]};
+ const restore=await dataManagement(new Request('https://example.test/api/v1/data/restore',{method:'POST',body:JSON.stringify({confirm:'RESTORE DATA',backup:legacy})}),store);
+ assert.equal(restore.status,200);assert.equal(await store.get('ec:ai-consent:lid-test'),undefined);assert.equal(await store.get('ec:ai-memory:lid-test'),undefined);
+ const bot=await store.get<any>('ec:bot');assert.equal(bot.enabled,false);assert.equal(bot.aiEnabled,false);assert.equal(bot.aiMemory,false);
 });

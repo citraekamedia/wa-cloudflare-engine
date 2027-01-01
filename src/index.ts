@@ -25,6 +25,7 @@ import {buildCatalogCarousel,buildCatalogCard,buildShoppingButtons,type Carousel
 import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
+import {aiConsentCommand,handleAIConsent} from './ai-privacy.ts';
 import {recoveryDecision,reportedSessionStatus} from './recovery.ts';
 import {connectionBudget,utcReset,durationQuotaError,type ConnectionBudget} from './free-tier.ts';
 import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
@@ -185,6 +186,8 @@ export class WhatsAppSession {
       if(catalogRequest)await this.log('catalog_request_received');
       const stamp=Number(m.messageTimestamp);
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
+      const privacyCommand=aiConsentCommand(item.text);
+      if(privacyCommand==='stop'&&!fresh)await handleAIConsent(this.ctx.storage,customerIdOf(item),'stop',false);
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];let reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
@@ -228,7 +231,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
          }await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
-       if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
+       if(reply&&!privacyCommand&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
       }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
       const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
       if(outcome!=='disabled')await this.log('webhook_'+outcome);
@@ -453,8 +456,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
    const status=await aiStatus(this.ctx.storage,this.env);
    if(!status.configured)return json({error:'Tambahkan GEMINI_API_KEY sebagai Secret Cloudflare',...status},503);
    if(!(await reserveAI(this.ctx.storage)))return json({error:'Batas AI lokal atau cooldown tercapai',...status},429);
-   const bot=connectivity?undefined:await this.ctx.storage.get<Bot>('ec:bot');
-   const result=connectivity?await probeGeminiModel(this.env):await converse('Terima kasih, Kak!',this.env,{storeName:bot?.storeName,assistantName:bot?.assistantName,tone:bot?.aiTone,systemPrompt:bot?.aiSystemPrompt,salesInstructions:bot?.aiSalesInstructions,closingInstructions:bot?.aiClosingInstructions});
+   const result=connectivity?await probeGeminiModel(this.env):await converse('Terima kasih, Kak!',this.env,{});
    if(!result.ok){
     await aiCooldown(this.ctx.storage,result.code);await this.log(event+'_'+result.reason,result.code);
     const details=(result.code?' HTTP '+result.code:'')+('networkKind' in result&&result.networkKind?' '+result.networkKind:'')+(result.elapsedMs!==undefined?' · '+(result.elapsedMs/1000).toFixed(1)+' detik':'');

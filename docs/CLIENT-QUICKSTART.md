@@ -23,3 +23,5 @@ Untuk ZIP draft, gunakan verifier dari master tepercaya dan [panduan distribusi]
 
 ## Kandidat 0.9.9
 Sesudah local build dry-run, `npm run release:final -- --check` memeriksa source committed, keselarasan versi, inventory lisensi dan bundle; hasil lokal bukan persetujuan deploy. Versi kandidat 0.9.9, storage epoch tetap 1. Panduan ini tetap draft sebelum pemeriksaan akun aktual, tanda tangan/izin distribusi, smoke dan observasi 72 jam selesai.
+
+Commercial hardening: [privasi AI Free dan backup terenkripsi](CLIENT-COMMERCIAL-HARDENING.md). Gemini hanya memilih gaya tema sintetis setelah persetujuan per chat; data bisnis tetap lokal. Unduh backup terenkripsi, simpan frasa sandi privat, jangan memasukkan bukti atau data pelanggan ke Git. Final Gate schema 2 tetap NO-GO tanpa otorisasi platform dan review aktual.

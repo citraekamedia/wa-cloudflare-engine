@@ -16,7 +16,7 @@ const manifestName='client-package-manifest.json',defaultRoot=fileURLToPath(new 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const json=b=>JSON.parse(b.toString('utf8')),jsonBytes=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
 const fail=()=>{throw Error('ZIP draft tidak valid atau tidak cocok dengan source yang ditinjau.');};
-const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md'];
+const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md'];
 function validateName(name){
  if(typeof name!=='string'||name.length>240||!(name===manifestName||/^source\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/.test(name))||name.split('/').some(s=>s==='.'||s==='..'||s.endsWith('.')||/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(s)))fail();
 }

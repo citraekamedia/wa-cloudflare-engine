@@ -20,3 +20,6 @@ Catat waktu (WIB/UTC), halaman/aksi, versi dashboard, Version ID/commit bila dik
 4. Setelah tindakan yang disetujui, periksa health, auth, status, uji transaksi sintetis, crypto/storage, komunikasi nomor uji dan 72 jam observasi akun yang tepat. Jangan restore/reset data otomatis. Catat keputusan, bukti dan batasannya.
  
 SOP bukan SLA, izin distribusi, garansi WhatsApp atau jaminan biaya nol.
+
+## Privasi Free dan backup
+Ikuti [Commercial Hardening](CLIENT-COMMERCIAL-HARDENING.md): gunakan PRIVASI AI, SETUJU AI, STOP AI; jangan eskalasi dengan mengirim raw chat, prompt, katalog atau history ke Gemini Free. Simpan backup terenkripsi dan passphrase terpisah, periksa hanya data uji secara terisolasi. Jangan meminta password/backup pelanggan melalui chat.
