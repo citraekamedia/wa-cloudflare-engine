@@ -386,6 +386,18 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    return choice.method==='delivery'?'📦 Alamat diterima. Admin perlu memeriksa ongkir. Ketik CHECKOUT untuk melihat status.':'📦 Alamat diterima. Ongkir dibayar saat barang diterima dan tidak perlu dikonfirmasi sekarang. Ketik CHECKOUT untuk melanjutkan.';
   });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
  }
+ // A customer may send an address as free text after checkout asks for it.
+ // Keep this in the checkout flow: do not pass a phone/address payload to AI fallback
+ // or open an unrelated human handoff just because the ALAMAT prefix was omitted.
+ if(/(?:\\+?62|0)8[0-9\\s-]{7,}/.test(item.text)&&direct){
+  const waiting=await db.transaction(async tx=>{
+   const context=await shippingContext(tx,id,cfg);
+   const choice=await tx.get<{method:FulfillmentMethod;basis:string}>(key('fulfillment',id));
+   const shipping=await tx.get<ShippingRequest>(key('shipping',id));
+   return context.required&&!!choice&&choice.basis===shippingBasis(context.basis)&&['delivery','cod'].includes(choice.method)&&(!shipping||shipping.basis!==shippingBasis(context.basis));
+  });
+  if(waiting)return '📦 Alamat belum lengkap. Mohon kirim dengan format:\\n*ALAMAT nama | nomor WA | alamat jalan/nomor rumah | kecamatan | kota/kabupaten | provinsi | kode pos*\\n\\nContoh: ALAMAT Eko | 085xxxxxxxxx | Jl. Pandan No. 20 | Peuniti | Banda Aceh | Aceh | 23241';
+ }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
  if(input==='kosongkan keranjang'&&direct)return 'Kosongkan semua produk? Ketik KONFIRMASI KOSONGKAN KERANJANG untuk melanjutkan.';
