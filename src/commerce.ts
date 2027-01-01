@@ -1,3 +1,4 @@
+import {requiresShipping,acceptedShipping,shippingTotal, type ShippingRequest, type ShippingBasis} from './shipping.ts';
 import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
@@ -26,7 +27,7 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry';
@@ -407,6 +408,13 @@ export async function cartQuote(tx:DurableObjectTransaction,customerId:string,cf
  }
  return {items:lines,total};
 }
+export async function shippingContext(tx:DurableObjectTransaction,customerId:string,cfg:BusinessSettings){
+ const cart=await readShoppingCart(tx,customerId,cfg);
+ const actual=await cartQuote(tx,customerId,cfg);
+ const products=await Promise.all(actual.items.map(line=>tx.get<Product>(key('product',line.productId))));
+ const basis:ShippingBasis={items:actual.items,cartUpdatedAt:cart!.updatedAt,moduleRevision:cfg.revision};
+ return {actual,basis,required:requiresShipping(products.map(p=>p?.module))};
+}
 export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
  return db.transaction(async tx=>{
   const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan checkout.');
@@ -418,6 +426,7 @@ export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmT
    const quote=await tx.get<Quote>(catalogKey('quote',customerId,cartModule(cfg)));
    if(!quote||!correctRevision(quote,cfg)||quote.token!==confirmToken||quote.expiresAt<Date.now()||quote.total!==actual.total||JSON.stringify(quote.items)!==JSON.stringify(actual.items))return fail(409,'Quote expired or cart/price changed');
   }
+  if((await shippingContext(tx,customerId,cfg)).required)return fail(409,'Produk fisik memerlukan konfirmasi ongkir melalui checkout invoice.');
   const order=await persistOrder(tx,customerId,actual,undefined,cfg);
   await tx.put(ik,order.id);if(confirmToken)await openHandoff(tx,customerId,'order',order);return order;
  });
@@ -441,7 +450,7 @@ export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:st
  const o=id?await tx.get<Order>(key('order',id)):undefined;return o?.customerId===customerId&&o.invoice?o:undefined;
 }
 // One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
-export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string){
+export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string){
  const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan invoice.');
  const active=await latestInvoice(tx,customerId);
  if(active?.status==='pending')return active;
@@ -459,7 +468,14 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  await tx.put(sequenceKey,next);
  const expiry=payment.expiryHours;
  const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
- const order=await persistOrder(tx,customerId,actual,invoice,cfg);
+ const context=await shippingContext(tx,customerId,cfg);
+ let shipping:ReturnType<typeof acceptedShipping>|undefined;
+ if(context.required){
+  if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
+  shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+ }
+ const order=await persistOrder(tx,customerId,{...actual,total:shippingTotal(actual.total,shipping?.fee??0)},invoice,cfg);
+ if(shipping){order.shipping=shipping;await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));}
  if(invoice.expiresAt)await tx.put('wa-recovery:expiry-enabled',true);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
