@@ -3,7 +3,7 @@ import {MODULES,getBusiness,isDirectModule,visibleProduct,visibleProductPage,che
 import {followCommand} from './followup.ts';
 import {type Customer,crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {newShippingRequest,shippingBasis,shippingTotal,type ShippingRequest} from './shipping.ts';
-import {shippingContext,readShoppingCart,saveInquiry,canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
+import {openHandoff,shippingContext,readShoppingCart,saveInquiry,canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
 import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
 import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
 import {parseCatalogAction} from './catalog-action.ts';
@@ -369,16 +369,17 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  if(addressCommand&&direct){
   const fields=addressCommand[1].split('|').map(s=>s.trim());
   if(fields.length!==7)return 'Format: ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos';
-  try{return await db.transaction(async tx=>{
+  try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
    const context=await shippingContext(tx,id,cfg);
    if(!context.required)return 'Pesanan ini tidak memerlukan alamat pengiriman.';
    const [recipient,phone,address,district,city,province,postalCode]=fields;
    const request=newShippingRequest(id,{recipient,phone,address,district,city,province,postalCode},context.basis);
    await tx.put(key('shipping',id),request);
+   await openHandoff(tx,id,'shipping',undefined,undefined,request.id);
    await tx.delete(catalogKey('quote',id,cartModule(cfg)));
    return '📦 Alamat diterima. Admin perlu memeriksa ongkir. Ketik CHECKOUT untuk melihat status.';
-  })}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
+  });if(result.startsWith('📦 Alamat diterima'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
