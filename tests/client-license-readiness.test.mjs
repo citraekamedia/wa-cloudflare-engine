@@ -31,3 +31,18 @@ test('bundle metafile resolves nested lock locations, excludes zero-byte inputs,
  const result=mapBundleInputs(map,lock,root);assert.equal(result.positiveInputs,6);assert.equal(result.projectInputs,1);assert.equal(result.virtualInputs,1);assert.equal(result.unmappedInputs,1);assert.equal(result.unmappedInputHints[0].hint,'else.js');assert.equal(result.unmappedInputHints[0].kind,'outside-root');assert.match(result.unmappedInputHints[0].inputIdSha256,/^[0-9a-f]{64}$/);assert.deepEqual(result.lgplObserved,['node_modules/@img/sharp-libvips-linux-x64']);assert.deepEqual(result.devObserved,['node_modules/miniflare/node_modules/@cloudflare/workers-types']);assert.ok(!result.observedNpmInputs.some(e=>e.path==='node_modules/wrangler'));
  const renamed=structuredClone(map);renamed.outputs['dist/other.js']=renamed.outputs['dist/index.js'];delete renamed.outputs['dist/index.js'];assert.throws(()=>mapBundleInputs(renamed,lock,root));
 });
+
+test('exact Wrangler virtual names match Stage 9 hashes and cannot be generalized to other inputs',()=>{
+ const lock=JSON.parse(read('package-lock.json')),root='/tmp/synthetic-wa-stage10';
+ const ids=['node-built-in-modules:child_process','node-built-in-modules:fs'];
+ const meta={inputs:{[ids[0]]:{imports:[{path:'child_process',kind:'import-statement',external:true}]},[ids[1]]:{imports:[{path:'fs',kind:'import-statement',external:true}]},'src/index.ts':{imports:ids.map(path=>({path,kind:'require-call'}))}},outputs:{'dist/index.js':{bytes:500,inputs:{'node_modules/baileys-core/dist/index.js':{bytesInOutput:100},[ids[0]]:{bytesInOutput:181},[ids[1]]:{bytesInOutput:150},'node-built-in-modules:net':{bytesInOutput:1}}}}};
+ const r=mapBundleInputs(meta,lock,root);assert.equal(r.reviewedWranglerInputs.length,2);assert.ok(r.reviewedWranglerInputs.every(x=>x.graphObserved));assert.equal(r.unmappedInputs,1);
+ assert.deepEqual(r.reviewedWranglerInputs.map(x=>x.bytesInOutput),[181,150]);
+ lock.packages['node_modules/wrangler'].version='4.177.1';assert.equal(mapBundleInputs(meta,lock,root).unmappedInputs,3);
+});
+test('WASM structural inventory validates format without instantiating a module',async()=>{
+ const {inspectWasmStructure}=await import('../scripts/client-bundle-evidence.mjs');
+ const wasm=Buffer.from([0,97,115,109,1,0,0,0,0,4,1,120,1,2]);
+ const r=inspectWasmStructure(wasm);assert.equal(r.sections.length,1);assert.equal(r.sections[0].customName,'x');assert.equal(r.importCount,0);assert.equal(r.instantiated,false);assert.equal(r.embeddedComponentsComplete,false);
+ for(const bytes of [Buffer.from([0,97,115,109,1,0,0,0,0,99]),Buffer.from([0,97,115,109,1,0,0,0,1,1,255]),Buffer.from('bad')])assert.throws(()=>inspectWasmStructure(bytes));
+});

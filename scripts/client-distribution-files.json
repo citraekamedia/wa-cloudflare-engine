@@ -50,6 +50,7 @@
   "package.json",
   "scripts/client-account.mjs",
   "scripts/client-archive.mjs",
+  "scripts/client-bundle-evidence.mjs",
   "scripts/client-commercial-release.mjs",
   "scripts/client-distribution-files.json",
   "scripts/client-license-inventory.mjs",
