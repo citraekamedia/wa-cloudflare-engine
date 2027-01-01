@@ -54,7 +54,7 @@ test('actual notice collection records optional omissions, legal byte hashes, mi
  const report=collectNotices(root,lock);assert.equal(report.summary.missingRequired,0);assert.ok(report.summary.notInstalledOptional>0);
  const e=report.entries.find(e=>e.status==='installed');assert.ok(e.files[0].base64);assert.equal(e.files[0].sha256,sha256(Buffer.from(e.files[0].base64,'base64')));
  const forged=structuredClone(report);forged.entries.find(e=>e.files.length).files[0].base64='AAAA';assert.throws(()=>verifyNoticeReport(jsonBytes(forged),lock));
- const missing=inv.entries.find(e=>!e.optional);rmSync(join(root,missing.path,'LICENSE'));const report2=collectNotices(root,lock);assert.ok(report2.summary.missingLegalText>0);
+ const missing=inv.entries.find(e=>!e.optional);rmSync(join(root,missing.path,'LICENSE'));const report2=collectNotices(root,lock);assert.ok(report2.summary.missingLegalText>0);assert.ok(verifyNoticeReport(jsonBytes(report2),lock).gaps.missingLegalText.includes(missing.path));
  const file=join(root,missing.path,'LICENSE');symlinkSync(join(root,'package-lock.json'),file);assert.throws(()=>collectNotices(root,lock));rmSync(file);
  const parent=tmp(t),out=join(parent,'review.json');runNotices(['--collect',out],root,()=>{});assert.equal(runNotices(['--verify',out],root,()=>{}).missingRequired,0);assert.throws(()=>runNotices(['--collect',out],root,()=>{}));
  assert.throws(()=>runNotices(['--collect',join(root,'unsafe.json')],root,()=>{}));

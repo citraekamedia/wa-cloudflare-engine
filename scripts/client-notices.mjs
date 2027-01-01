@@ -84,7 +84,9 @@ export function verifyNoticeReport(bytes,lockBytes){
   }
  });
  if(!isDeepStrictEqual(r.summary,summary(r.entries)))fail();
- return {noticeReportSha256:sha256(bytes),...r.summary,commercialClearance:false};
+ // Safe lockfile identifiers only; never log actual text bytes or local paths.
+ const gaps={missingLegalText:r.entries.filter(e=>e.status==='installed'&&!e.files.length).map(e=>e.path),metadataMismatch:r.entries.filter(e=>e.status==='installed'&&e.installedLicense!==e.declaredLicense).map(e=>e.path),missingRequired:r.entries.filter(e=>e.status==='missing-required').map(e=>e.path)};
+ return {noticeReportSha256:sha256(bytes),...r.summary,gaps,commercialClearance:false};
 }
 export function runNotices(args,root=defaultRoot,out=console.log){
  const lock=readRegularFile(resolve(root,'package-lock.json'),MAX_FILE);
