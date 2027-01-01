@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
       - run: npm run test:runtime
       - run: npm run release:gate -- --build-check
+      - run: npm run release:final -- --check
       - name: Verify full isolated dedicated clean install (master only)
         shell: bash
         run: |
@@ -53,6 +54,13 @@ jobs:
           node scripts/client-archive.mjs --create "$tmp/client" "$tmp/client-review.zip"
           digest="$(sha256sum "$tmp/client-review.zip" | cut -d ' ' -f1)"
           node scripts/client-archive.mjs --verify "$tmp/client-review.zip" "$digest"
+          node scripts/final-release-gate.mjs --template "$tmp/client-review.zip" "$digest" > "$tmp/final-evidence.json"
+          if node scripts/final-release-gate.mjs --review "$tmp/client-review.zip" "$digest" "$tmp/final-evidence.json"; then
+            echo "ERROR: missing final evidence unexpectedly passed"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: final candidate gate remains NO-GO without actual evidence."
           unzip -tq "$tmp/client-review.zip"
           node scripts/client-archive.mjs --extract "$tmp/client-review.zip" "$tmp/extracted" "$digest"
           node scripts/client-package-verify.mjs "$tmp/extracted"
@@ -83,4 +91,5 @@ jobs:
           npm run build
           npm run test:runtime
           npm run release:gate -- --build-check
+          npm run release:final -- --check
           echo "PASS: isolated dedicated full clean install, no deploy."

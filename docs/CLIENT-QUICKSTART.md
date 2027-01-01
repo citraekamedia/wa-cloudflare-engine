@@ -20,3 +20,6 @@ Setelah membuat commit awal source dedicated, jalankan `npm run client:account -
 
 ## Paket ZIP dan panduan pelanggan
 Untuk ZIP draft, gunakan verifier dari master tepercaya dan [panduan distribusi](CLIENT-DISTRIBUTION.md). Verifikasi SHA-256 sebelum ekstraksi, jangan jalankan source yang belum dipercaya. [Panduan pengguna](CLIENT-USER-GUIDE.md), [SOP dukungan](CLIENT-SUPPORT-SOP.md) dan [checklist serah terima](CLIENT-HANDOVER.md) tersedia. Inventaris metadata lisensi wajib diperiksa tetapi bukan izin komersial. ZIP belum dipublikasikan atau disetujui sebagai rilis.
+
+## Kandidat 0.9.9
+Sesudah local build dry-run, `npm run release:final -- --check` memeriksa source committed, keselarasan versi, inventory lisensi dan bundle; hasil lokal bukan persetujuan deploy. Versi kandidat 0.9.9, storage epoch tetap 1. Panduan ini tetap draft sebelum pemeriksaan akun aktual, tanda tangan/izin distribusi, smoke dan observasi 72 jam selesai.

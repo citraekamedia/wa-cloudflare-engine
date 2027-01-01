@@ -16,7 +16,7 @@ const manifestName='client-package-manifest.json',defaultRoot=fileURLToPath(new 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const json=b=>JSON.parse(b.toString('utf8')),jsonBytes=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
 const fail=()=>{throw Error('ZIP draft tidak valid atau tidak cocok dengan source yang ditinjau.');};
-const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md'];
+const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md'];
 function validateName(name){
  if(typeof name!=='string'||name.length>240||!(name===manifestName||/^source\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/.test(name))||name.split('/').some(s=>s==='.'||s==='..'||s.endsWith('.')||/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(s)))fail();
 }
@@ -122,6 +122,15 @@ export function createClientArchive(draft,destination,root=defaultRoot){
  return {...published.result,status:'zip-draft-written-review-only',sourceMatchedMaster:true};
 }
 export function verifyClientArchive(path,expected){return packageFromBytes(readArchive(path),expected).result}
+// Verify a candidate ZIP against the exact current master HEAD without writing anything.
+export function matchClientArchiveToMaster(path,expected,root=defaultRoot){
+ root=masterRoot(root);
+ if(typeof expected!=='string')fail();
+ const pkg=packageFromBytes(readArchive(path),expected),c=json(pkg.files.get('wrangler.jsonc'));
+ const original=prepareClientPackage({slug:c.name.slice('wa-client-'.length),branding:{name:c.vars.BRAND_NAME,owner:c.vars.BRAND_OWNER,mark:c.vars.BRAND_MARK}},root);
+ if(!isDeepStrictEqual(original.manifest,pkg.manifest))fail();
+ return {...pkg.result,sourceMatchedMaster:true,masterInventoryDigest:pkg.manifest.masterInventoryDigest,storageEpoch:pkg.manifest.storageEpoch};
+}
 export function extractClientArchive(path,destination,expected,root=defaultRoot){
  root=masterRoot(root);
  if(typeof expected!=='string'||!isAbsolute(destination))fail();

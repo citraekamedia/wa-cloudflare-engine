@@ -1,5 +1,6 @@
 // Read-only structural and integrity check of a fresh local client draft.
 // A self-consistent manifest is not a publisher signature; trust/review is still manual.
+import {STORAGE_EPOCH} from '../src/version.ts';
 import {createHash} from 'node:crypto';
 import {lstatSync,realpathSync,readdirSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -22,7 +23,7 @@ function regular(path,max){
 const json=b=>JSON.parse(b.toString('utf8'));
 export function validatePackageManifest(manifest){
  const fields=['schema','type','sourceCommit','masterInventoryDigest','workerName','sourceVersion','storageEpoch','files','inventoryDigest','omittedMasterDocs','sourceHistoryIncluded','untrackedFilesIncluded','reviewRequired','canDeploy','canPublish'];
- if(!keys(manifest,fields)||manifest.schema!==1||manifest.type!=='dedicated-client-review'||typeof manifest.sourceCommit!=='string'||! /^[a-f0-9]{40}$/.test(manifest.sourceCommit)||/^0+$/.test(manifest.sourceCommit)||!digest(manifest.masterInventoryDigest)||!digest(manifest.inventoryDigest)||manifest.storageEpoch!==1||manifest.sourceHistoryIncluded!==false||manifest.untrackedFilesIncluded!==false||manifest.reviewRequired!==true||manifest.canDeploy!==false||manifest.canPublish!==false||!Array.isArray(manifest.files)||manifest.files.length>1000)fail();
+ if(!keys(manifest,fields)||manifest.schema!==1||manifest.type!=='dedicated-client-review'||typeof manifest.sourceCommit!=='string'||! /^[a-f0-9]{40}$/.test(manifest.sourceCommit)||/^0+$/.test(manifest.sourceCommit)||!digest(manifest.masterInventoryDigest)||!digest(manifest.inventoryDigest)||manifest.storageEpoch!==STORAGE_EPOCH||manifest.sourceHistoryIncluded!==false||manifest.untrackedFilesIncluded!==false||manifest.reviewRequired!==true||manifest.canDeploy!==false||manifest.canPublish!==false||!Array.isArray(manifest.files)||manifest.files.length>1000)fail();
  if(!Array.isArray(manifest.omittedMasterDocs)||!isDeepStrictEqual(manifest.omittedMasterDocs,[...new Set(manifest.omittedMasterDocs)].sort())||manifest.omittedMasterDocs.some(p=>!masterDocs.has(p)))fail();
  const paths=manifest.files.map(item=>{
   if(!keys(item,['path','bytes','sha256'])||!Number.isSafeInteger(item.bytes)||item.bytes<0||item.bytes>16*1024*1024||!digest(item.sha256))fail();

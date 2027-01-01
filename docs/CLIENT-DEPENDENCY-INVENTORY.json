@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "lockfile-license-metadata-review",
   "product": "wa-cloudflare-engine",
-  "sourceVersion": "0.9.8",
+  "sourceVersion": "0.9.9",
   "rootLicense": "UNLICENSED",
   "entryCount": 201,
   "licenseCounts": {

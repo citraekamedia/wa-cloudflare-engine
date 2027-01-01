@@ -1,3 +1,4 @@
+import {ENGINE_VERSION} from './version.ts';
 import {brandingFromEnv} from './branding.ts';
 import {systemDiagnostics} from './system-diagnostics.ts';
 import {secureResponse,validBearer} from './request-security.ts';
@@ -39,7 +40,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
-  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
+  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:ENGINE_VERSION,experimental:true}));
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
   if(typeof env.API_TOKEN!=='string'||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
@@ -433,7 +434,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=reportedSessionStatus({status:this.status,enabled:!!enabled,hasSocket:!!this.socket,transportOpen:!!this.socket?.ws.isOpen,resetPending:!!resetPending,loginRequired,retryAt,now:Date.now()});
-  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.8',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:status==='online'?this.connectedSince??null:null,uptimeSeconds:status==='online'&&this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
+  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:ENGINE_VERSION,status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:status==='online'?this.connectedSince??null:null,uptimeSeconds:status==='online'&&this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  // Historical test-invoice cleanup is retired in the release candidate.

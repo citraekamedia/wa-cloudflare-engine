@@ -1,4 +1,6 @@
-# Master template dedicated per klien — v0.9.8 RC
+# Master template dedicated per klien — histori dan kandidat v0.9.9
+
+Status terkini: v0.9.9 kandidat NO-GO; lihat bagian tahap 6 di akhir dokumen. Rancangan awal v0.9.8 di bawah ini bersifat historis.
 Status: rancangan dan preflight lokal, belum release atau provisioning. One-client/one-account; bukan SaaS, multi-tenant, atau sistem lisensi.
 
 ## Isolasi wajib
@@ -112,3 +114,6 @@ Validator `client:account -- --template` dan `--review` memakai evidence operato
 
 ## v0.9.9 tahap 5 — paket ZIP dan dokumentasi distribusi
 Dari master tepercaya, `client:archive -- --create <absolute-draft> <absolute-new-zip>` membuat ZIP32 STORE deterministik lokal dari draft yang benar-benar cocok dengan HEAD master terbaru. `--verify <absolute-zip> [sha256]` memeriksa struktur canonical dan manifest serta inventory license; `--extract <absolute-zip> <absolute-new-folder> <sha256>` membutuhkan digest terpercaya dan hanya menulis folder baru setelah verifikasi. Tidak menerima format ZIP eksternal, kompresi atau signature claim. Manifests/tanda hash adalah integritas, bukan identitas penerbit. Tidak dipublikasikan atau didistribusikan. Panduan [distribusi](CLIENT-DISTRIBUTION.md), pelanggan, support SOP dan handover ditambahkan. `client:licenses -- --check` membandingkan lockfile dengan inventaris metadata license, termasuk flag LGPL/unknown; review perizinan dan notices manual belum selesai. CI membuat arsip sintetis, verifikasi roundtrip, cek format ZIP dengan unzip, lalu full clean install terisolasi. Runtime 0.9.8 tetap; tidak ada deploy, merge, resource baru atau perubahan produksi.
+
+## v0.9.9 tahap 6 — final gate kandidat
+Version root lock/paket, HTTP health/status dan dashboard sekarang 0.9.9 dalam branch kandidat; produksi sebelumnya 0.9.8 tidak berubah. Storage epoch 1, baseline Wrangler/SESSION dan migration tidak berubah. `release:final -- --check` audit teknis lokal + `--template <zip> <sha256>` dan `--review <zip> <sha256> <private-evidence>` untuk bukti tepat commit/digest, akun/test Version ID, CI/Workers Builds, signature, lisensi, smoke, observasi minimal 72 jam, recovery dan persetujuan. Tidak pernah membuka aksi merge/tag/deploy/publish/reset/rollback. Lihat [CLIENT-FINAL-REVIEW](CLIENT-FINAL-REVIEW.md). Status NO-GO selama bukti eksternal belum lengkap. Paket hanya kandidat draft; jangan jual atau deploy hingga review dan izin terpisah.

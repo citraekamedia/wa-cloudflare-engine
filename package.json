@@ -1,6 +1,6 @@
 {
   "name": "wa-cloudflare-engine",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "description": "WA Chatbot AI Sales Assistant - WhatsApp sales and customer service automation",
   "scripts": {
     "patch": "node scripts/patch.mjs",
@@ -22,7 +22,8 @@
     "client:onboard": "node scripts/client-onboard.mjs",
     "client:account": "node scripts/client-account.mjs",
     "client:archive": "node scripts/client-archive.mjs",
-    "client:licenses": "node scripts/client-license-inventory.mjs"
+    "client:licenses": "node scripts/client-license-inventory.mjs",
+    "release:final": "node scripts/final-release-gate.mjs"
   },
   "keywords": [],
   "author": "",

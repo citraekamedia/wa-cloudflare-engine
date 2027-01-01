@@ -1,6 +1,8 @@
 // Read-only HTTP readiness: never call probe, send, start, stop, reset,
 // backup/restore or webhook. No body content or secrets are printed.
 import assert from 'node:assert/strict';
+import {ENGINE_VERSION} from '../src/version.ts';
+const AUTH_REVIEWED_VERSIONS=new Set(['0.9.8',ENGINE_VERSION]);
 import {pathToFileURL} from 'node:url';
 export function smokeOrigin(input){
  let u;try{u=new URL(input)}catch{throw Error('WA_ENGINE_URL tidak valid.')}
@@ -13,7 +15,7 @@ export async function readOnlySmoke({base,token,expectedVersion,mode='full',fetc
  if(mode!=='public'&&(typeof token!=='string'||token.length<32))throw Error('Set WA_ENGINE_TOKEN minimal 32 karakter.');
  if(expectedVersion!==undefined&&!/^\d+\.\d+\.\d+$/.test(expectedVersion))throw Error('Versi target tidak valid.');
  // Public/auth modes terminate at Worker-level routes; they never request
- // the SESSION Durable Object on the reviewed v0.9.8 backend. Auth mode
+ // the SESSION Durable Object on reviewed 0.9.8 and candidate backends. Auth mode
  // checks that version before sending a token; older versions may forward
  // unknown authenticated paths to SESSION. Full retains v0.9.7 compatibility.
  const paths=mode==='public'?[['/health',false,200],['/__internal/watchdog',false,404]]:
@@ -25,7 +27,7 @@ export async function readOnlySmoke({base,token,expectedVersion,mode='full',fetc
   assert.equal(r.headers.get('cache-control'),'no-store',path);
   if(path==='/health'||path==='/status'&&auth||path==='/api/v1/auth/check'&&auth){
    const data=await r.json();
-   if(path==='/health'){assert.equal(data.ok,true);assert.match(data.version??'',/^\d+\.\d+\.\d+$/,'health version format');if(expectedVersion)assert.equal(data.version,expectedVersion,'health version');if(mode==='auth')assert.equal(data.version,'0.9.8','auth-only requires reviewed backend 0.9.8');log('Worker version '+data.version)}
+   if(path==='/health'){assert.equal(data.ok,true);assert.match(data.version??'',/^\d+\.\d+\.\d+$/,'health version format');if(expectedVersion)assert.equal(data.version,expectedVersion,'health version');if(mode==='auth')assert.ok(AUTH_REVIEWED_VERSIONS.has(data.version),'auth-only requires reviewed backend');log('Worker version '+data.version)}
    else if(path==='/api/v1/auth/check'){assert.equal(data.authenticated,true,'auth check')}
    else{assert.equal(typeof data.status,'string');if(expectedVersion)assert.equal(data.backendVersion,expectedVersion,'backend version')}
   }else await r.body?.cancel();

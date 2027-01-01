@@ -1,0 +1,24 @@
+# Final review — kandidat 0.9.9, NO-GO sampai bukti eksternal lengkap
+Local-only; tidak ada merge, tag, publish, deploy, reset sesi, restore data atau upgrade plan. Nomor 0.9.9 adalah kandidat di Draft PR, bukan versi aktif. Storage epoch tetap 1; tidak ada migrasi/binding baru. Pengujian sintetis tidak membuktikan sesi lama kompatibel pada Cloudflare/WhatsApp sungguhan. Jangan jalankan terhadap produksi.
+ 
+## Cek teknis
+Dari checkout bersih, Node 24.24.0, jalankan npm ci --ignore-scripts, npm audit --audit-level=high, npm run client:licenses -- --check, npm test, npm run typecheck, npm run build (dry-run), npm run test:runtime, npm run release:gate -- --build-check dan npm run release:final -- --check. Cek terakhir mencocokkan seluruh inventory tracked dengan blob commit, versi runtime/paket/lock, baseline master/dedicated, placeholder kosong, dokumen wajib, inventory lisensi dan budget gzip lokal. Exit 0 artinya pemeriksaan lokal lulus, bukan rilis disetujui. Tidak menggantikan hasil CI atau bukti Worker Builds sebenarnya.
+ 
+## Final evidence (operator master tepercaya)
+Buat ZIP draft dari commit kandidat yang sama sesuai [distribusi](CLIENT-DISTRIBUTION.md). Gunakan `npm run release:final --silent -- --template /path/to/client-review.zip <sha256>`; simpan keluaran JSON privat di luar repo. Tool mencocokkan ZIP dengan HEAD master yang sama, bukan hanya hash manifest yang bisa dihitung ulang. Isi template berdasarkan bukti yang benar; null/unknown berarti pending. Semua waktu UTC ISO lengkap (YYYY-MM-DDTHH:mm:ss.sssZ). Jangan sertakan token, data pelanggan, nomor WA, account ID, backup atau signature private key. Digest bukti adalah SHA-256 dokumen privat yang disimpan dan ditinjau terpisah, bukan attestation atau tanda tangan.
+ 
+- candidate: tidak boleh diubah; versi, storage epoch, master commit/inventory, Worker, ZIP hash dan inventory dedicated.
+- ci: candidateCommit tetap, pushRunId dan prRunId yang berbeda (string angka), success hanya setelah log CI kandidat yang tepat dan PR review terbukti; cleanInstall dan securityReview setelah pemeriksaan.
+- artifactTrust: verifikasi signature Ed25519 menggunakan public key dari jalur tepercaya (client:release yang sudah tersedia, atau review signature terpisah), kaitkan dengan ZIP yang tepat, catat fingerprint SPKI SHA-256 dan digest bukti. Tidak membuat signature/key produksi dengan gate ini.
+- testDeployment: Worker yang sama dengan ZIP, testCommit commit repository dedicated baru (berbeda dari master), inventoryDigest harus sama dengan paket, version 0.9.9, Version ID UUID, Workers Builds success yang asli, isolated benar-benar akun/nomor uji berizin. Jangan menyiapkan deployment uji tanpa izin terpisah.
+- account: verifikasi aktual Free, headroom kuota dan bukti review akun dedicated privat; observedAt maksimal 6 jam pada hari UTC yang sama. Tidak menyimpulkan Free dari dry-run atau data sintetis.
+- licenses: hak pemilik, notices dan review dependency (termasuk LGPL/WASM/optional, source yang benar-benar didistribusikan); digest persetujuan privat. UNLICENSED dan metadata lock bukan clearance; jangan publish/menjual tanpa persetujuan.
+- smoke: Version ID yang sama, waktu uji, kesehatan/auth, crypto/storage, WhatsApp connect, kirim/terima dan reconnect. Tes nomor uji sendiri, bukan nomor pelanggan; jangan reset sesi aktif.
+- observation: Version ID yang sama, start setelah smoke, end minimal 72 jam penuh, end bukan masa depan dan maksimal 24 jam sebelum review, bukti observasi lengkap, kuota terjaga dan tanpa error kritis yang belum ditangani. Jangan mengubah tanggal agar lulus; restart observasi bila versi berubah.
+- recovery: backup privat terverifikasi (digest, bukan isi), mode previous-version dengan rollback Version ID/commit berbeda yang benar-benar sebelumnya aktif, atau fresh-install-no-prior bila memang instalasi baru (dua field rollback null, rencana pemulihan tetap ditinjau, bukan hapus resource). Restore data terpisah; tidak otomatis reset sesi.
+- approval: persetujuan maintainer dan pemilik akun, digest dokumen privat; reportedAt maksimal 24 jam.
+ 
+Jalankan `npm run release:final -- --review /path/to/client-review.zip <sha256> /path/to/private-evidence.json`. Exit 1 jika format/source salah, 2 jika NO-GO, 0 jika laporan operator lengkap dan siap ditinjau manual. Bahkan semua lengkap **canMerge/canTag/canDeploy/canPublish/canRollback/canResetSession selalu false**. Tool bukan verifikasi remote/signature/izin legal, tidak mengotentikasi klaim, tidak membuka jalur tindakan. Bukti harus ditinjau independen dan persetujuan tindakan terpisah.
+ 
+## Saat kandidat diblokir
+Tahan rilis. Ambil log asli Workers Builds, periksa akun/kuota, dependency/notice dan bukti live yang kurang. Jangan retry produksi atau force update di luar keputusan operator. [SOP dukungan](CLIENT-SUPPORT-SOP.md) dan [handover](CLIENT-HANDOVER.md) menjelaskan batasan. Update Center tetap simulasi.

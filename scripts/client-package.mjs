@@ -1,5 +1,6 @@
 // Local-only reviewed source snapshot for a dedicated client's clean install.
 // No network, Git writes, provisioning, publishing, zip, deploy, or production data.
+import {STORAGE_EPOCH} from '../src/version.ts';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,realpathSync,writeFileSync} from 'node:fs';
@@ -42,7 +43,7 @@ export function prepareClientPackage({slug,branding},root=fileURLToPath(new URL(
  const sorted=[...files.keys()].sort();files.set('scripts/client-distribution-files.json',jsonBytes(sorted));
  const inventory=sorted.map(path=>({path,bytes:files.get(path).length,sha256:hash(files.get(path))}));
  const manifest={schema:1,type:'dedicated-client-review',sourceCommit:review.commit,masterInventoryDigest:review.inventoryDigest,
-  workerName:config.name,sourceVersion:json(source.get('package.json')).version,storageEpoch:1,files:inventory,inventoryDigest:hash(JSON.stringify(inventory)),
+  workerName:config.name,sourceVersion:json(source.get('package.json')).version,storageEpoch:STORAGE_EPOCH,files:inventory,inventoryDigest:hash(JSON.stringify(inventory)),
   omittedMasterDocs:[...source.keys()].filter(p=>masterDocs.has(p)).sort(),sourceHistoryIncluded:false,untrackedFilesIncluded:false,reviewRequired:true,canDeploy:false,canPublish:false};
  return {root,files,manifest};
 }
