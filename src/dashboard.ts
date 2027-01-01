@@ -633,6 +633,23 @@ async function loadInvoices(append=false){
   if(order.invoice.expiredAt)state.textContent='Kedaluwarsa otomatis · '+new Date(order.invoice.expiredAt).toLocaleString('id-ID')+(order.invoice.claimedAt?' · Pelanggan melaporkan pembayaran: periksa mutasi / refund manual':'');else if(order.status==='pending'&&order.invoice.claimedAt)state.textContent='Pelanggan melaporkan sudah bayar · '+new Date(order.invoice.claimedAt).toLocaleString('id-ID')+' · Periksa mutasi';
   accounts.textContent=order.invoice.payment.methods.map(m=>m.provider+' · '+m.number+' · '+m.holder).join(' | ');
   article.className='invoice-row';article.dataset.status=order.status;article.dataset.search=[order.invoice.code,order.customerId,lines.textContent].join(' ').toLowerCase();const identity=document.createElement('div'),amount=document.createElement('div'),price=document.createElement('strong'),controls=document.createElement('div'),details=document.createElement('details'),summary=document.createElement('summary'),accountTitle=document.createElement('strong');identity.className='invoice-identity';meta.className='muted';lines.className='invoice-lines';identity.append(heading,meta,lines);amount.className='invoice-amount';price.textContent='Rp'+order.total.toLocaleString('id-ID');state.className='invoice-state invoice-'+order.status;amount.append(price,state);controls.className='invoice-controls';actions.className='actions';controls.append(actions);details.className='invoice-details';summary.textContent='Detail invoice & notifikasi WA';accountTitle.textContent='Rekening pembayaran';details.append(summary,accountTitle,accounts);article.append(identity,amount,controls,details);
+  if(order.shipping){
+   const shipping=document.createElement('p');shipping.textContent='🚚 '+order.shipping.courier+' · Ongkir Rp'+order.shipping.fee.toLocaleString('id-ID');details.append(shipping);
+   const address=document.createElement('p'),a=order.shipping.address;address.textContent=[a.recipient,a.phone,a.address,a.district,a.city,a.province,a.postalCode].join(' · ');details.append(address);
+   if(order.tracking){const tracking=document.createElement('p');tracking.textContent='Resi: '+order.tracking.courier+' · '+order.tracking.number;details.append(tracking);}
+   if(['confirmed','processing'].includes(order.status)){
+    const courier=document.createElement('input'),number=document.createElement('input'),save=document.createElement('button'),result=document.createElement('p');
+    courier.placeholder='Ekspedisi';courier.value=order.tracking?.courier||order.shipping.courier;courier.setAttribute('aria-label','Ekspedisi pengiriman');
+    number.placeholder='Nomor resi';number.value=order.tracking?.number||'';number.setAttribute('aria-label','Nomor resi');save.type='button';save.textContent='💾 Simpan Resi';result.setAttribute('role','status');
+    save.addEventListener('click',async()=>{if(!active||g!==generation)return;if(!courier.value.trim()||!number.value.trim()){result.textContent='Isi ekspedisi dan nomor resi.';return;}save.disabled=true;try{await data('/api/v1/shipping/'+encodeURIComponent(order.id)+'/tracking','PUT',{courier:courier.value,number:number.value});if(active&&g===generation)await loadInvoices();}catch(e){if(active&&g===generation)result.textContent=e.message;}finally{save.disabled=false;}});
+    details.append(courier,number,save,result);
+   }
+   if(order.tracking&&['confirmed','processing','fulfilled'].includes(order.status)){
+    const send=document.createElement('button'),result=document.createElement('p');send.type='button';send.textContent='📤 Kirim Resi';result.setAttribute('role','status');
+    send.addEventListener('click',async()=>{if(!active||g!==generation)return;send.disabled=true;try{const r=await data('/api/v1/shipping/'+encodeURIComponent(order.id)+'/tracking-notify','POST');if(active&&g===generation)result.textContent=r.state==='submitted'?'Resi diserahkan ke WhatsApp.':r.state==='not_sent'?'Resi belum terkirim.':'Status tidak pasti; periksa chat sebelum mengulang.';}catch(e){if(active&&g===generation)result.textContent=e.message;}finally{send.disabled=false;}});details.append(send,result);
+   }
+  }
+
   const verifiedNotice=order.notifications?.confirmed;
   const readyToProcess=['submitted','manual_confirmed'].includes(verifiedNotice?.state);
   const noticeLabel={not_sent:'Belum dikirim',sending:'Hasil kirim belum diketahui — periksa chat',submitted:'Diserahkan ke WhatsApp — belum ada konfirmasi delivery',unknown:'Hasil kirim tidak pasti — periksa chat',manual_confirmed:'Dikonfirmasi admin sudah diberitahukan'};
