@@ -505,7 +505,7 @@ export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:st
  const o=id?await tx.get<Order>(key('order',id)):undefined;return o?.customerId===customerId&&o.invoice?o:undefined;
 }
 // One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
-export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string){
+export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string,fulfillmentMethod?:FulfillmentMethod){
  const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan invoice.');
  const active=await latestInvoice(tx,customerId);
  if(active?.status==='pending')return active;
@@ -525,12 +525,22 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const context=await shippingContext(tx,customerId,cfg);
  let shipping:ReturnType<typeof acceptedShipping>|undefined;
+ let fulfillment:Order['fulfillment'];
  if(context.required){
-  if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
-  shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+  if(!fulfillmentMethod||!context.methods.includes(fulfillmentMethod))return fail(409,'Pilih metode pengiriman yang tersedia untuk semua produk di keranjang.');
+  if(fulfillmentMethod==='delivery'){
+   if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
+   shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+   fulfillment={method:fulfillmentMethod,address:shipping.address};
+  }else if(fulfillmentMethod==='cod'){
+   const request=await tx.get<ShippingRequest>(key('shipping',customerId));if(!request||request.customerId!==customerId||request.basis!==shippingBasis(context.basis))return fail(409,'Alamat pengiriman belum tersedia atau keranjang berubah.');
+   fulfillment={method:fulfillmentMethod,address:request.address};
+  }else fulfillment={method:fulfillmentMethod};
  }
  const order=await persistOrder(tx,customerId,{...actual,total:shippingTotal(actual.total,shipping?.fee??0)},invoice,cfg);
- if(shipping){order.shipping=shipping;await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));}
+ if(fulfillment)order.fulfillment=fulfillment;
+ if(shipping)order.shipping=shipping;
+ if(fulfillment||shipping){await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));await tx.delete(key('fulfillment',customerId));}
  if(invoice.expiresAt)await tx.put('wa-recovery:expiry-enabled',true);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
