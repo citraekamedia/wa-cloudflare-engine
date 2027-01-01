@@ -567,9 +567,9 @@ function noticeText(o:Order,status:NotifyStatus,name?:string){
   }));
   if(!modules.size&&o.module)modules.add(o.module);
   const sections:string[]=[];
-  if(modules.has('retail')||modules.has('restaurant'))sections.push(order.fulfillment?.method==='pickup'?'🛍️ *Ambil Sendiri*\nPesanan disiapkan untuk diambil sendiri. Admin akan menghubungi Kakak mengenai lokasi dan waktu pengambilan.':order.fulfillment?.method==='cod'?'🚚 *Ongkir Bayar Di Tempat*\nAlamat pengiriman sudah dicatat. Ongkir dibayar saat barang diterima dan tidak termasuk pembayaran invoice produk.':order.fulfillment?.method==='delivery'?'📦 *Informasi Pengiriman*\nAlamat pengiriman sudah dicatat. Admin akan memproses pengiriman dan mengirimkan informasi resi jika tersedia.':'📦 *Informasi Pengiriman*\nAdmin akan menghubungi Kakak untuk melengkapi alamat pengiriman.');
+  if(modules.has('retail')||modules.has('restaurant'))sections.push(o.fulfillment?.method==='pickup'?'🛍️ *Ambil Sendiri*\nPesanan disiapkan untuk diambil sendiri. Admin akan menghubungi Kakak mengenai lokasi dan waktu pengambilan.':o.fulfillment?.method==='cod'?'🚚 *Ongkir Bayar Di Tempat*\nAlamat pengiriman sudah dicatat. Ongkir dibayar saat barang diterima dan tidak termasuk pembayaran invoice produk.':o.fulfillment?.method==='delivery'?'📦 *Informasi Pengiriman*\nAlamat pengiriman sudah dicatat. Admin akan memproses pengiriman dan mengirimkan informasi resi jika tersedia.':'📦 *Informasi Pengiriman*\nAdmin akan menghubungi Kakak untuk melengkapi alamat pengiriman.');
   if(modules.has('digital'))sections.push('📲 *Pengiriman Produk Digital*\nProduk digital Kakak akan dikirimkan melalui chat WhatsApp ini. Mohon ditunggu ya, Kak.');
-  if([...modules].some(m=>m!=='retail'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
+  if([...modules].some(m=>m!=='retail'&&m!=='restaurant'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
   return [base,...sections].join('\n\n');
  }
  if(status==='processing')return 'Halo, '+salutation+'! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';
