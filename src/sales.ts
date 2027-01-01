@@ -383,6 +383,17 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
+ if(input==='kosongkan keranjang'&&direct)return 'Kosongkan semua produk? Ketik KONFIRMASI KOSONGKAN KERANJANG untuk melanjutkan.';
+ if(input==='konfirmasi kosongkan keranjang'&&direct)return db.transaction(async tx=>{
+  if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik KERANJANG kembali.';
+  const cart=await readShoppingCart(tx,id,cfg);
+  if(!cart?.items.length)return 'Keranjang sudah kosong. Ketik KATALOG.';
+  await tx.put(catalogKey('cart',id,cartModule(cfg)),{customerId:id,items:[],updatedAt:Date.now()} satisfies Cart);
+  await tx.delete(catalogKey('quote',id,cartModule(cfg)));
+  await tx.delete(key('shipping',id));
+  return 'Keranjang dikosongkan. Invoice yang sudah dibuat tidak berubah. Ketik KATALOG untuk belanja lagi.';
+ });
+ if(input==='kelola keranjang'&&direct)return '✏️ KELOLA KERANJANG\\nKetik KERANJANG untuk melihat nomor produk.\\nUBAH nomor jumlah — ubah jumlah\\nHAPUS KERANJANG nomor — hapus produk\\nKOSONGKAN KERANJANG — hapus semua dengan konfirmasi.';
  const cartEdit=/^(?:ubah\s+([1-9]|1[0-9]|20)\s+([1-9][0-9]{0,2})|hapus keranjang\s+([1-9]|1[0-9]|20))$/.exec(input);
  if(cartEdit&&direct)return db.transaction(async tx=>{
   if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik KERANJANG kembali.';
@@ -411,7 +422,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    const blocked=entries.filter(line=>!line.available);
    if(input!=='checkout'){
     if(input==='kembali ke keranjang')await tx.delete(catalogKey('quote',id,cartModule(cfg)));
-    return ('🛒 Keranjang:\n'+entries.map(line=>line.text).join('\n')+'\n\nTotal produk tersedia: '+money(entries.reduce((sum,line)=>sum+line.subtotal,0))+(blocked.length?'\nHapus atau ubah produk yang tidak tersedia sebelum checkout.':'')+'\n\nUBAH nomor jumlah / HAPUS KERANJANG nomor\nBELANJA LAGI / CHECKOUT').slice(0,2000);
+    return ('🛒 Keranjang:\n'+entries.map(line=>line.text).join('\n')+'\n\nTotal produk tersedia: '+money(entries.reduce((sum,line)=>sum+line.subtotal,0))+(blocked.length?'\nHapus atau ubah produk yang tidak tersedia sebelum checkout.':'')+'\n\nUBAH nomor jumlah / HAPUS KERANJANG nomor\nKOSONGKAN KERANJANG / CHECKOUT').slice(0,2000);
    }
    if(blocked.length)return 'Checkout belum dapat dilanjutkan. Ada produk tidak tersedia atau stok kurang. Ketik KERANJANG untuk melihat dan memperbaiki pilihan. Keranjang tetap tersimpan.';
    const context=await shippingContext(tx,id,cfg),quote=context.actual;
