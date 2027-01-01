@@ -1,4 +1,4 @@
-import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping, type ShippingRequest, type ShippingBasis} from './shipping.ts';
+import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping,availableFulfillment,type ProductFulfillment,type FulfillmentMethod,type ShippingRequest, type ShippingBasis} from './shipping.ts';
 import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
@@ -12,7 +12,7 @@ export type DB=DurableObjectStorage;
 // settings are skipped; unknown or changed records must still be persisted.
 async function writeSettingsIfChanged(tx:DurableObjectTransaction,key:string,next:unknown,previous:unknown){if(JSON.stringify(previous)!==JSON.stringify(next))await tx.put(key,next)}
 async function saveSettings(db:DB,key:string,next:unknown){await db.transaction(async tx=>writeSettingsIfChanged(tx,key,next,await tx.get(key)))}
-export type Product={discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
+export type Product={fulfillment?:ProductFulfillment;discountType?:DiscountType;discountValue?:number;promoStart?:number;promoEnd?:number;module?:ModuleId;details?:Record<string,string>;priceMode?:PriceMode;id:string;name:string;description:string;category?:string;hasImage?:boolean;digitalType?:string;license?:string;platform?:string;delivery?:string;demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string;unlimitedStock?:boolean;price:number;stock:number;active:boolean;updatedAt:number};
 import {crmRequest,promoteCrmInTransaction,recordCrmOutgoing,type Customer} from './crm.ts';
 export type CartLine={productId:string;quantity:number};
 export type Cart={customerId:string;items:CartLine[];updatedAt:number};
@@ -27,7 +27,7 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={fulfillment?:{method:FulfillmentMethod;address?:ShippingRequest['address']};tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry'|'shipping';
@@ -37,7 +37,7 @@ export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolea
 export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true,onInquiry:true,pauseOnInquiry:true};
 export type Inquiry={id:string;module:ModuleId;customerId:string;productId:string;productName:string;status:'new'|'contacted'|'closed';createdAt:number;updatedAt:number};
 export type FAQ={id:string;question:string;answer:string};
-export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number};
+export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number;fulfillmentMethod?:FulfillmentMethod};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
 export type CommerceEvent={id:string;type:'message.incoming';at:number;data:Incoming};
 export const defaultBot:Bot={enabled:false,welcome:'Halo! Ketik KATALOG untuk melihat produk kami.',fallback:''};
@@ -74,6 +74,7 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
  if(module==='digital'&&(!DIGITAL_TYPES.includes((v.digitalType??'') as string)||!plain(v.license??'',0,100)||!plain(v.platform??'',0,100)||!plain(v.delivery??'',0,160)||typeof(v.unlimitedStock??false)!=='boolean'))return fail(400,'Invalid digital product details');
  const discountType=v.discountType??'none',discountValue=v.discountValue??0,promoStart=v.promoStart??0,promoEnd=v.promoEnd??0;
  if(!['none','percent','amount'].includes(discountType as string)||!integer(discountValue,0,discountType==='percent'?100:price as number)||!integer(promoStart,0,8640000000000000)||!integer(promoEnd,0,8640000000000000)||(promoStart&&promoEnd&&Number(promoEnd)<=Number(promoStart))||(discountType!=='none'&&(mode==='ask'||Number(discountValue)<=0)))return fail(400,'Diskon atau periode promo tidak valid.');
+ const rawFulfillment=v.fulfillment??(module==='digital'?{delivery:false,pickup:false,cod:false}:{delivery:true,pickup:false,cod:false});if(!obj(rawFulfillment)||['delivery','pickup','cod'].some(k=>rawFulfillment[k]!==undefined&&typeof rawFulfillment[k]!=='boolean'))return fail(400,'Pengaturan metode pengiriman tidak valid.');const fulfillment:ProductFulfillment=module==='digital'?{delivery:false,pickup:false,cod:false}:{delivery:rawFulfillment.delivery!==false,pickup:rawFulfillment.pickup===true,cod:rawFulfillment.cod===true};if(module!=='digital'&&!availableFulfillment(fulfillment).length)return fail(400,'Aktifkan minimal satu metode pengiriman untuk produk fisik.');
  const details=validateModuleDetails(module,v.details);if(!details)return fail(400,'Kolom modul produk tidak valid (maksimal 160 karakter per kolom).');
  const links: {demoUrl?:string;landingPageUrl?:string;checkoutUrl?:string}={};
  for(const field of ['demoUrl','landingPageUrl','checkoutUrl'] as const){
@@ -81,7 +82,7 @@ export function validateProduct(v:Record<string,unknown>,id:string):Product{
   if(!plain(value,1,500))return fail(400,'Invalid '+field+' URL');
   try{const u=new URL(value as string);if(u.protocol!=='https:'||u.username||u.password||u.href.length>500)return fail(400,field+' must be public HTTPS');links[field]=u.href;}catch{return fail(400,field+' must be public HTTPS')}
  }
- return {module,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',...links,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
+ return {module,fulfillment,priceMode:mode as PriceMode,...(discountType!=='none'?{discountType:discountType as DiscountType,discountValue:Number(discountValue),promoStart:Number(promoStart),promoEnd:Number(promoEnd)}:{}),details,digitalType:module==='digital'?(v.digitalType as string|undefined)??'':'',license:module==='digital'?((v.license??'') as string).trim():'',platform:module==='digital'?((v.platform??'') as string).trim():'',delivery:module==='digital'?((v.delivery??'') as string).trim():'',...links,unlimitedStock:unlimited,id,name:(v.name as string).trim(),description:(v.description as string|undefined)??'',category:(v.category as string|undefined)??'',price:price as number,stock:stock as number,active:(v.active as boolean|undefined)??true,updatedAt:Date.now()};
 }
 export function validateItems(v:unknown):CartLine[]{
  if(!Array.isArray(v)||v.length>20)return fail(400,'Cart must contain at most 20 items');
@@ -464,8 +465,10 @@ export async function shippingContext(tx:DurableObjectTransaction,customerId:str
  const cart=await readShoppingCart(tx,customerId,cfg);
  const actual=await cartQuote(tx,customerId,cfg);
  const products=await Promise.all(actual.items.map(line=>tx.get<Product>(key('product',line.productId))));
+ const physical=requiresShipping(products.map(p=>p?.module));
+ const methods=physical?products.filter((p):p is Product=>!!p&&requiresShipping([p.module])).map(p=>availableFulfillment(p.fulfillment??{delivery:true})).reduce((a,b)=>a.filter(m=>b.includes(m)),['delivery','pickup','cod'] as FulfillmentMethod[]):[];
  const basis:ShippingBasis={items:actual.items,cartUpdatedAt:cart!.updatedAt,moduleRevision:cfg.revision};
- return {actual,basis,required:requiresShipping(products.map(p=>p?.module))};
+ return {actual,basis,required:physical,methods};
 }
 export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
  return db.transaction(async tx=>{
@@ -502,7 +505,7 @@ export async function latestInvoice(tx:DurableObjectTransaction|DB,customerId:st
  const o=id?await tx.get<Order>(key('order',id)):undefined;return o?.customerId===customerId&&o.invoice?o:undefined;
 }
 // One unpaid invoice per customer; immutable payment and price snapshot, atomic stock reservation.
-export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string){
+export async function createInvoice(tx:DurableObjectTransaction,customerId:string,payment:PaymentSettings,storeName:string,shippingToken?:string,fulfillmentMethod?:FulfillmentMethod){
  const cfg=await getBusiness(tx);if(!checkoutEnabled(cfg))return fail(409,'Modul ini menggunakan konsultasi, bukan invoice.');
  const active=await latestInvoice(tx,customerId);
  if(active?.status==='pending')return active;
@@ -522,12 +525,22 @@ export async function createInvoice(tx:DurableObjectTransaction,customerId:strin
  const invoice:Invoice={code,payment,...(typeof expiry==='number'&&integer(expiry,1,168)?{expiresAt:Date.now()+expiry*3600000}:{}),storeName:storeName.trim().replace(/[\r\n]/g,' ').slice(0,80)};
  const context=await shippingContext(tx,customerId,cfg);
  let shipping:ReturnType<typeof acceptedShipping>|undefined;
+ let fulfillment:Order['fulfillment'];
  if(context.required){
-  if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
-  shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+  if(!fulfillmentMethod||!context.methods.includes(fulfillmentMethod))return fail(409,'Pilih metode pengiriman yang tersedia untuk semua produk di keranjang.');
+  if(fulfillmentMethod==='delivery'){
+   if(!shippingToken)return fail(409,'Ongkir belum dikonfirmasi');
+   shipping=acceptedShipping(await tx.get<ShippingRequest>(key('shipping',customerId)),customerId,context.basis,shippingToken);
+   fulfillment={method:fulfillmentMethod,address:shipping.address};
+  }else if(fulfillmentMethod==='cod'){
+   const request=await tx.get<ShippingRequest>(key('shipping',customerId));if(!request||request.customerId!==customerId||request.basis!==shippingBasis(context.basis))return fail(409,'Alamat pengiriman belum tersedia atau keranjang berubah.');
+   fulfillment={method:fulfillmentMethod,address:request.address};
+  }else fulfillment={method:fulfillmentMethod};
  }
  const order=await persistOrder(tx,customerId,{...actual,total:shippingTotal(actual.total,shipping?.fee??0)},invoice,cfg);
- if(shipping){order.shipping=shipping;await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));}
+ if(fulfillment)order.fulfillment=fulfillment;
+ if(shipping)order.shipping=shipping;
+ if(fulfillment||shipping){await tx.put(key('order',order.id),order);await tx.delete(key('shipping',customerId));await tx.delete(key('fulfillment',customerId));}
  if(invoice.expiresAt)await tx.put('wa-recovery:expiry-enabled',true);
  const index=String(9_999_999_999_999-order.createdAt).padStart(13,'0')+':'+order.id;
  await tx.put(key('invoice-code',code),order.id);await tx.put(key('latest-invoice',customerId),order.id);await tx.put(key('invoice-list',index),order.id);await openHandoff(tx,customerId,'order',order);return order;
@@ -554,9 +567,9 @@ function noticeText(o:Order,status:NotifyStatus,name?:string){
   }));
   if(!modules.size&&o.module)modules.add(o.module);
   const sections:string[]=[];
-  if(modules.has('retail'))sections.push('📦 *Informasi Pengiriman*\nMohon kirimkan data berikut untuk pengiriman pesanan:\n\nNama penerima:\nNomor WhatsApp:\nAlamat lengkap (jalan, nomor rumah, RT/RW):\nKelurahan/Desa:\nKecamatan:\nKota/Kabupaten:\nProvinsi:\nKode pos:\nPatokan alamat (opsional):');
+  if(modules.has('retail')||modules.has('restaurant'))sections.push(o.fulfillment?.method==='pickup'?'🛍️ *Ambil Sendiri*\nPesanan disiapkan untuk diambil sendiri. Admin akan menghubungi Kakak mengenai lokasi dan waktu pengambilan.':o.fulfillment?.method==='cod'?'🚚 *Ongkir Bayar Di Tempat*\nAlamat pengiriman sudah dicatat. Ongkir dibayar saat barang diterima dan tidak termasuk pembayaran invoice produk.':o.fulfillment?.method==='delivery'?'📦 *Informasi Pengiriman*\nAlamat pengiriman sudah dicatat. Admin akan memproses pengiriman dan mengirimkan informasi resi jika tersedia.':'📦 *Informasi Pengiriman*\nAdmin akan menghubungi Kakak untuk melengkapi alamat pengiriman.');
   if(modules.has('digital'))sections.push('📲 *Pengiriman Produk Digital*\nProduk digital Kakak akan dikirimkan melalui chat WhatsApp ini. Mohon ditunggu ya, Kak.');
-  if([...modules].some(m=>m!=='retail'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
+  if([...modules].some(m=>m!=='retail'&&m!=='restaurant'&&m!=='digital'))sections.push('Admin akan menghubungi Kakak untuk informasi proses pesanan selanjutnya.');
   return [base,...sections].join('\n\n');
  }
  if(status==='processing')return 'Halo, '+salutation+'! Pesanan *'+code+'* sedang diproses oleh tim kami. Kami akan memberi kabar setelah pesanan selesai.';

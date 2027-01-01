@@ -1,4 +1,26 @@
 // Manual shipping domain: no external API or paid service.
+export type FulfillmentMethod='delivery'|'pickup'|'cod';
+export type ProductFulfillment={delivery?:boolean;pickup?:boolean;cod?:boolean};
+export type FulfillmentSelection={method:FulfillmentMethod;address?:ShippingAddress};
+export type FulfillmentChoice={method:FulfillmentMethod;basis:string};
+// Customer-facing label: the customer pays the delivery charge on arrival, not the product invoice.
+export function fulfillmentMethodLabel(method:FulfillmentMethod):string{return ({delivery:'Kirim ke Alamat',pickup:'Ambil Sendiri',cod:'Ongkir Bayar Di Tempat'} as const)[method];}
+// Pickup and COD never ask the customer to quote, approve, or pay a shipping fee.
+export function availableFulfillment(methods:ProductFulfillment):FulfillmentMethod[]{
+ const result:FulfillmentMethod[]=[];
+ if(methods.delivery!==false)result.push('delivery');
+ if(methods.pickup===true)result.push('pickup');
+ if(methods.cod===true)result.push('cod');
+ return result;
+}
+export function validateFulfillment(method:unknown,allowed:readonly FulfillmentMethod[],address?:unknown):FulfillmentSelection{
+ if(method!=='delivery'&&method!=='pickup'&&method!=='cod')throw Error('Pilih pengiriman yang valid');
+ if(!allowed.includes(method))throw Error('Metode pengiriman tidak tersedia untuk produk ini');
+ if(method==='delivery'||method==='cod')return {method,address:shippingAddress(address)};
+ return {method:'pickup'};
+}
+export function fulfillmentNeedsShippingQuote(method:FulfillmentMethod){return method==='delivery';}
+export function fulfillmentInvoiceShippingFee(method:FulfillmentMethod){return method==='delivery'?undefined:0;}
 export type ShippingAddress={recipient:string;phone:string;address:string;district:string;city:string;province:string;postalCode:string};
 export type ShippingBasis={items:{productId:string;quantity:number;unitPrice:number}[];cartUpdatedAt:number;moduleRevision:number};
 export type ShippingRequest={id:string;customerId:string;address:ShippingAddress;basis:string;createdAt:number;updatedAt:number;offer?:{courier:string;fee:number;estimate:string;token:string;expiresAt:number}};
@@ -13,7 +35,7 @@ export function shippingAddress(value:unknown):ShippingAddress{
 export function shippingBasis(value:ShippingBasis):string{
  return JSON.stringify([value.moduleRevision,value.cartUpdatedAt,[...value.items].sort((a,b)=>a.productId.localeCompare(b.productId)).map(i=>[i.productId,i.quantity,i.unitPrice])]);
 }
-export function requiresShipping(modules:readonly (string|undefined)[]):boolean{return modules.some(m=>m==='retail');}
+export function requiresShipping(modules:readonly (string|undefined)[]):boolean{return modules.some(m=>m==='retail'||m==='restaurant');}
 export function newShippingRequest(customerId:string,address:unknown,basis:ShippingBasis,now=Date.now()):ShippingRequest{
  return {id:crypto.randomUUID(),customerId,address:shippingAddress(address),basis:shippingBasis(basis),createdAt:now,updatedAt:now};
 }

@@ -39,3 +39,45 @@ test('basis is independent of line ordering',()=>{
  const items=[...basis.items,{productId:'p2',quantity:1,unitPrice:10}];
  assert.equal(shippingBasis({...basis,items}),shippingBasis({...basis,items:[...items].reverse()}));
 });
+
+
+import {availableFulfillment,validateFulfillment,fulfillmentNeedsShippingQuote,fulfillmentInvoiceShippingFee,fulfillmentMethodLabel} from '../src/shipping.ts';
+test('restaurant and retail both require a quote only for delivery flow',()=>{
+ assert.equal(requiresShipping(['restaurant']),true);
+ assert.equal(requiresShipping(['retail','digital']),true);
+ assert.equal(requiresShipping(['digital']),false);
+});
+test('pickup creates a selection without address or shipping fee confirmation',()=>{
+ const allowed=availableFulfillment({delivery:true,pickup:true,cod:true});
+ assert.deepEqual(allowed,['delivery','pickup','cod']);
+ assert.deepEqual(validateFulfillment('pickup',allowed),{method:'pickup'});
+ assert.equal(fulfillmentNeedsShippingQuote('pickup'),false);
+ assert.equal(fulfillmentInvoiceShippingFee('pickup'),0);
+});
+test('COD requires destination address but never requests shipping quote or fee confirmation',()=>{
+ const allowed=availableFulfillment({delivery:true,pickup:true,cod:true});
+ const selected=validateFulfillment('cod',allowed,address);
+ assert.equal(selected.method,'cod');
+ assert.deepEqual(selected.address,address);
+ assert.equal(fulfillmentNeedsShippingQuote('cod'),false);
+ assert.equal(fulfillmentInvoiceShippingFee('cod'),0);
+});
+test('disabled fulfillment choices cannot be selected',()=>{
+ const allowed=availableFulfillment({delivery:true,pickup:false,cod:false});
+ assert.deepEqual(allowed,['delivery']);
+ assert.throws(()=>validateFulfillment('pickup',allowed));
+ assert.throws(()=>validateFulfillment('cod',allowed,address));
+});
+
+test('customer-facing fulfillment labels use the requested wording',()=>{
+ assert.equal(fulfillmentMethodLabel('delivery'),'Kirim ke Alamat');
+ assert.equal(fulfillmentMethodLabel('pickup'),'Ambil Sendiri');
+ assert.equal(fulfillmentMethodLabel('cod'),'Ongkir Bayar Di Tempat');
+});
+
+test('per-product fulfillment settings expose only enabled physical methods',()=>{
+ assert.deepEqual(availableFulfillment({delivery:true,pickup:true,cod:true}),['delivery','pickup','cod']);
+ assert.deepEqual(availableFulfillment({delivery:false,pickup:true,cod:true}),['pickup','cod']);
+ assert.deepEqual(availableFulfillment({delivery:true,pickup:false,cod:false}),['delivery']);
+ assert.deepEqual(availableFulfillment({delivery:false,pickup:false,cod:false}),[]);
+});
