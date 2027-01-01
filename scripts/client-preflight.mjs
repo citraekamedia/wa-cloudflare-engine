@@ -57,6 +57,7 @@ const reviewed={
   }
 };
 
+export function reviewedMasterConfig(){return structuredClone(reviewed)}
 export function validateMasterConfig(config){
  if(!isDeepStrictEqual(config,reviewed))throw Error('Konfigurasi master berbeda dari baseline yang ditinjau. Periksa perubahan secara manual; jangan deploy.');
  return true;
@@ -81,6 +82,11 @@ export function validateDedicatedConfig(config){
  }
  return true;
 }
+// The same reviewed shape is valid in a clean client checkout; no arbitrary resources.
+export function validateProjectConfig(config){
+ if(config?.name===masterName){validateMasterConfig(config);return 'master'}
+ validateDedicatedConfig(config);return 'dedicated';
+}
 export function parseOptions(args){
  if(args.length===0||args.length===1&&args[0]==='--check')return {mode:'check'};
  if((args.length===2||args.length===3&&args[2]==='--write')&&args[0]==='--client')return {mode:'client',slug:args[1],write:args.length===3};
@@ -89,8 +95,7 @@ export function parseOptions(args){
 export function runPreflight(args,root=new URL('../',import.meta.url),out=console.log){
  const opts=parseOptions(args);
  const master=JSON.parse(readFileSync(new URL('wrangler.jsonc',root),'utf8'));
- validateMasterConfig(master);
- if(opts.mode==='check'){out('PASS: bentuk konfigurasi master cocok dengan baseline. Free plan, kuota, nama dan akun aktual belum diverifikasi.');return}
+ if(opts.mode==='check'){const kind=validateProjectConfig(master);out('PASS: konfigurasi '+kind+' cocok dengan baseline. Free plan, kuota, nama dan akun aktual belum diverifikasi.');return}
  const config=dedicatedConfig(master,opts.slug);
  const name='wrangler.'+config.name+'.jsonc';
  if(opts.write){

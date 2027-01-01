@@ -1,0 +1,70 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync,mkdtempSync,readFileSync,realpathSync,readdirSync,rmSync,writeFileSync,existsSync,symlinkSync} from 'node:fs';
+import {dirname,join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
+import {reviewedMasterConfig,validateDedicatedConfig} from '../scripts/client-preflight.mjs';
+import {runGate} from '../scripts/release-gate.mjs';
+import {prepareClientPackage,writeClientPackage,runClientPackage} from '../scripts/client-package.mjs';
+const config=reviewedMasterConfig(),branding={name:'Asisten Uji',owner:'Toko Uji',mark:'TU'};
+const options={slug:'sample',branding};
+const read=p=>readFileSync(new URL('../'+p,import.meta.url));
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const git=(root,...args)=>execFileSync('git',args,{cwd:root,stdio:['ignore','pipe','pipe']});
+function init(root){
+ git(root,'init','-q');git(root,'config','user.name','Synthetic Test');git(root,'config','user.email','test@example.invalid');
+ git(root,'config','core.autocrlf','false');git(root,'add','-A');git(root,'-c','commit.gpgsign=false','commit','-qm','Synthetic test only');
+}
+function fixture(t){
+ const parent=realpathSync(mkdtempSync(join(tmpdir(),'wa-package-')));t.after(()=>rmSync(parent,{recursive:true,force:true}));
+ const root=join(parent,'master');mkdirSync(root);
+ const source={'.dev.vars.example':read('.dev.vars.example'),'.node-version':read('.node-version'),'README.md':'master-only README secret sentinel',
+  'docs/AUDIT.md':'master operational sentinel','docs/CLIENT-QUICKSTART.md':read('docs/CLIENT-QUICKSTART.md'),'docs/BAILEYS-LICENSE.txt':'synthetic upstream notice',
+  'package.json':read('package.json'),'package-lock.json':read('package-lock.json'),'src/example.ts':'export const value=1;','wrangler.jsonc':JSON.stringify(config,null,2)+'\n'};
+ source['scripts/client-distribution-files.json']=JSON.stringify([...Object.keys(source),'scripts/client-distribution-files.json'].sort(),null,2)+'\n';
+ for(const [k,v] of Object.entries(source)){const file=join(root,k);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,v)}
+ init(root);writeFileSync(join(root,'.dev.vars'),'API_TOKEN=synthetic-local-only');mkdirSync(join(root,'node_modules'));writeFileSync(join(root,'node_modules','local-data'),'synthetic dependency');
+ return {parent,root};
+}
+test('preview is deterministic, committed-only, excludes operational docs and replaces master config',t=>{
+ const {root,parent}=fixture(t);const first=prepareClientPackage(options,root),second=prepareClientPackage(options,root);
+ assert.deepEqual(first.manifest,second.manifest);assert.equal(first.manifest.workerName,'wa-client-sample');
+ assert.equal(first.manifest.canDeploy,false);assert.equal(first.manifest.canPublish,false);
+ assert.equal(first.manifest.sourceCommit,git(root,'rev-parse','HEAD').toString().trim());
+ assert.deepEqual(first.manifest.omittedMasterDocs,['docs/AUDIT.md']);
+ assert.equal(validateDedicatedConfig(JSON.parse(first.files.get('wrangler.jsonc').toString())),true);
+ assert.equal(JSON.parse(first.files.get('wrangler.jsonc')).vars.BRAND_NAME,'Asisten Uji');
+ for(const path of ['.dev.vars','node_modules/local-data','docs/AUDIT.md','.git/config'])assert.equal(first.files.has(path),false);
+ assert.doesNotMatch(first.files.get('README.md').toString(),/master-only README secret sentinel/);
+ assert.ok(first.files.has('docs/BAILEYS-LICENSE.txt'));
+ for(const item of first.manifest.files){const bytes=first.files.get(item.path);assert.equal(item.sha256,hash(bytes));assert.equal(item.bytes,bytes.length)}
+ assert.deepEqual(readdirSync(parent),['master']);
+ const log=[];const preview=runClientPackage(['--client','sample','Asisten Uji','Toko Uji','TU'],root,s=>log.push(JSON.parse(s)));
+ assert.equal(preview.inventoryDigest,first.manifest.inventoryDigest);assert.equal(log[0].mode,'preview-only');
+});
+test('exclusive local draft has a dedicated default Worker, hashes and a fresh client gate without master history',t=>{
+ const {root,parent}=fixture(t),target=join(parent,'draft'),plan=prepareClientPackage(options,root);
+ assert.equal(writeClientPackage(plan,target),target);assert.equal(existsSync(join(target,'source','.git')),false);
+ const manifest=JSON.parse(readFileSync(join(target,'client-package-manifest.json'),'utf8'));assert.deepEqual(manifest,plan.manifest);
+ const client=join(target,'source');
+ for(const item of manifest.files)assert.equal(hash(readFileSync(join(client,item.path))),item.sha256);
+ assert.deepEqual(JSON.parse(readFileSync(join(client,'scripts/client-distribution-files.json'),'utf8')),manifest.files.map(x=>x.path));
+ assert.throws(()=>writeClientPackage(plan,target),{code:'EEXIST'});
+ assert.throws(()=>writeClientPackage(plan,join(root,'inside')),/di luar master/);
+ assert.deepEqual(JSON.parse(readFileSync(join(root,'wrangler.jsonc'),'utf8')),config);
+ init(client);const gate=runGate(['--check'],client,()=>{});
+ assert.equal(gate.configKind,'dedicated');assert.equal(gate.canDeploy,false);
+ assert.throws(()=>prepareClientPackage(options,client),/master/);
+});
+test('source drift, unsafe output, invalid slug and a modified plan fail closed',t=>{
+ const {root,parent}=fixture(t);
+ assert.throws(()=>prepareClientPackage({...options,slug:'../master'},root));
+ assert.throws(()=>prepareClientPackage({...options,branding:{...branding,secret:'bad'}},root));
+ const plan=prepareClientPackage(options,root);
+ const existing=join(parent,'existing');mkdirSync(existing);writeFileSync(join(existing,'keep'),'keep');
+ assert.throws(()=>writeClientPackage(plan,existing),{code:'EEXIST'});assert.equal(readFileSync(join(existing,'keep'),'utf8'),'keep');
+ plan.files.set('README.md',Buffer.from('tampered'));const failed=join(parent,'incomplete');assert.throws(()=>writeClientPackage(plan,failed),/berubah/);assert.equal(existsSync(join(failed,'client-package-manifest.json')),false);
+ writeFileSync(join(root,'src/example.ts'),'changed');assert.throws(()=>prepareClientPackage(options,root),/Tracked source/);
+});

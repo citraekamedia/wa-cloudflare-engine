@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {isDeepStrictEqual} from 'node:util';
-import {validateMasterConfig} from './client-preflight.mjs';
+import {validateProjectConfig} from './client-preflight.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const FULL_SHA=/^[a-f0-9]{40}$/;
 const exactVersion=/^\d+\.\d+\.\d+$/;
@@ -84,11 +84,11 @@ export function runGate(args,root=fileURLToPath(new URL('../',import.meta.url)),
  const commit=git('rev-parse','HEAD').trim();
  if(git('status','--porcelain','--untracked-files=no').trim())throw Error('Tracked source harus bersih; commit dahulu perubahan yang ditinjau.');
  const readJson=p=>JSON.parse(readRegular(root,p).toString('utf8'));
- validateMasterConfig(readJson('wrangler.jsonc'));validateSecretExample(readRegular(root,'.dev.vars.example').toString('utf8'));
+ const configKind=validateProjectConfig(readJson('wrangler.jsonc'));validateSecretExample(readRegular(root,'.dev.vars.example').toString('utf8'));
  validateDependencyLock(readJson('package.json'),readJson('package-lock.json'),readRegular(root,'.node-version').toString('utf8'));
  const list=readJson('scripts/client-distribution-files.json');
  const inventory=buildInventory(root,list,git('ls-files','--stage','-z'));
- const result={status:'local-review-only',...releaseChecklist(commit,args[0]==='--evidence'?JSON.parse(readRegular(root,args[1],32768).toString('utf8')):null),fileCount:inventory.files.length,inventoryDigest:inventory.digest,...(args[0]==='--inventory'?{files:inventory.files}:{}),...(args[0]==='--build-check'?{bundle:inspectBundle(root)}:{})};
+ const result={status:'local-review-only',configKind,...releaseChecklist(commit,args[0]==='--evidence'?JSON.parse(readRegular(root,args[1],32768).toString('utf8')):null),fileCount:inventory.files.length,inventoryDigest:inventory.digest,...(args[0]==='--inventory'?{files:inventory.files}:{}),...(args[0]==='--build-check'?{bundle:inspectBundle(root)}:{})};
  out(JSON.stringify(result,null,2));return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

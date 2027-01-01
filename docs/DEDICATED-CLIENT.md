@@ -87,3 +87,11 @@ Pilih review JSON (maksimal 32 KB) dan backup bisnis JSON v2 milik klien (maksim
 
 ## Tahap 11 — inventaris source dan gate distribusi
 Gunakan [Release Gate](RELEASE-GATE.md) pada checkout master kandidat bersih untuk review allowlist, digest file, dependency lock dan budget bundle internal. Paket ZIP dan distribusi aktual belum dilakukan; hak distribusi, akun Free, backup, signature dan izin klien tetap wajib.
+
+
+## v0.9.9 tahap 1 — draft paket sumber dedicated (belum rilis)
+- Dari master yang bersih dan commit yang ditinjau, `npm run client:package -- --client aceh "Asisten Aceh" "Toko Aceh" AA` menampilkan manifest preview tanpa membuat file. `--write <folder-baru-di-luar-master>` membuat draft lokal secara eksklusif; parent folder harus sudah ada. Tidak ada ZIP, upload, remote repository, account provisioning, credential atau deployment. Ini hanya tool persiapan untuk review; versi runtime tetap 0.9.8 sampai tahap rilis 0.9.9.
+- Sumber dibaca dari blob HEAD yang cocok dengan SHA-256 inventaris source bersih; jika line endings berbeda atau checkout berubah, gagal tertutup. Tidak mengambil file untracked, .git, node_modules, session/storage, atau secret lokal. Master-specific operational docs dan audit historis dikeluarkan, README diganti quickstart klien, nama default wrangler.jsonc menjadi wa-client-<slug> dan hanya branding publik dimasukkan. License notice Baileys tetap dipertahankan. Review isi lengkap dan perizinan distribusi tetap diperlukan; bukan secret scanner.
+- Output `source/` dan `client-package-manifest.json` (di luar source). Manifest memuat hash per file, commit master dan digest sumber; bukan tanda tangan atau bukti trust. Manifest ditulis terakhir; jika tidak ada, paket tidak lengkap. Folder tujuan yang ada tidak pernah ditimpa; jangan pakai folder parsial.
+- Gate preflight dan release gate menerima bentuk master yang ditinjau atau bentuk dedicated yang ketat. Draft dedicated dapat di-init sebagai repository privat setelah review, tanpa menyalin riwayat master. CLI export menolak membuat paket dari dedicated client. CI tetap verifikasi; tidak ada deploy step.
+- Produksi 0.9.8 tidak berubah; live WhatsApp, stabilitas 72 jam, Free quota per akun, hak distribusi, backup dan rollback masih menjadi syarat rilis.
