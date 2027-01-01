@@ -13,7 +13,14 @@ export function shippingAddress(value:unknown):ShippingAddress{
 export function shippingBasis(value:ShippingBasis):string{
  return JSON.stringify([value.moduleRevision,value.cartUpdatedAt,[...value.items].sort((a,b)=>a.productId.localeCompare(b.productId)).map(i=>[i.productId,i.quantity,i.unitPrice])]);
 }
-export function requiresShipping(modules:readonly (string|undefined)[]):boolean{return modules.some(m=>m==='retail');}
+export type FulfillmentMethod='delivery'|'pickup'|'either';
+export type FulfillmentProduct={module?:string;fulfillment?:FulfillmentMethod};
+export function fulfillmentPolicy(products:readonly FulfillmentProduct[]){
+ const physical=products.filter(p=>p.module==='retail'||p.module==='restaurant');
+ const methods=physical.map(p=>p.fulfillment??(p.module==='restaurant'?'either':'delivery'));
+ return {physical:physical.length>0,delivery:methods.length>0&&methods.every(m=>m!=='pickup'),pickup:methods.length>0&&methods.every(m=>m!=='delivery')};
+}
+export function requiresShipping(modules:readonly (string|undefined)[]):boolean{return modules.some(m=>m==='retail'||m==='restaurant');}
 export function newShippingRequest(customerId:string,address:unknown,basis:ShippingBasis,now=Date.now()):ShippingRequest{
  return {id:crypto.randomUUID(),customerId,address:shippingAddress(address),basis:shippingBasis(basis),createdAt:now,updatedAt:now};
 }
