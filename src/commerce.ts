@@ -1,4 +1,4 @@
-import {requiresShipping,acceptedShipping,shippingTotal, type ShippingRequest, type ShippingBasis} from './shipping.ts';
+import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping, type ShippingRequest, type ShippingBasis} from './shipping.ts';
 import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
@@ -177,6 +177,40 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
     await db.transaction(async tx=>{const old=await tx.get<Customer>(key('customer',customer.id));await tx.put(key('customer',customer.id),{...old,...customer})});return json(customer,201);
    }
    if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
+  }
+  if(resource==='shipping'){
+   if(!id&&method==='GET'){
+    const prefix='ec:shipping:',cursor=url.searchParams.get('cursor'),limit=Math.min(50,limitFrom(url));
+    if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');
+    const rows=[...await db.list<ShippingRequest>({prefix,limit:limit+1,...(cursor?{startAfter:cursor}:{})})];
+    return json({items:rows.slice(0,limit).map(([,v])=>v),nextCursor:rows.length>limit?rows[limit-1][0]:null});
+   }
+   if(id&&!action&&method==='PUT'){
+    ensureId(id);const v=await body(req);
+    const request=await db.transaction(async tx=>{
+     const old=await tx.get<ShippingRequest>(key('shipping',id));if(!old)return fail(404,'Permintaan ongkir tidak ditemukan');
+     if(v.requestId!==old.id||v.updatedAt!==old.updatedAt)return fail(409,'Permintaan berubah; muat ulang');
+     const cfg=await getBusiness(tx),context=await shippingContext(tx,id,cfg);
+     if(!context.required||old.basis!==shippingBasis(context.basis))return fail(409,'Keranjang berubah; pelanggan perlu meminta ongkir kembali');
+     let next:ShippingRequest;
+     try{next=offerShipping(old,{courier:v.courier,fee:v.fee,estimate:v.estimate})}catch{return fail(400,'Ongkir atau ekspedisi tidak valid')}
+     await tx.put(key('shipping',id),next);await tx.delete(catalogKey('quote',id,cartModule(cfg)));return next;
+    });
+    return json(request);
+   }
+   if(id&&action==='notify'&&method==='POST'){
+    ensureId(id);if(!sendNotice)return fail(409,'WhatsApp tidak tersedia');
+    const request=await db.get<ShippingRequest>(key('shipping',id));
+    if(!request?.offer||request.offer.expiresAt<=Date.now())return fail(409,'Penawaran tidak tersedia');
+    const cfg=await getBusiness(db);
+    const context=await db.transaction(tx=>shippingContext(tx,id,cfg));
+    if(!context.required||request.basis!==shippingBasis(context.basis))return fail(409,'Keranjang berubah');
+    const customer=await db.get<Customer>(key('customer',id)),jid=customerJid(id,customer);if(!jid)return fail(409,'Chat pelanggan tidak ditemukan');
+    const text='🚚 Ongkir tersedia: '+request.offer.courier+' — Rp'+request.offer.fee.toLocaleString('id-ID')+'\\nTotal: Rp'+shippingTotal(context.actual.total,request.offer.fee).toLocaleString('id-ID')+'\\nKetik CHECKOUT untuk memeriksa dan mengonfirmasi pesanan.';
+    let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,text)}catch{sent={state:'unknown'}}
+    if(sent.state!=='not_sent')await recordCrmOutgoing(db,id,'admin',text,sent.state);
+    return json(sent);
+   }
   }
   if(resource==='carts'&&!id&&method==='GET'){
    const cfg=await getBusiness(db);if(!checkoutEnabled(cfg))return json({items:[],nextCursor:null,module:cfg.activeModule});
