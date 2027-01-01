@@ -19,6 +19,8 @@ jobs:
         with:
           node-version-file: '.node-version'
       - run: npm ci --ignore-scripts
+      - name: Audit current dependency advisories
+        run: npm audit --audit-level=high
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
