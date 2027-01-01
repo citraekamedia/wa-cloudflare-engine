@@ -1,4 +1,6 @@
 # Checklist serah terima pelanggan — draft kosong
+
+**Stage 8:** include reviewed SBOM and Third-Party Notices, actual license/rights review, detached signature and trusted public fingerprint from independent channel. Never hand over private signing key or claim commercial clearance based on CI. See [Commercial License](CLIENT-COMMERCIAL-LICENSE.md).
 Isi hanya pada private ticket/dokumen yang disetujui pemilik; jangan commit bukti aktual, token atau data bisnis ke Git. Template ini bukan bukti acceptance dan jangan tandai selesai tanpa verifikasi.
  
 ## Sebelum penerimaan

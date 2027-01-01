@@ -1,4 +1,6 @@
 # Final review — kandidat 0.9.9, NO-GO sampai bukti eksternal lengkap
+
+**Stage 8 / schema 3:** [Commercial License](CLIENT-COMMERCIAL-LICENSE.md) defines signed review. A self-reported signature checkbox alone is not accepted: use --review-signed with the exact detached signature, independently trusted Ed25519 fingerprint and notice report. SBOM scope and notice gaps require explicit review. Previous schema 2 descriptions below are historical.
 Local-only; tidak ada merge, tag, publish, deploy, reset sesi, restore data atau upgrade plan. Nomor 0.9.9 adalah kandidat di Draft PR, bukan versi aktif. Storage epoch tetap 1; tidak ada migrasi/binding baru. Pengujian sintetis tidak membuktikan sesi lama kompatibel pada Cloudflare/WhatsApp sungguhan. Jangan jalankan terhadap produksi.
  
 ## Cek teknis

@@ -1,5 +1,7 @@
 # Distribusi paket dedicated — draft review, bukan rilis
 
+**Stage 8 signature:** the ZIP also binds source SBOM and Third-Party Notices index. Privately collect actual legal text report and verify detached Ed25519 signature using independently trusted public key fingerprint. Follow [Commercial License](CLIENT-COMMERCIAL-LICENSE.md); review ZIP and signature do not authorize distribution.
+
 **Commercial Hardening v0.9.9:** [kebijakan klien](CLIENT-COMMERCIAL-HARDENING.md) wajib tersedia di paket. Draft belum disetujui untuk penjualan atau deployment; Final Release Gate memerlukan bukti terpisah, termasuk review privasi, otoritas platform, persetujuan AI dan backup terenkripsi.
 Operator menggunakan Node 24.24.0 dan Git di checkout master tepercaya, bersih, pada commit yang sudah ditinjau. Tidak menghubungkan pipeline production klien. Setiap klien punya draft paket yang berbeda; jangan salin sesi/database/secret.
  

@@ -10,13 +10,14 @@ import {loadVerifiedClientPackage,verifyClientPackageContents,verifyClientPackag
 import {prepareClientPackage,resolvePackageDestination,writeClientPackage} from './client-package.mjs';
 import {validateMasterConfig} from './client-preflight.mjs';
 import {verifyLicenseInventory} from './client-license-inventory.mjs';
+import {verifyCommercialMetadata,SBOM_PATH,NOTICES_PATH} from './client-sbom.mjs';
 
 const maxZip=36*1024*1024,maxEntry=16*1024*1024,maxCount=1001;
 const manifestName='client-package-manifest.json',defaultRoot=fileURLToPath(new URL('../',import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const json=b=>JSON.parse(b.toString('utf8')),jsonBytes=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
 const fail=()=>{throw Error('ZIP draft tidak valid atau tidak cocok dengan source yang ditinjau.');};
-const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md'];
+const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md','docs/CLIENT-COMMERCIAL-LICENSE.md',SBOM_PATH,NOTICES_PATH];
 function validateName(name){
  if(typeof name!=='string'||name.length>240||!(name===manifestName||/^source\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/.test(name))||name.split('/').some(s=>s==='.'||s==='..'||s.endsWith('.')||/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(s)))fail();
 }
@@ -24,7 +25,7 @@ function verifyDistribution(manifest,files){
  const result=verifyClientPackageContents(manifest,files);
  if(docs.some(p=>!files.has(p)||!files.get(p).length))fail();
  const licenses=verifyLicenseInventory(json(files.get('package-lock.json')),json(files.get('docs/CLIENT-DEPENDENCY-INVENTORY.json')));
- return {...result,dependencyEntries:licenses.entryCount,licenseReviewFlags:licenses.reviewFlags};
+ return {...result,...verifyCommercialMetadata(files),dependencyEntries:licenses.entryCount,licenseReviewFlags:licenses.reviewFlags};
 }
 function checkedEntries(entries){
  if(!(entries instanceof Map)||entries.size<2||entries.size>maxCount)fail();
@@ -122,6 +123,11 @@ export function createClientArchive(draft,destination,root=defaultRoot){
  return {...published.result,status:'zip-draft-written-review-only',sourceMatchedMaster:true};
 }
 export function verifyClientArchive(path,expected){return packageFromBytes(readArchive(path),expected).result}
+// Read-only exact ZIP contents for detached commercial signature verification.
+export function readCommercialArchive(path,expected){
+ const p=packageFromBytes(readArchive(path),expected);
+ return {result:{...p.result,masterInventoryDigest:p.manifest.masterInventoryDigest,storageEpoch:p.manifest.storageEpoch},lockBytes:p.files.get('package-lock.json')};
+}
 // Verify a candidate ZIP against the exact current master HEAD without writing anything.
 export function matchClientArchiveToMaster(path,expected,root=defaultRoot){
  root=masterRoot(root);

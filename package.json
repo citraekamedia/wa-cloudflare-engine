@@ -23,7 +23,10 @@
     "client:account": "node scripts/client-account.mjs",
     "client:archive": "node scripts/client-archive.mjs",
     "client:licenses": "node scripts/client-license-inventory.mjs",
-    "release:final": "node scripts/final-release-gate.mjs"
+    "release:final": "node scripts/final-release-gate.mjs",
+    "client:sbom": "node scripts/client-sbom.mjs",
+    "client:notices": "node scripts/client-notices.mjs",
+    "client:signature": "node scripts/client-commercial-release.mjs"
   },
   "keywords": [],
   "author": "",

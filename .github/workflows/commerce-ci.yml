@@ -22,6 +22,7 @@ jobs:
       - name: Audit current dependency advisories
         run: npm audit --audit-level=high
       - run: npm run client:licenses -- --check
+      - run: npm run client:sbom -- --check
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
@@ -40,6 +41,7 @@ jobs:
           fi
           test "$kind" = master
           tmp="$(mktemp -d "${RUNNER_TEMP}/wa-client-XXXXXX")"
+          trap 'rm -rf "$tmp"' EXIT
           node --input-type=module - "$tmp/client" <<'NODE'
           import assert from 'node:assert/strict';
           import {runDedicatedWizard} from './scripts/client-onboard.mjs';
@@ -61,12 +63,37 @@ jobs:
             test "$?" -eq 2
           fi
           echo "PASS: final candidate gate remains NO-GO without actual evidence."
+          # Installed legal text evidence stays in temporary CI storage. No real
+          # signing key, release, artifact publication or production connection.
+          node scripts/client-notices.mjs --collect "$tmp/notices.json"
+          node scripts/client-notices.mjs --verify "$tmp/notices.json"
+          fingerprint="$(node --input-type=module - "$tmp" <<'NODE'
+          import {generateKeyPairSync} from 'node:crypto';
+          import {writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {publicFingerprint} from './scripts/client-commercial-release.mjs';
+          const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+          writeFileSync(join(process.argv[2],'synthetic-private.pem'),privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'});
+          writeFileSync(join(process.argv[2],'synthetic-public.pem'),publicKey.export({type:'spki',format:'pem'}),{mode:0o600,flag:'wx'});
+          console.log(publicFingerprint(publicKey));
+          NODE
+          )"
+          node scripts/client-commercial-release.mjs --sign "$tmp/client-review.zip" "$digest" "$tmp/notices.json" "$tmp/synthetic-private.pem" "$fingerprint" "$tmp/signature.json"
+          node scripts/client-commercial-release.mjs --verify "$tmp/client-review.zip" "$tmp/notices.json" "$tmp/signature.json" "$tmp/synthetic-public.pem" "$fingerprint"
+          if node scripts/final-release-gate.mjs --review-signed "$tmp/client-review.zip" "$digest" "$tmp/final-evidence.json" "$tmp/notices.json" "$tmp/signature.json" "$tmp/synthetic-public.pem" "$fingerprint"; then
+            echo "ERROR: signature alone authorized release"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: synthetic detached signature and real installed notice review; still NO-GO."
+          rm -f "$tmp/synthetic-private.pem"
           unzip -tq "$tmp/client-review.zip"
           node scripts/client-archive.mjs --extract "$tmp/client-review.zip" "$tmp/extracted" "$digest"
           node scripts/client-package-verify.mjs "$tmp/extracted"
           echo "PASS: deterministic ZIP review, standard unzip test and verified extraction."
           cd "$tmp/extracted/source"
           npm run client:licenses -- --check
+          npm run client:sbom -- --check
           node scripts/client-onboard.mjs --plan
           git init -q
           git config user.name "Synthetic CI"

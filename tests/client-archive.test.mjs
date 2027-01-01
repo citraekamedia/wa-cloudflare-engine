@@ -13,7 +13,7 @@ import {licenseInventory,verifyLicenseInventory,runLicenseInventory} from '../sc
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const options={slug:'sample',branding:{name:'Asisten Uji',owner:'Toko Uji',mark:'TU'}};
-const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md'];
+const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md','docs/CLIENT-COMMERCIAL-LICENSE.md','docs/CLIENT-SBOM.cdx.json','docs/THIRD-PARTY-NOTICES.md'];
 const git=(root,...args)=>execFileSync('git',args,{cwd:root,stdio:['ignore','pipe','pipe']});
 function fixture(t){
  const parent=realpathSync(mkdtempSync(join(tmpdir(),'wa-zip-')));t.after(()=>rmSync(parent,{recursive:true,force:true}));

@@ -1,5 +1,7 @@
 # Dedicated client — quickstart (draft untuk review lokal)
 
+**Stage 8:** before accepting a release candidate verify detached signature and independent fingerprint plus notice report per [Commercial License](CLIENT-COMMERCIAL-LICENSE.md). A signed review is not a release authorization.
+
 Template dedicated per klien, bukan SaaS. Worker, akun Cloudflare, repository privat, Durable Object SQLite SESSION, data dan kredensial harus terpisah. Jangan gunakan akun atau Worker master dan jangan salin session WhatsApp dari instalasi lain. Paket ini belum disetujui untuk distribusi komersial atau deployment.
 
 ## Wizard dan rencana instalasi lokal
