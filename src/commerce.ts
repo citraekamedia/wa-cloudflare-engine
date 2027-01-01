@@ -1,4 +1,4 @@
-import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping,availableFulfillment,type ProductFulfillment,type ShippingRequest, type ShippingBasis} from './shipping.ts';
+import {requiresShipping,acceptedShipping,shippingTotal,shippingBasis,offerShipping,availableFulfillment,type ProductFulfillment,type FulfillmentMethod,type ShippingRequest, type ShippingBasis} from './shipping.ts';
 import {effectivePrice,type DiscountType} from './pricing.ts';
 import {MODULES,isModule,productModule,isDirectModule,checkoutEnabled,cartModule,purchasable,visibleProduct,visibleProductPage,productIdFor,productPage,productPrice,moduleDetails,validateModuleDetails,getBusiness,changeBusiness,catalogKey,faqKey,correctRevision,type ModuleId,type BusinessSettings,type PriceMode} from './business-modules.ts';
 import {followupRequest,followupOrderChanged,captureFollowupInbound} from './followup.ts';
@@ -27,7 +27,7 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={fulfillment?:{method:FulfillmentMethod;address?:ShippingRequest['address']};tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
 export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry'|'shipping';
@@ -37,7 +37,7 @@ export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolea
 export const defaultHandoff:HandoffSettings={enabled:false,adminPhone:'',onFallback:true,onOrder:true,onPayment:true,pauseOnOrder:false,pauseOnPayment:true,onInquiry:true,pauseOnInquiry:true};
 export type Inquiry={id:string;module:ModuleId;customerId:string;productId:string;productName:string;status:'new'|'contacted'|'closed';createdAt:number;updatedAt:number};
 export type FAQ={id:string;question:string;answer:string};
-export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number};
+export type Quote={moduleRevision?:number;token:string;expiresAt:number;items:OrderLine[];total:number;fulfillmentMethod?:FulfillmentMethod};
 export type Incoming={id:string;jid:string;text:string;receivedAt:number;phone?:string;lid?:string};
 export type CommerceEvent={id:string;type:'message.incoming';at:number;data:Incoming};
 export const defaultBot:Bot={enabled:false,welcome:'Halo! Ketik KATALOG untuk melihat produk kami.',fallback:''};
@@ -465,8 +465,10 @@ export async function shippingContext(tx:DurableObjectTransaction,customerId:str
  const cart=await readShoppingCart(tx,customerId,cfg);
  const actual=await cartQuote(tx,customerId,cfg);
  const products=await Promise.all(actual.items.map(line=>tx.get<Product>(key('product',line.productId))));
+ const physical=requiresShipping(products.map(p=>p?.module));
+ const methods=physical?products.filter((p):p is Product=>!!p&&requiresShipping([p.module])).map(p=>availableFulfillment(p.fulfillment??{delivery:true})).reduce((a,b)=>a.filter(m=>b.includes(m)),['delivery','pickup','cod'] as FulfillmentMethod[]):[];
  const basis:ShippingBasis={items:actual.items,cartUpdatedAt:cart!.updatedAt,moduleRevision:cfg.revision};
- return {actual,basis,required:requiresShipping(products.map(p=>p?.module))};
+ return {actual,basis,required:physical,methods};
 }
 export async function checkoutOrder(db:DB,customerId:string,idem:string,confirmToken?:string):Promise<Order>{
  return db.transaction(async tx=>{
