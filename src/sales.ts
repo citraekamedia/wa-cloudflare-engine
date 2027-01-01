@@ -365,7 +365,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p))});
   return number+'. '+p.name+' — '+productPrice(p)+'\nKetik DETAIL '+number+' untuk informasi lengkap.'+(bot.catalogImages&&p.hasImage?'':' Foto belum tersedia.');
  }
- const fulfillmentCommand=/^pilih pengiriman\\s+(kirim ke alamat|delivery|ambil sendiri|pickup|ongkir bayar di tempat|cod)$/i.exec(item.text.trim());
+ const fulfillmentCommand=/^pilih pengiriman\s+(kirim ke alamat|delivery|ambil sendiri|pickup|ongkir bayar di tempat|cod)$/i.exec(item.text.trim());
  if(fulfillmentCommand&&direct){
   const method=(/^(?:kirim ke alamat|delivery)$/i.test(fulfillmentCommand[1])?'delivery':/^(?:ambil sendiri|pickup)$/i.test(fulfillmentCommand[1])?'pickup':'cod') as FulfillmentMethod;
   return db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'🚚 Kirim ke Alamat':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'Kirim ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos'+(method==='delivery'?'. Admin akan mengonfirmasi ongkir.':'. Ongkir dibayar saat barang diterima.'));});
@@ -434,14 +434,14 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    let shipping:ShippingRequest|undefined,choice:{method:FulfillmentMethod;basis:string}|undefined;
    if(context.required){
     choice=await tx.get(key('fulfillment',id));
-    if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return 'PILIH PENGIRIMAN\\n'+context.methods.map(m=>'• '+(m==='delivery'?'Kirim ke Alamat':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')+' — ketik PILIH PENGIRIMAN '+(m==='delivery'?'KIRIM':m==='pickup'?'AMBIL':'ONGKIR')).join('\\n');
+    if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return 'PILIH PENGIRIMAN\n'+context.methods.map(m=>'• '+(m==='delivery'?'Kirim ke Alamat':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')+' — ketik PILIH PENGIRIMAN '+(m==='delivery'?'KIRIM':m==='pickup'?'AMBIL':'ONGKIR')).join('\n');
     if(choice.method==='delivery'||choice.method==='cod'){
      shipping=await tx.get<ShippingRequest>(key('shipping',id));
      if(!shipping||shipping.basis!==shippingBasis(context.basis))return '📦 Pesanan membutuhkan alamat. Kirim ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos.';
     }
     if(choice.method==='delivery'&&(!shipping?.offer||shipping.offer.expiresAt<=Date.now()))return '🚚 Menunggu ongkir dari admin. Ketik CHECKOUT untuk memeriksa kembali.';
    }
-   const summary=renderLines(quote.items)+'\\nTotal produk: '+money(quote.total)+(choice?.method==='pickup'?'\\nMetode: Ambil Sendiri (tanpa ongkir).':choice?.method==='cod'?'\\nMetode: Ongkir Bayar Di Tempat (ongkir dibayar saat barang diterima; tidak masuk invoice).':shipping?.offer?'\\nOngkir '+shipping.offer.courier+': '+money(shipping.offer.fee)+'\\nTotal pembayaran: '+money(shippingTotal(quote.total,shipping.offer.fee)):'');
+   const summary=renderLines(quote.items)+'\nTotal produk: '+money(quote.total)+(choice?.method==='pickup'?'\nMetode: Ambil Sendiri (tanpa ongkir).':choice?.method==='cod'?'\nMetode: Ongkir Bayar Di Tempat (ongkir dibayar saat barang diterima; tidak masuk invoice).':shipping?.offer?'\nOngkir '+shipping.offer.courier+': '+money(shipping.offer.fee)+'\nTotal pembayaran: '+money(shippingTotal(quote.total,shipping.offer.fee)):'');
    if(summary.length>1500)return 'Keranjang terlalu panjang untuk diringkas dalam satu pesan. Hubungi admin untuk memastikan rincian dan total pesanan.';
    if(quote.items.reduce((n,line)=>n+line.name.length+60,0)>950)return 'Pesanan terlalu panjang untuk satu invoice. Kurangi produk atau hubungi ADMIN.';
    const token=crypto.randomUUID().slice(0,8);
