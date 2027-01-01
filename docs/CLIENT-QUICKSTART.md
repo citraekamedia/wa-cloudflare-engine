@@ -17,3 +17,6 @@ Paket sumber hanya rancangan untuk review; tidak membuktikan versi produksi, Fre
 
 ## Review kesiapan akun Free sebelum deployment
 Setelah membuat commit awal source dedicated, jalankan `npm run client:account --silent -- --template` dan simpan JSON privat di luar source/repository (template berisi null/unknown, bukan data akun). Isi berdasarkan Dashboard akun milik klien dan pemeriksaan repository private, bukan tebakan. Ikuti panduan `docs/CLIENT-ACCOUNT-REVIEW.md`, lalu `npm run client:account -- --review /path/to/private-evidence.json`. Review mengikat evidence ke Worker, commit dan digest source/config; tidak membaca token atau menghubungi Cloudflare. Jika hasil blocked, jangan lanjut deployment. Walaupun tanpa blocker, persetujuan, bukti akun aktual, hak distribusi, smoke dan observasi tetap wajib; canDeploy selalu false.
+
+## Paket ZIP dan panduan pelanggan
+Untuk ZIP draft, gunakan verifier dari master tepercaya dan [panduan distribusi](CLIENT-DISTRIBUTION.md). Verifikasi SHA-256 sebelum ekstraksi, jangan jalankan source yang belum dipercaya. [Panduan pengguna](CLIENT-USER-GUIDE.md), [SOP dukungan](CLIENT-SUPPORT-SOP.md) dan [checklist serah terima](CLIENT-HANDOVER.md) tersedia. Inventaris metadata lisensi wajib diperiksa tetapi bukan izin komersial. ZIP belum dipublikasikan atau disetujui sebagai rilis.

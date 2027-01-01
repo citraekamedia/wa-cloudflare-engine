@@ -21,6 +21,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Audit current dependency advisories
         run: npm audit --audit-level=high
+      - run: npm run client:licenses -- --check
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
@@ -49,7 +50,15 @@ jobs:
           NODE
           node scripts/client-onboard.mjs --review "$tmp/client"
           node scripts/client-package-verify.mjs "$tmp/client"
-          cd "$tmp/client/source"
+          node scripts/client-archive.mjs --create "$tmp/client" "$tmp/client-review.zip"
+          digest="$(sha256sum "$tmp/client-review.zip" | cut -d ' ' -f1)"
+          node scripts/client-archive.mjs --verify "$tmp/client-review.zip" "$digest"
+          unzip -tq "$tmp/client-review.zip"
+          node scripts/client-archive.mjs --extract "$tmp/client-review.zip" "$tmp/extracted" "$digest"
+          node scripts/client-package-verify.mjs "$tmp/extracted"
+          echo "PASS: deterministic ZIP review, standard unzip test and verified extraction."
+          cd "$tmp/extracted/source"
+          npm run client:licenses -- --check
           node scripts/client-onboard.mjs --plan
           git init -q
           git config user.name "Synthetic CI"

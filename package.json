@@ -20,7 +20,9 @@
     "client:package": "node scripts/client-package.mjs",
     "client:verify": "node scripts/client-package-verify.mjs",
     "client:onboard": "node scripts/client-onboard.mjs",
-    "client:account": "node scripts/client-account.mjs"
+    "client:account": "node scripts/client-account.mjs",
+    "client:archive": "node scripts/client-archive.mjs",
+    "client:licenses": "node scripts/client-license-inventory.mjs"
   },
   "keywords": [],
   "author": "",
