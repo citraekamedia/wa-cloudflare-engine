@@ -101,7 +101,7 @@ test('product manager edits existing product, archives/restores and removes phot
  assert.equal(get('product-name').value,'Kopi');assert.equal(get('product-description').value,'Kopi Aceh');assert.equal(get('product-save').textContent,'Simpan perubahan');
  get('product-name').value='Kopi Gayo';get('product-price').value='18000';
  await get('product-form').listeners.submit({preventDefault(){}});
- const edit=requests.find(r=>r.method==='PUT');assert.equal(edit.url,path);assert.deepEqual(edit.body,{name:'Kopi Gayo',price:18000});assert.equal(item.hasImage,true);
+ const edit=requests.find(r=>r.method==='PUT');assert.equal(edit.url,path);assert.deepEqual(edit.body,{name:'Kopi Gayo',price:18000,fulfillment:{delivery:true,pickup:false,cod:false}});assert.equal(item.hasImage,true);
  assert.equal(get('product-save').textContent,'Tambah produk');
  await find('✎ Edit').listeners.click();
  assert.equal(get('product-unlimited').checked,false);
