@@ -23,9 +23,11 @@ jobs:
         run: npm audit --audit-level=high
       - run: npm run client:licenses -- --check
       - run: npm run client:sbom -- --check
+      - run: npm run client:upstream -- --check
       - run: npm test
       - run: npm run typecheck
-      - run: npm run build
+      - run: npm run build -- --metafile dist/bundle-meta.json
+      - run: npm run client:readiness -- --check
       - run: npm run test:runtime
       - run: npm run release:gate -- --build-check
       - run: npm run release:final -- --check
@@ -94,6 +96,7 @@ jobs:
           cd "$tmp/extracted/source"
           npm run client:licenses -- --check
           npm run client:sbom -- --check
+          npm run client:upstream -- --check
           node scripts/client-onboard.mjs --plan
           git init -q
           git config user.name "Synthetic CI"
@@ -115,7 +118,8 @@ jobs:
           npm audit --audit-level=high
           npm test
           npm run typecheck
-          npm run build
+          npm run build -- --metafile dist/bundle-meta.json
+          npm run client:readiness -- --check
           npm run test:runtime
           npm run release:gate -- --build-check
           npm run release:final -- --check

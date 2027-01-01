@@ -8,14 +8,14 @@ import {readCommercialArchive,matchClientArchiveToMaster} from './client-archive
 import {sha256,jsonBytes} from './client-sbom.mjs';
 import {readPrivateReviewFile,writePrivateReviewFile,verifyNoticeReport,MAX_NOTICE_REPORT} from './client-notices.mjs';
 const defaultRoot=fileURLToPath(new URL('../',import.meta.url));
-const FIELDS=['schema','kind','version','storageEpoch','masterCommit','masterInventoryDigest','workerName','clientInventoryDigest','archiveBytes','archiveSha256','lockSha256','sbomSha256','noticesIndexSha256','noticeReportSha256','keyFingerprint'];
+const FIELDS=['schema','kind','version','storageEpoch','masterCommit','masterInventoryDigest','workerName','clientInventoryDigest','archiveBytes','archiveSha256','lockSha256','sbomSha256','noticesIndexSha256','noticeReportSha256','upstreamEvidenceSha256','nativeSbomSha256','upstreamNoticesSha256','keyFingerprint'];
 const fail=()=>{throw Error('Commercial signature review failed');};
 const hex=(v,n)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/.test(v)&&!/^0+$/.test(v);
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&isDeepStrictEqual(Object.keys(o).sort(),[...keys].sort());
 const actions={commercialClearance:false,canDeploy:false,canPublish:false,canMerge:false,canTag:false,reviewRequired:true};
 function canonical(v){
- if(!exact(v,FIELDS)||v.schema!==1||v.kind!=='wa-cloudflare-commercial-review'||typeof v.version!=='string'||!/^\d+\.\d+\.\d+$/.test(v.version)||!Number.isSafeInteger(v.storageEpoch)||v.storageEpoch<1||!/^wa-client-[a-z0-9-]+$/.test(v.workerName)||!Number.isSafeInteger(v.archiveBytes)||v.archiveBytes<22||v.archiveBytes>36*1024*1024||!hex(v.masterCommit,40)||FIELDS.filter(k=>/Digest$|Sha256$|Fingerprint$/.test(k)).some(k=>!hex(v[k],64)))fail();
- return Buffer.from(JSON.stringify(['wa-cloudflare-engine/commercial-review/v1',...FIELDS.map(k=>v[k])]));
+ if(!exact(v,FIELDS)||v.schema!==2||v.kind!=='wa-cloudflare-commercial-review'||typeof v.version!=='string'||!/^\d+\.\d+\.\d+$/.test(v.version)||!Number.isSafeInteger(v.storageEpoch)||v.storageEpoch<1||!/^wa-client-[a-z0-9-]+$/.test(v.workerName)||!Number.isSafeInteger(v.archiveBytes)||v.archiveBytes<22||v.archiveBytes>36*1024*1024||!hex(v.masterCommit,40)||FIELDS.filter(k=>/Digest$|Sha256$|Fingerprint$/.test(k)).some(k=>!hex(v[k],64)))fail();
+ return Buffer.from(JSON.stringify(['wa-cloudflare-engine/commercial-review/v2',...FIELDS.map(k=>v[k])]));
 }
 export function publicFingerprint(key){if(key.asymmetricKeyType!=='ed25519')fail();return sha256(key.export({type:'spki',format:'der'}))}
 function publicKey(pem){
@@ -23,11 +23,13 @@ function publicKey(pem){
  const key=createPublicKey(pem);publicFingerprint(key);return key;
 }
 function candidate(a,notice,keyFingerprint){
- return {schema:1,kind:'wa-cloudflare-commercial-review',version:a.sourceVersion,storageEpoch:a.storageEpoch,masterCommit:a.sourceCommit,masterInventoryDigest:a.masterInventoryDigest,workerName:a.workerName,clientInventoryDigest:a.inventoryDigest,archiveBytes:a.archiveBytes,archiveSha256:a.archiveSha256,lockSha256:a.lockSha256,sbomSha256:a.sbomSha256,noticesIndexSha256:a.noticesIndexSha256,noticeReportSha256:notice.noticeReportSha256,keyFingerprint};
+ return {schema:2,kind:'wa-cloudflare-commercial-review',version:a.sourceVersion,storageEpoch:a.storageEpoch,masterCommit:a.sourceCommit,masterInventoryDigest:a.masterInventoryDigest,workerName:a.workerName,clientInventoryDigest:a.inventoryDigest,archiveBytes:a.archiveBytes,archiveSha256:a.archiveSha256,lockSha256:a.lockSha256,sbomSha256:a.sbomSha256,noticesIndexSha256:a.noticesIndexSha256,noticeReportSha256:notice.noticeReportSha256,upstreamEvidenceSha256:a.upstreamEvidenceSha256,nativeSbomSha256:a.nativeSbomSha256,upstreamNoticesSha256:a.upstreamNoticesSha256,keyFingerprint};
 }
 function inspect(archivePath,noticeBytes,expected){
- const {result:a,lockBytes}=readCommercialArchive(archivePath,expected),notice=verifyNoticeReport(noticeBytes,lockBytes);
- return {a,notice};
+ const {result:a,lockBytes,sourceMappedPaths}=readCommercialArchive(archivePath,expected),notice=verifyNoticeReport(noticeBytes,lockBytes);
+ const sourceMappedLegalTextGaps=notice.gaps.missingLegalText.filter(p=>sourceMappedPaths.includes(p)),unmappedLegalTextGaps=notice.gaps.missingLegalText.filter(p=>!sourceMappedPaths.includes(p));
+ if(notice.missingRequired||notice.metadataMismatches||unmappedLegalTextGaps.length)fail();
+ return {a,notice:{...notice,sourceMappedLegalTextGaps,unmappedLegalTextGaps}};
 }
 export function signCommercialReview({archivePath,archiveSha256,noticeBytes,privatePem,expectedFingerprint,root=defaultRoot}){
  if(!hex(archiveSha256,64)||!hex(expectedFingerprint,64)||!/^-----BEGIN PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PRIVATE KEY-----\r?\n?$/.test(privatePem.toString('utf8')))fail();

@@ -14,7 +14,7 @@ import {collectNotices,verifyNoticeReport,runNotices} from '../scripts/client-no
 import {publicFingerprint,signCommercialReview,verifyCommercialReview,runCommercialSignature} from '../scripts/client-commercial-release.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 const lock=read('package-lock.json'),inv=licenseInventory(JSON.parse(lock));
-const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md','docs/CLIENT-COMMERCIAL-LICENSE.md',SBOM_PATH,NOTICES_PATH];
+const docs=['docs/CLIENT-QUICKSTART.md','docs/CLIENT-ACCOUNT-REVIEW.md','docs/CLIENT-USER-GUIDE.md','docs/CLIENT-SUPPORT-SOP.md','docs/CLIENT-HANDOVER.md','docs/CLIENT-DISTRIBUTION.md','docs/CLIENT-DEPENDENCY-INVENTORY.json','docs/BAILEYS-LICENSE.txt','docs/BAILEYS-CORE-THIRD-PARTY-LICENSES.md','docs/CLIENT-FINAL-REVIEW.md','docs/CLIENT-COMMERCIAL-HARDENING.md','docs/CLIENT-COMMERCIAL-LICENSE.md',SBOM_PATH,NOTICES_PATH,'docs/CLIENT-LICENSE-READINESS.md','docs/CLIENT-UPSTREAM-LICENSE-EVIDENCE.json','docs/CLIENT-NATIVE-SBOM.cdx.json','docs/CLIENT-UPSTREAM-NOTICES.md',...JSON.parse(read('docs/CLIENT-UPSTREAM-LICENSE-EVIDENCE.json')).legalFiles.map(x=>x.file)];
 function tmp(t){const p=realpathSync(mkdtempSync(join(tmpdir(),'wa-sign-')));t.after(()=>rmSync(p,{recursive:true,force:true}));return p}
 function put(path,bytes){mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes)}
 function syntheticInstall(root){
@@ -66,7 +66,7 @@ test('Ed25519 detached signature binds exact ZIP, identity, notices and independ
  const proof=verifyCommercialReview(args);assert.equal(proof.signatureVerified,true);assert.equal(proof.commercialClearance,false);assert.equal(proof.canDeploy,false);assert.equal(proof.sourceMatchedMaster,false);assert.equal(proof.sbomSha256,a.sbomSha256);assert.equal(proof.noticeReportSha256,sha256(noticeBytes));assert.equal(proof.masterCommit,a.sourceCommit);
  const other=generateKeyPairSync('ed25519').publicKey;assert.throws(()=>verifyCommercialReview({...args,publicPem:other.export({type:'spki',format:'pem'})}));
  assert.throws(()=>verifyCommercialReview({...args,expectedFingerprint:'a'.repeat(64)}));
- for(const k of ['workerName','masterCommit','archiveSha256','sbomSha256','noticesIndexSha256','noticeReportSha256','version']){
+ for(const k of ['workerName','masterCommit','archiveSha256','sbomSha256','noticesIndexSha256','nativeSbomSha256','upstreamEvidenceSha256','upstreamNoticesSha256','noticeReportSha256','version']){
   const m=JSON.parse(manifestBytes);m[k]=k==='version'?'0.9.8':k==='workerName'?'wa-client-other':k==='masterCommit'?'b'.repeat(40):'b'.repeat(64);
   assert.throws(()=>verifyCommercialReview({...args,manifestBytes:jsonBytes(m)}),undefined,k);
  }

@@ -1,0 +1,1137 @@
+{
+  "schema": 1,
+  "kind": "upstream-source-license-remediation",
+  "lockSha256": "6ad68681e5a4013ad4484297e61ea1d07be71898ac7b8a2accac1d1f2ecc5d2d",
+  "stage8GapPaths": [
+    "node_modules/@cloudflare/kv-asset-handler",
+    "node_modules/@cloudflare/unenv-preset",
+    "node_modules/@cloudflare/workerd-linux-64",
+    "node_modules/@cloudflare/workers-types",
+    "node_modules/@cloudflare/workers-utils",
+    "node_modules/@esbuild/linux-x64",
+    "node_modules/@img/sharp-libvips-linux-x64",
+    "node_modules/miniflare",
+    "node_modules/miniflare/node_modules/@cloudflare/workers-types",
+    "node_modules/workerd",
+    "node_modules/wrangler",
+    "node_modules/wrangler/node_modules/@cloudflare/workers-types"
+  ],
+  "entries": [
+    {
+      "path": "node_modules/@cloudflare/kv-asset-handler",
+      "name": "@cloudflare/kv-asset-handler",
+      "version": "0.5.1",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workers-sdk",
+        "tag": "@cloudflare/kv-asset-handler@0.5.1",
+        "commit": "5b44e5e2f9df23b38b17903d6f4194919042828e"
+      },
+      "manifestBlob": "410478fa87972074ac013d94129663fec840402e",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE-MIT",
+          "blob": "a0e7ebf133868d6c1759cfb09f3c05d4cce430c8",
+          "bytes": 1086,
+          "sha256": "9bb3b077cc8628334bab25961223dd8207252c8a56aa054195be38f1c042aaf4"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+          "bytes": 9723,
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@cloudflare/unenv-preset",
+      "name": "@cloudflare/unenv-preset",
+      "version": "2.16.2",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workers-sdk",
+        "tag": "@cloudflare/unenv-preset@2.16.2",
+        "commit": "6e7712725698df46db9ec25ac738dd155ff8d39e"
+      },
+      "manifestBlob": "a56f9e6e5d846769fad3321d6828662481e95723",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "packages/unenv-preset/LICENSE-MIT",
+          "blob": "baad650012fd095f163c8e89bd451be5e48d2a96",
+          "bytes": 1115,
+          "sha256": "6967403e44e729441704474cffc39c1e6f30602ee086d2669f8d68a9a0c89828"
+        },
+        {
+          "path": "packages/unenv-preset/LICENSE-APACHE",
+          "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+          "bytes": 9723,
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@cloudflare/workerd-linux-64",
+      "name": "@cloudflare/workerd-linux-64",
+      "version": "1.20261217.1",
+      "license": "Apache-2.0",
+      "dev": true,
+      "optional": true,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "manifestBlob": "9a188c5827bf054ad394f68284d77f8a2b7d89b3",
+      "versionMode": "published-release-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@cloudflare/workers-types",
+      "name": "@cloudflare/workers-types",
+      "version": "5.20261225.1",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261225.1",
+        "commit": "432f5e92f0a057d2868a68558ea3238f8a93c84b"
+      },
+      "manifestBlob": "e56d3de1203550e2fbfe99bd6d8874a23321a6fe",
+      "versionMode": "published-release-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@cloudflare/workers-utils",
+      "name": "@cloudflare/workers-utils",
+      "version": "0.67.1",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workers-sdk",
+        "tag": "@cloudflare/workers-utils@0.67.1",
+        "commit": "d92e7ce427afbca4ec01240e6a983e4c78a615a6"
+      },
+      "manifestBlob": "39554dfee11a7f14f85556238203c617c53e47e1",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE-MIT",
+          "blob": "a0e7ebf133868d6c1759cfb09f3c05d4cce430c8",
+          "bytes": 1086,
+          "sha256": "9bb3b077cc8628334bab25961223dd8207252c8a56aa054195be38f1c042aaf4"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+          "bytes": 9723,
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@esbuild/linux-x64",
+      "name": "@esbuild/linux-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "dev": true,
+      "optional": true,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "evanw/esbuild",
+        "tag": "v0.28.2",
+        "commit": "609683d892977362a0f99026cb74b96263d728a9"
+      },
+      "manifestBlob": "0822e6ea729a778077d7a9f4a845c65331759d99",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE.md",
+          "blob": "2027e8dcf3787f5aac9fcd835e2b80cb75a39211",
+          "bytes": 1069,
+          "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
+        },
+        {
+          "path": "internal/xxhash/LICENSE.txt",
+          "blob": "24b53065f40b5d7d277a64375956ec19cb2123c5",
+          "bytes": 1068,
+          "sha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-darwin-arm64",
+      "name": "@img/sharp-libvips-darwin-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "00beee878ccc64995cf26e03177ab9af8f08bd74",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-darwin-x64",
+      "name": "@img/sharp-libvips-darwin-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "52f614ce07ec17d37744682843c58abc2911fde0",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-arm",
+      "name": "@img/sharp-libvips-linux-arm",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "7fb4f7ae404a2267e48325459e472b6ff0b19e27",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-arm64",
+      "name": "@img/sharp-libvips-linux-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "5dcfc225c202342662784c87e55017bb8eeee864",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-ppc64",
+      "name": "@img/sharp-libvips-linux-ppc64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "9fe0a6e566728bf470974afc8cdc1a26c80fda0b",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-riscv64",
+      "name": "@img/sharp-libvips-linux-riscv64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "76383885d1cd7d24c7e40cef4f0f83d25858c616",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-s390x",
+      "name": "@img/sharp-libvips-linux-s390x",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "9a516d10672c841d4a5fb8e35d97586896f1ed66",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linux-x64",
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": true,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "ed7d03cc89377e05e1d804b612dcbc7a1cb05f03",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linuxmusl-arm64",
+      "name": "@img/sharp-libvips-linuxmusl-arm64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "079d88acec506896903376f749104aa942ad0184",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-libvips-linuxmusl-x64",
+      "name": "@img/sharp-libvips-linuxmusl-x64",
+      "version": "1.3.4",
+      "license": "LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "manifestBlob": "fcf59dc0a3fa49763a23a5e8be8a3683ac9f982f",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+          "bytes": 11357,
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.md",
+          "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+          "bytes": 4230,
+          "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-wasm32",
+      "name": "@img/sharp-wasm32",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp",
+        "tag": "v0.35.5",
+        "commit": "51a990faa26ade5586a4934ac9673c98d8893326"
+      },
+      "manifestBlob": "7771527907aa9d3453b51f2e44944aec473a3a3a",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "37ec93a14fdcd0d6e525d97c0cfa6b314eaa98d8",
+          "bytes": 10273,
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-win32-arm64",
+      "name": "@img/sharp-win32-arm64",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp",
+        "tag": "v0.35.5",
+        "commit": "51a990faa26ade5586a4934ac9673c98d8893326"
+      },
+      "manifestBlob": "74e8b11e8138f3244ad75dcc7e6a7a7296edeabb",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "37ec93a14fdcd0d6e525d97c0cfa6b314eaa98d8",
+          "bytes": 10273,
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-win32-ia32",
+      "name": "@img/sharp-win32-ia32",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp",
+        "tag": "v0.35.5",
+        "commit": "51a990faa26ade5586a4934ac9673c98d8893326"
+      },
+      "manifestBlob": "08ee7cc573feebea484bdb91a532854d9b81c921",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "37ec93a14fdcd0d6e525d97c0cfa6b314eaa98d8",
+          "bytes": 10273,
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/@img/sharp-win32-x64",
+      "name": "@img/sharp-win32-x64",
+      "version": "0.35.5",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "dev": false,
+      "optional": true,
+      "stage8Gap": false,
+      "lgpl": true,
+      "source": {
+        "repo": "lovell/sharp",
+        "tag": "v0.35.5",
+        "commit": "51a990faa26ade5586a4934ac9673c98d8893326"
+      },
+      "manifestBlob": "6091df3ad7a9e08162c7c60ca5c36094dc8f9855",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "37ec93a14fdcd0d6e525d97c0cfa6b314eaa98d8",
+          "bytes": 10273,
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/miniflare",
+      "name": "miniflare",
+      "version": "5.20261217.1",
+      "license": "MIT",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workers-sdk",
+        "tag": "miniflare@5.20261217.1",
+        "commit": "9edc37d27941d2fc636460dcff62e56f2580cd38"
+      },
+      "manifestBlob": "44860ee8fd9bc8431bdd2ac482df3279774e4536",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE-MIT",
+          "blob": "a0e7ebf133868d6c1759cfb09f3c05d4cce430c8",
+          "bytes": 1086,
+          "sha256": "9bb3b077cc8628334bab25961223dd8207252c8a56aa054195be38f1c042aaf4"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+          "bytes": 9723,
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/miniflare/node_modules/@cloudflare/workers-types",
+      "name": "@cloudflare/workers-types",
+      "version": "5.20261217.1",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "manifestBlob": "e56d3de1203550e2fbfe99bd6d8874a23321a6fe",
+      "versionMode": "published-release-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/workerd",
+      "name": "workerd",
+      "version": "1.20261217.1",
+      "license": "Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "manifestBlob": "de01663616aa4090130a11165bb41d9b6b54368a",
+      "versionMode": "published-release-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/wrangler",
+      "name": "wrangler",
+      "version": "4.177.0",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workers-sdk",
+        "tag": "wrangler@4.177.0",
+        "commit": "5ef4788da6772ffaf71be38a9f3726126803e417"
+      },
+      "manifestBlob": "1743de85f46ea2a299625598cd1b49d8a4603a29",
+      "versionMode": "exact-manifest-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE-MIT",
+          "blob": "a0e7ebf133868d6c1759cfb09f3c05d4cce430c8",
+          "bytes": 1086,
+          "sha256": "9bb3b077cc8628334bab25961223dd8207252c8a56aa054195be38f1c042aaf4"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+          "bytes": 9723,
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "path": "node_modules/wrangler/node_modules/@cloudflare/workers-types",
+      "name": "@cloudflare/workers-types",
+      "version": "5.20261217.1",
+      "license": "MIT OR Apache-2.0",
+      "dev": true,
+      "optional": false,
+      "stage8Gap": true,
+      "lgpl": false,
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "manifestBlob": "e56d3de1203550e2fbfe99bd6d8874a23321a6fe",
+      "versionMode": "published-release-version",
+      "legalTexts": [
+        {
+          "path": "LICENSE",
+          "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+          "bytes": 10174,
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        }
+      ]
+    }
+  ],
+  "manifests": [
+    {
+      "path": "npm/darwin-arm64/package.json",
+      "blob": "00beee878ccc64995cf26e03177ab9af8f08bd74",
+      "bytes": 826,
+      "sha256": "cfead70a86962ddbd35712f502006eae60965ad37eef0a411a255d24cea0d0c4",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1kYXJ3aW4tYXJtNjQiLAogICJ2ZXJzaW9uIjogIjEuMy40IiwKICAiZGVzY3JpcHRpb24iOiAiUHJlYnVpbHQgbGlidmlwcyBhbmQgZGVwZW5kZW5jaWVzIGZvciB1c2Ugd2l0aCBzaGFycCBvbiBtYWNPUyA2NC1iaXQgQVJNIiwKICAiYXV0aG9yIjogIkxvdmVsbCBGdWxsZXIgPG5wbUBsb3ZlbGwuaW5mbz4iLAogICJob21lcGFnZSI6ICJodHRwczovL3NoYXJwLnBpeGVscGx1bWJpbmcuY29tIiwKICAicmVwb3NpdG9yeSI6IHsKICAgICJ0eXBlIjogImdpdCIsCiAgICAidXJsIjogImdpdCtodHRwczovL2dpdGh1Yi5jb20vbG92ZWxsL3NoYXJwLWxpYnZpcHMuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL2Rhcndpbi1hcm02NCIKICB9LAogICJsaWNlbnNlIjogIkxHUEwtMy4wLW9yLWxhdGVyIiwKICAiZnVuZGluZyI6IHsKICAgICJ1cmwiOiAiaHR0cHM6Ly9vcGVuY29sbGVjdGl2ZS5jb20vbGlidmlwcyIKICB9LAogICJwcmVmZXJVbnBsdWdnZWQiOiB0cnVlLAogICJwdWJsaXNoQ29uZmlnIjogewogICAgImFjY2VzcyI6ICJwdWJsaWMiCiAgfSwKICAiZmlsZXMiOiBbCiAgICAibGliIiwKICAgICJ2ZXJzaW9ucy5qc29uIgogIF0sCiAgInR5cGUiOiAiY29tbW9uanMiLAogICJleHBvcnRzIjogewogICAgIi4vbGliIjogIi4vbGliL2luZGV4LmpzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgIm9zIjogWwogICAgImRhcndpbiIKICBdLAogICJjcHUiOiBbCiAgICAiYXJtNjQiCiAgXQp9Cg=="
+    },
+    {
+      "path": "npm/linuxmusl-arm64/package.json",
+      "blob": "079d88acec506896903376f749104aa942ad0184",
+      "bytes": 907,
+      "sha256": "8bbd4d4fd8e2c32cb014e6e28d491fdbc1fecb0065ae98296711562dc4f447e4",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eG11c2wtYXJtNjQiLAogICJ2ZXJzaW9uIjogIjEuMy40IiwKICAiZGVzY3JpcHRpb24iOiAiUHJlYnVpbHQgbGlidmlwcyBhbmQgZGVwZW5kZW5jaWVzIGZvciB1c2Ugd2l0aCBzaGFycCBvbiBMaW51eCAobXVzbCkgNjQtYml0IEFSTSIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC1saWJ2aXBzLmdpdCIsCiAgICAiZGlyZWN0b3J5IjogIm5wbS9saW51eG11c2wtYXJtNjQiCiAgfSwKICAibGljZW5zZSI6ICJMR1BMLTMuMC1vci1sYXRlciIsCiAgImZ1bmRpbmciOiB7CiAgICAidXJsIjogImh0dHBzOi8vb3BlbmNvbGxlY3RpdmUuY29tL2xpYnZpcHMiCiAgfSwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAicHVibGlzaENvbmZpZyI6IHsKICAgICJhY2Nlc3MiOiAicHVibGljIgogIH0sCiAgImZpbGVzIjogWwogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiZXhwb3J0cyI6IHsKICAgICIuL2xpYiI6ICIuL2xpYi9pbmRleC5qcyIsCiAgICAiLi9wYWNrYWdlIjogIi4vcGFja2FnZS5qc29uIiwKICAgICIuL3ZlcnNpb25zIjogIi4vdmVyc2lvbnMuanNvbiIKICB9LAogICJjb25maWciOiB7CiAgICAibXVzbCI6ICI+PTEuMi41IgogIH0sCiAgIm9zIjogWwogICAgImxpbnV4IgogIF0sCiAgImxpYmMiOiBbCiAgICAibXVzbCIKICBdLAogICJjcHUiOiBbCiAgICAiYXJtNjQiCiAgXQp9Cg=="
+    },
+    {
+      "path": "npm/@esbuild/linux-x64/package.json",
+      "blob": "0822e6ea729a778077d7a9f4a845c65331759d99",
+      "bytes": 372,
+      "sha256": "a3924c1835c7849adeb3d82ac24525da0d4190607b60d05265dc6746bde2ddb8",
+      "base64": "ewogICJuYW1lIjogIkBlc2J1aWxkL2xpbnV4LXg2NCIsCiAgInZlcnNpb24iOiAiMC4yOC4yIiwKICAiZGVzY3JpcHRpb24iOiAiVGhlIExpbnV4IDY0LWJpdCBiaW5hcnkgZm9yIGVzYnVpbGQsIGEgSmF2YVNjcmlwdCBidW5kbGVyLiIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2V2YW53L2VzYnVpbGQuZ2l0IgogIH0sCiAgImxpY2Vuc2UiOiAiTUlUIiwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAiZW5naW5lcyI6IHsKICAgICJub2RlIjogIj49MTgiCiAgfSwKICAib3MiOiBbCiAgICAibGludXgiCiAgXSwKICAiY3B1IjogWwogICAgIng2NCIKICBdCn0K"
+    },
+    {
+      "path": "npm/win32-ia32/package.json",
+      "blob": "08ee7cc573feebea484bdb91a532854d9b81c921",
+      "bytes": 863,
+      "sha256": "13aa169616d3308dd3fced73a977d0fa1974f1c733f65a7a86164bb875968185",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtd2luMzItaWEzMiIsCiAgInZlcnNpb24iOiAiMC4zNS41IiwKICAiZGVzY3JpcHRpb24iOiAiUHJlYnVpbHQgc2hhcnAgZm9yIHVzZSB3aXRoIFdpbmRvd3MgeDg2IChkZXByZWNhdGVkKSIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC5naXQiLAogICAgImRpcmVjdG9yeSI6ICJucG0vd2luMzItaWEzMiIKICB9LAogICJsaWNlbnNlIjogIkFwYWNoZS0yLjAgQU5EIExHUEwtMy4wLW9yLWxhdGVyIiwKICAiZnVuZGluZyI6IHsKICAgICJ1cmwiOiAiaHR0cHM6Ly9vcGVuY29sbGVjdGl2ZS5jb20vbGlidmlwcyIKICB9LAogICJwcmVmZXJVbnBsdWdnZWQiOiB0cnVlLAogICJmaWxlcyI6IFsKICAgICJpbmRleC5janMiLAogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJwdWJsaXNoQ29uZmlnIjogewogICAgImFjY2VzcyI6ICJwdWJsaWMiCiAgfSwKICAidHlwZSI6ICJjb21tb25qcyIsCiAgImV4cG9ydHMiOiB7CiAgICAiLi9zaGFycC5ub2RlIjogIi4vaW5kZXguY2pzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgImVuZ2luZXMiOiB7CiAgICAibm9kZSI6ICJeMjAuOS4wIgogIH0sCiAgIm9zIjogWwogICAgIndpbjMyIgogIF0sCiAgImNwdSI6IFsKICAgICJpYTMyIgogIF0KfQo="
+    },
+    {
+      "path": "packages/wrangler/package.json",
+      "blob": "1743de85f46ea2a299625598cd1b49d8a4603a29",
+      "bytes": 6584,
+      "sha256": "9fb86895b7d26d0dab93cd15a9e442d6f6be8b532805d6c871369fbe22cf07c5",
+      "base64": "ewoJIm5hbWUiOiAid3JhbmdsZXIiLAoJInZlcnNpb24iOiAiNC4xNzcuMCIsCgkiZGVzY3JpcHRpb24iOiAiQ29tbWFuZC1saW5lIGludGVyZmFjZSBmb3IgYWxsIHRoaW5ncyBDbG91ZGZsYXJlIFdvcmtlcnMiLAoJImtleXdvcmRzIjogWwoJCSJhc3NlbWJseSIsCgkJImNsaSIsCgkJImNsb3VkZmxhcmUiLAoJCSJjbG91ZGZsYXJlIHdvcmtlcnMiLAoJCSJjb21wdXRlIiwKCQkiZWRnZSIsCgkJImVtc2NyaXB0ZW4iLAoJCSJncmFwaHFsIiwKCQkiaHR0cCIsCgkJInJvdXRlciIsCgkJInJ1c3QiLAoJCSJzZXJ2ZXJsZXNzIiwKCQkic2VydmVybGVzcyBhcHBsaWNhdGlvbiIsCgkJInNlcnZlcmxlc3MgbW9kdWxlIiwKCQkidHlwZXNjcmlwdCIsCgkJIndhc20iLAoJCSJ3ZWIiLAoJCSJ3ZWJhc3NlbWJseSIsCgkJIndvcmtlcnMiLAoJCSJ3cmFuZ2xlciIKCV0sCgkiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsjcmVhZG1lIiwKCSJidWdzIjogewoJCSJ1cmwiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsvaXNzdWVzIgoJfSwKCSJsaWNlbnNlIjogIk1JVCBPUiBBcGFjaGUtMi4wIiwKCSJhdXRob3IiOiAid3JhbmdsZXJAY2xvdWRmbGFyZS5jb20iLAoJInJlcG9zaXRvcnkiOiB7CgkJInR5cGUiOiAiZ2l0IiwKCQkidXJsIjogImh0dHBzOi8vZ2l0aHViLmNvbS9jbG91ZGZsYXJlL3dvcmtlcnMtc2RrLmdpdCIsCgkJImRpcmVjdG9yeSI6ICJwYWNrYWdlcy93cmFuZ2xlciIKCX0sCgkiYmluIjogewoJCSJjZi13cmFuZ2xlciI6ICIuL2Jpbi9jZi13cmFuZ2xlci5qcyIsCgkJIndyYW5nbGVyIjogIi4vYmluL3dyYW5nbGVyLmpzIiwKCQkid3JhbmdsZXIyIjogIi4vYmluL3dyYW5nbGVyLmpzIgoJfSwKCSJmaWxlcyI6IFsKCQkiYmluIiwKCQkibWluaWZsYXJlLWRpc3QiLAoJCSJ3cmFuZ2xlci1kaXN0IiwKCQkidGVtcGxhdGVzIiwKCQkiIXRlbXBsYXRlcy9fX3Rlc3RzX18iLAoJCSIhdGVtcGxhdGVzLyoqLyouZC50cyIsCgkJIiF0ZW1wbGF0ZXMvbmV3LXdvcmtlcioiLAoJCSIhdGVtcGxhdGVzL3N0YXJ0RGV2V29ya2VyIiwKCQkiIXRlbXBsYXRlcy90c2NvbmZpZyoiLAoJCSJrdi1hc3NldC1oYW5kbGVyLmpzIiwKCQkiY29uZmlnLXNjaGVtYS5qc29uIgoJXSwKCSJtYWluIjogIndyYW5nbGVyLWRpc3QvY2xpLmpzIiwKCSJ0eXBlcyI6ICJ3cmFuZ2xlci1kaXN0L2NsaS5kLnRzIiwKCSJleHBvcnRzIjogewoJCSIuIjogewoJCQkidHlwZXMiOiAiLi93cmFuZ2xlci1kaXN0L2NsaS5kLnRzIiwKCQkJImRlZmF1bHQiOiAiLi93cmFuZ2xlci1kaXN0L2NsaS5qcyIKCQl9LAoJCSIuL2V4cGVyaW1lbnRhbC1jb25maWciOiB7CgkJCSJ0eXBlcyI6ICIuL3dyYW5nbGVyLWRpc3QvZXhwZXJpbWVudGFsLWNvbmZpZy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi93cmFuZ2xlci1kaXN0L2V4cGVyaW1lbnRhbC1jb25maWcubWpzIgoJCX0sCgkJIi4vcGFja2FnZS5qc29uIjogIi4vcGFja2FnZS5qc29uIgoJfSwKCSJzY3JpcHRzIjogewoJCSJhc3NlcnQtZ2l0LXZlcnNpb24iOiAibm9kZSBzY3JpcHRzL2Fzc2VydC1naXQtdmVyc2lvbi5tdHMiLAoJCSJidWlsZCI6ICJwbnBtIHJ1biBjbGVhbiAmJiBwbnBtIHRzZG93biAmJiBwbnBtIHJ1biBnZW5lcmF0ZS1qc29uLXNjaGVtYSIsCgkJImNoZWNrOnR5cGUiOiAidHNycyAtcCAuL3RzY29uZmlnLmpzb24gJiYgdHNycyAtcCAuL3RlbXBsYXRlcy90c2NvbmZpZy5qc29uIiwKCQkiY2xlYW4iOiAibm9kZSAuLi8uLi90b29scy9jbGVhbi9jbGVhbi50cyB3cmFuZ2xlci1kaXN0IG1pbmlmbGFyZS1kaXN0IGVtaXR0ZWQtdHlwZXMiLAoJCSJkZXYiOiAicG5wbSBydW4gY2xlYW4gJiYgY29uY3VycmVudGx5IC1jIGJsYWNrLGJsdWUgLS1raWxsLW90aGVycy1vbi1mYWlsIGZhbHNlIFwicG5wbSB0c2Rvd24gLS13YXRjaFwiIFwicG5wbSBleGVjIHRzYyAtcCB0c2NvbmZpZy5qc29uIC0td2F0Y2ggLS1wcmVzZXJ2ZVdhdGNoT3V0cHV0XCIiLAoJCSJnZW5lcmF0ZS1qc29uLXNjaGVtYSI6ICJub2RlIHNjcmlwdHMvZ2VuZXJhdGUtanNvbi1zY2hlbWEubXRzIiwKCQkic3RhcnQiOiAicG5wbSBydW4gYnVpbGQgJiYgY3Jvc3MtZW52IE5PREVfT1BUSU9OUz0tLWVuYWJsZS1zb3VyY2UtbWFwcyAuL2Jpbi93cmFuZ2xlci5qcyIsCgkJInRlc3QiOiAiZG90ZW52IC0tIHBucG0gcnVuIGFzc2VydC1naXQtdmVyc2lvbiAmJiBjcm9zcy1lbnYgTk9ERV9PUFRJT05TPVwiJChub2RlIHNjcmlwdHMvbm9kZS1vcHRpb25zLWZvci10ZXN0cy5qcylcIiBkb3RlbnYgLS0gdml0ZXN0IiwKCQkidGVzdDpjaSI6ICJjcm9zcy1lbnYgTk9ERV9PUFRJT05TPVwiJChub2RlIHNjcmlwdHMvbm9kZS1vcHRpb25zLWZvci10ZXN0cy5qcylcIiBwbnBtIHJ1biB0ZXN0IHJ1biIsCgkJInRlc3Q6ZGVidWciOiAicG5wbSBydW4gdGVzdCAtLXNpbGVudD1mYWxzZSAtLXZlcmJvc2U9dHJ1ZSIsCgkJInRlc3Q6ZTJlIjogImRvdGVudiAtLSB2aXRlc3QgcnVuIC1jIC4vZTJlL3ZpdGVzdC5jb25maWcubXRzIiwKCQkidGVzdDplMmU6YXV0b2NvbmZpZyI6ICJkb3RlbnYgLS0gdml0ZXN0IHJ1biAtYyAuL2UyZS9hdXRvY29uZmlnL3ZpdGVzdC5jb25maWcubXRzIiwKCQkidGVzdDp3YXRjaCI6ICJwbnBtIHJ1biB0ZXN0IC0tdGVzdFRpbWVvdXQ9NTAwMDAgLS13YXRjaCIsCgkJInR5cGU6dGVzdHMiOiAidHNycyAtcCAuL3NyYy9fX3Rlc3RzX18vdHNjb25maWcuanNvbiAmJiB0c3JzIC1wIC4vZTJlL3RzY29uZmlnLmpzb24iCgl9LAoJImRlcGVuZGVuY2llcyI6IHsKCQkiQGNsb3VkZmxhcmUva3YtYXNzZXQtaGFuZGxlciI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3VuZW52LXByZXNldCI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtdHlwZXMiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiQGNsb3VkZmxhcmUvd29ya2Vycy11dGlscyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjc3BvdGNvZGUvc291cmNlLW1hcC1zdXBwb3J0IjogIjAuOC4xIiwKCQkiQHR5cGVzL3lhcmdzIjogIjE3LjAuMjQiLAoJCSJkZXZ0b29scy1wcm90b2NvbCI6ICIwLjAuMTE4MjQzNSIsCgkJImVzYnVpbGQiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkibWluaWZsYXJlIjogIndvcmtzcGFjZToqIiwKCQkicGF0aC10by1yZWdleHAiOiAiNi4zLjAiLAoJCSJ1bmRpY2kiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkidW5lbnYiOiAiMi4wLjAtcmMuMjQiLAoJCSJ3b3JrZXJkIjogImNhdGFsb2c6ZGVmYXVsdCIKCX0sCgkiZGV2RGVwZW5kZW5jaWVzIjogewoJCSJAYXdzLXNkay9jbGllbnQtczMiOiAiXjMuNzIxLjAiLAoJCSJAYXdzLXNkay9zMy1yZXF1ZXN0LXByZXNpZ25lciI6ICJeMy43MjEuMCIsCgkJIkBib21iLnNoL3RhYiI6ICJeMC4wLjEyIiwKCQkiQGNsb3VkZmxhcmUvYXV0b2NvbmZpZyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL2J1aWxkLW91dHB1dC11dGlscyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL2NsaS1zaGFyZWQtaGVscGVycyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL2NvbmZpZyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL2NvbnRhaW5lcnMtc2hhcmVkIjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvZGVwbG95LWhlbHBlcnMiOiAid29ya3NwYWNlOioiLAoJCSJAY2xvdWRmbGFyZS9kZXYtaGVscGVycyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL21vY2stbnBtLXJlZ2lzdHJ5IjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvcGFnZXMtZnVuY3Rpb25zIjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvcmVtb3RlLWJpbmRpbmdzIjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvcnVudGltZS10eXBlcyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3NoYXJlZC1hc3QtcHJpbWl0aXZlcyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3R5cGVzIjogIjYuMTguNCIsCgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtYXV0aCI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtc2hhcmVkIjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvd29ya2Vycy10c2NvbmZpZyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3dvcmtmbG93cy1zaGFyZWQiOiAid29ya3NwYWNlOioiLAoJCSJAbmV0bGlmeS9idWlsZC1pbmZvIjogIjExLjMuMSIsCgkJIkBzZW50cnkvbm9kZSI6ICJeNy44Ni4wIiwKCQkiQHNlbnRyeS90eXBlcyI6ICJeNy44Ni4wIiwKCQkiQHNlbnRyeS91dGlscyI6ICJeNy44Ni4wIiwKCQkiQHR5cGVzL2NvbW1hbmQtZXhpc3RzIjogIl4xLjIuMCIsCgkJIkB0eXBlcy9lc3ByaW1hIjogIl40LjAuMyIsCgkJIkB0eXBlcy9nbG9iLXRvLXJlZ2V4cCI6ICJeMC40LjEiLAoJCSJAdHlwZXMvamF2YXNjcmlwdC10aW1lLWFnbyI6ICJeMi4wLjMiLAoJCSJAdHlwZXMvbWltZSI6ICJeMy4wLjQiLAoJCSJAdHlwZXMvbWluaW1hdGNoIjogIl41LjEuMiIsCgkJIkB0eXBlcy9ub2RlIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIkB0eXBlcy9ub2RlLWZvcmdlIjogIl4xLjMuMTEiLAoJCSJAdHlwZXMvcGciOiAiOC4xNS40IiwKCQkiQHR5cGVzL3Byb21wdHMiOiAiXjIuMC4xNCIsCgkJIkB0eXBlcy9yZXNvbHZlIjogIl4xLjIwLjYiLAoJCSJAdHlwZXMvc2hlbGwtcXVvdGUiOiAiXjEuNy4yIiwKCQkiQHR5cGVzL3N1cHBvcnRzLWNvbG9yIjogIl44LjEuMSIsCgkJIkB0eXBlcy93cyI6ICJeOC41LjciLAoJCSJAdml0ZXN0L3VpIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIkB3ZWJjb250YWluZXIvZW52IjogIl4xLjEuMCIsCgkJImFtLWktdmliaW5nIjogIl4wLjUuMCIsCgkJImNhcG53ZWIiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiY2hhbGsiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiY2hva2lkYXIiOiAiXjQuMC4xIiwKCQkiY2ktaW5mbyI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJjbGktdGFibGUzIjogIl4wLjYuMyIsCgkJImNtZC1zaGltIjogIl40LjEuMCIsCgkJImNvbW1hbmQtZXhpc3RzIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJImNvbmN1cnJlbnRseSI6ICJeOC4yLjIiLAoJCSJkYXRlLWZucyI6ICJeNC4xLjAiLAoJCSJkb3RlbnYiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiZW1wYXRoaWMiOiAiXjIuMC4wIiwKCQkiZXNwcmltYSI6ICI0LjAuMSIsCgkJImdldC1wb3J0IjogIl43LjAuMCIsCgkJImdsb2ItdG8tcmVnZXhwIjogIl4wLjQuMSIsCgkJImh0dHBzLXByb3h5LWFnZW50IjogIjcuMC4yIiwKCQkiaXR0eS10aW1lIjogIl4xLjAuNiIsCgkJImphdmFzY3JpcHQtdGltZS1hZ28iOiAiXjIuNS40IiwKCQkianNvbmMtcGFyc2VyIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIm1kNS1maWxlIjogIjUuMC4wIiwKCQkibWltZSI6ICJeMy4wLjAiLAoJCSJtaW5pbWF0Y2giOiAiXjUuMS45IiwKCQkibW9jay1zb2NrZXQiOiAiXjkuMy4xIiwKCQkibXN3IjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIm15c3FsMiI6ICJeMy4xNS4zIiwKCQkibm9kZS1mb3JnZSI6ICJeMS4zLjIiLAoJCSJvcGVuIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInAtcXVldWUiOiAiXjkuMC4wIiwKCQkicGF0Y2gtY29uc29sZSI6ICJeMS4wLjAiLAoJCSJwZyI6ICI4LjE2LjMiLAoJCSJwcmV0dHktYnl0ZXMiOiAiXjYuMC4wIiwKCQkicHJvbXB0cyI6ICJeMi40LjIiLAoJCSJxciI6ICJeMC42LjAiLAoJCSJyZWNhc3QiOiAiMC4yMy4xMSIsCgkJInJlc29sdmUiOiAiXjEuMjIuOCIsCgkJInJvc2llLXNraWxscyI6ICJeMC44LjEiLAoJCSJzZW1pdmVyIjogIl4xLjEuMCIsCgkJInNoZWxsLXF1b3RlIjogIl4xLjExLjAiLAoJCSJzaWduYWwtZXhpdCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJzbW9sLXRvbWwiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkic3VwcG9ydHMtY29sb3IiOiAiXjkuMi4yIiwKCQkidGltZWFnby5qcyI6ICI0LjAuMiIsCgkJInRpbnlleGVjIjogIl4xLjIuNCIsCgkJInRyZWUta2lsbCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ0cy1kZWRlbnQiOiAiXjIuMi4wIiwKCQkidHMtanNvbi1zY2hlbWEtZ2VuZXJhdG9yIjogIl4xLjUuMCIsCgkJInRzZG93biI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ0eXBlc2NyaXB0IjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInZpdGVzdCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ2aXRlc3Qtd2Vic29ja2V0LW1vY2siOiAiXjAuNC4wIiwKCQkid3MiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkieHhoYXNoLXdhc20iOiAiXjEuMC4xIiwKCQkieWFtbCI6ICJeMi44LjMiLAoJCSJ5YXJncyI6ICJeMTcuNy4yIiwKCQkiem9kIjogImNhdGFsb2c6ZGVmYXVsdCIKCX0sCgkib3B0aW9uYWxEZXBlbmRlbmNpZXMiOiB7CgkJImZzZXZlbnRzIjogIjIuMy4zIgoJfSwKCSJlbmdpbmVzIjogewoJCSJub2RlIjogIj49MjIuMTkuMCIKCX0sCgkidm9sdGEiOiB7CgkJImV4dGVuZHMiOiAiLi4vLi4vcGFja2FnZS5qc29uIgoJfSwKCSJ3b3JrZXJzLXNkayI6IHsKCQkicHJlcmVsZWFzZSI6IHRydWUKCX0KfQo="
+    },
+    {
+      "path": "packages/workers-utils/package.json",
+      "blob": "39554dfee11a7f14f85556238203c617c53e47e1",
+      "bytes": 4738,
+      "sha256": "11746b0cae5519ecf6d83fb9e844784fcf6a47efc44582f5114a16408ddada42",
+      "base64": "ewoJIm5hbWUiOiAiQGNsb3VkZmxhcmUvd29ya2Vycy11dGlscyIsCgkidmVyc2lvbiI6ICIwLjY3LjEiLAoJImRlc2NyaXB0aW9uIjogIkludGVybmFsIHV0aWxpdHkgcGFja2FnZSBmb3Igd29ya2Vycy1zZGsuIE5vdCBpbnRlbmRlZCBmb3IgZXh0ZXJuYWwgdXNlIOKAlCBBUElzIG1heSBjaGFuZ2Ugd2l0aG91dCBub3RpY2UuIiwKCSJob21lcGFnZSI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJzLXNkay90cmVlL21haW4vcGFja2FnZXMvd29ya2Vycy11dGlscyNyZWFkbWUiLAoJImJ1Z3MiOiB7CgkJInVybCI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJzLXNkay9pc3N1ZXMiCgl9LAoJImxpY2Vuc2UiOiAiTUlUIE9SIEFwYWNoZS0yLjAiLAoJImF1dGhvciI6ICJ3b3JrZXJzLWRldnByb2RAY2xvdWRmbGFyZS5jb20iLAoJInJlcG9zaXRvcnkiOiB7CgkJInR5cGUiOiAiZ2l0IiwKCQkidXJsIjogImh0dHBzOi8vZ2l0aHViLmNvbS9jbG91ZGZsYXJlL3dvcmtlcnMtc2RrLmdpdCIsCgkJImRpcmVjdG9yeSI6ICJwYWNrYWdlcy93b3JrZXJzLXV0aWxzIgoJfSwKCSJmaWxlcyI6IFsKCQkiZGlzdCIKCV0sCgkic2lkZUVmZmVjdHMiOiBmYWxzZSwKCSJleHBvcnRzIjogewoJCSIuIjogewoJCQkidHlwZXMiOiB7CgkJCQkiYnJvd3NlciI6ICIuL2Rpc3QvYnJvd3Nlci5kLm10cyIsCgkJCQkiZGVmYXVsdCI6ICIuL2Rpc3QvaW5kZXguZC5tdHMiCgkJCX0sCgkJCSJicm93c2VyIjogIi4vZGlzdC9icm93c2VyLm1qcyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2luZGV4Lm1qcyIKCQl9LAoJCSIuL2NvbmZpZyI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9jb25maWcvcHVibGljLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvY29uZmlnL3B1YmxpYy5tanMiCgkJfSwKCQkiLi9wcm9tZXRoZXVzLW1ldHJpY3MiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvcHJvbWV0aGV1cy1tZXRyaWNzLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvcHJvbWV0aGV1cy1tZXRyaWNzLm1qcyIKCQl9LAoJCSIuL2FwcGx5LWQxLW1pZ3JhdGlvbnMiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvYXBwbHktZDEtbWlncmF0aW9ucy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2FwcGx5LWQxLW1pZ3JhdGlvbnMubWpzIgoJCX0sCgkJIi4vY29tcGxpYW5jZSI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9jb21wbGlhbmNlLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvY29tcGxpYW5jZS5tanMiCgkJfSwKCQkiLi90ZXN0LWhlbHBlcnMiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvdGVzdC1oZWxwZXJzL2luZGV4LmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvdGVzdC1oZWxwZXJzL2luZGV4Lm1qcyIKCQl9LAoJCSIuL2ZzLWhlbHBlcnMiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvZnMtaGVscGVycy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2ZzLWhlbHBlcnMubWpzIgoJCX0sCgkJIi4vZ2xvYi1tYXRjaGVyIjogewoJCQkidHlwZXMiOiAiLi9kaXN0L2dsb2ItbWF0Y2hlci5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2dsb2ItbWF0Y2hlci5tanMiCgkJfSwKCQkiLi9jb21wYXRpYmlsaXR5LWRhdGUiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvY29tcGF0aWJpbGl0eS1kYXRlLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvY29tcGF0aWJpbGl0eS1kYXRlLm1qcyIKCQl9LAoJCSIuL2RvY2tlci1wYXRoIjogewoJCQkidHlwZXMiOiAiLi9kaXN0L2RvY2tlci1wYXRoLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvZG9ja2VyLXBhdGgubWpzIgoJCX0sCgkJIi4vbm9kZS1jb21wYXQiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3Qvbm9kZS1jb21wYXQuZC5tdHMiLAoJCQkiaW1wb3J0IjogIi4vZGlzdC9ub2RlLWNvbXBhdC5tanMiCgkJfSwKCQkiLi9zb3VyY2VtYXAiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3Qvc291cmNlbWFwLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3Qvc291cmNlbWFwLm1qcyIKCQl9LAoJCSIuL2Vycm9ycyI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9lcnJvcnMuZC5tdHMiLAoJCQkiaW1wb3J0IjogIi4vZGlzdC9lcnJvcnMubWpzIgoJCX0sCgkJIi4vY3VzdG9tLWFwaS1oZWFkZXJzIjogewoJCQkidHlwZXMiOiAiLi9kaXN0L2N1c3RvbS1hcGktaGVhZGVycy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2N1c3RvbS1hcGktaGVhZGVycy5tanMiCgkJfSwKCQkiLi9nbG9iYWwtd3JhbmdsZXItY29uZmlnLXBhdGgiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3QvZ2xvYmFsLXdyYW5nbGVyLWNvbmZpZy1wYXRoLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvZ2xvYmFsLXdyYW5nbGVyLWNvbmZpZy1wYXRoLm1qcyIKCQl9LAoJCSIuL2xvY2FsLWVudiI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9sb2NhbC1lbnYuZC5tdHMiLAoJCQkiaW1wb3J0IjogIi4vZGlzdC9sb2NhbC1lbnYubWpzIgoJCX0sCgkJIi4vem9kLWZvcm1hdCI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC96b2QtZm9ybWF0LmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3Qvem9kLWZvcm1hdC5tanMiCgkJfSwKCQkiLi90YWlsLWV2ZW50cyI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC90YWlsLWV2ZW50cy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L3RhaWwtZXZlbnRzLm1qcyIKCQl9LAoJCSIuL3Nhbml0aXplLWhlYWRlcnMiOiB7CgkJCSJ0eXBlcyI6ICIuL2Rpc3Qvc2FuaXRpemUtaGVhZGVycy5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L3Nhbml0aXplLWhlYWRlcnMubWpzIgoJCX0sCgkJIi4vYXNzZXQtaGFzaCI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9hc3NldC1oYXNoLmQubXRzIiwKCQkJImltcG9ydCI6ICIuL2Rpc3QvYXNzZXQtaGFzaC5tanMiCgkJfSwKCQkiLi9odHRwLXRyYW5zcG9ydCI6IHsKCQkJInR5cGVzIjogIi4vZGlzdC9odHRwLXRyYW5zcG9ydC5kLm10cyIsCgkJCSJpbXBvcnQiOiAiLi9kaXN0L2h0dHAtdHJhbnNwb3J0Lm1qcyIKCQl9Cgl9LAoJInNjcmlwdHMiOiB7CgkJImJ1aWxkIjogInRzZG93biIsCgkJImNoZWNrOnR5cGUiOiAidHNycyAtcCAuL3RzY29uZmlnLmpzb24iLAoJCSJkZXBsb3kiOiAiZWNobyAnbm8gZGVwbG95JyIsCgkJImRldiI6ICJjb25jdXJyZW50bHkgLWMgYmxhY2ssYmx1ZSAtLWtpbGwtb3RoZXJzLW9uLWZhaWwgZmFsc2UgXCJwbnBtIHRzZG93biAtLXdhdGNoXCIgXCJwbnBtIGV4ZWMgdHNjIC1wIHRzY29uZmlnLmpzb24gLS13YXRjaCAtLXByZXNlcnZlV2F0Y2hPdXRwdXRcIiIsCgkJInRlc3QiOiAidml0ZXN0IiwKCQkidGVzdDpjaSI6ICJ2aXRlc3QgcnVuIiwKCQkidHlwZTp0ZXN0cyI6ICJ0c3JzIC1wIC4vdGVzdHMvdHNjb25maWcuanNvbiIKCX0sCgkiZGVwZW5kZW5jaWVzIjogewoJCSJAY3Nwb3Rjb2RlL3NvdXJjZS1tYXAtc3VwcG9ydCI6ICIwLjguMSIsCgkJImNoYWxrIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJImRvdGVudiI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ1bmRpY2kiOiAiY2F0YWxvZzpkZWZhdWx0IgoJfSwKCSJkZXZEZXBlbmRlbmNpZXMiOiB7CgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtc2hhcmVkIjogIndvcmtzcGFjZToqIiwKCQkiQGNsb3VkZmxhcmUvd29ya2Vycy10c2NvbmZpZyI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3dvcmtmbG93cy1zaGFyZWQiOiAid29ya3NwYWNlOioiLAoJCSJAdHlwZXMvY29tbWFuZC1leGlzdHMiOiAiXjEuMi4wIiwKCQkiQHR5cGVzL2dsb2ItdG8tcmVnZXhwIjogIl4wLjQuMSIsCgkJIkB0eXBlcy9taW5pbWF0Y2giOiAiXjUuMS4yIiwKCQkiQHR5cGVzL25vZGUiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiQHZpdGVzdC91aSI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJjaS1pbmZvIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJImNsb3VkZmxhcmUiOiAiXjUuMi4wIiwKCQkiY29tbWFuZC1leGlzdHMiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiY29uY3VycmVudGx5IjogIl44LjIuMiIsCgkJImRvdGVudi1leHBhbmQiOiAiMTMuMC4wIiwKCQkiZW1wYXRoaWMiOiAiXjIuMC4wIiwKCQkiZ2xvYi10by1yZWdleHAiOiAiMC40LjEiLAoJCSJoYXNoLXdhc20iOiAiNC4xMy4wIiwKCQkianNvbmMtcGFyc2VyIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIm1pbmltYXRjaCI6ICJeNS4xLjkiLAoJCSJvcGVuIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInNpZ25hbC1leGl0IjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInNtb2wtdG9tbCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ0cy1kZWRlbnQiOiAiXjIuMi4wIiwKCQkidHNkb3duIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInR5cGVzY3JpcHQiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkidml0ZXN0IjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInhkZy1hcHAtcGF0aHMiOiAiXjguMy4wIiwKCQkiem9kIjogImNhdGFsb2c6ZGVmYXVsdCIKCX0sCgkicGVlckRlcGVuZGVuY2llcyI6IHsKCQkidml0ZXN0IjogIl40LjEuMCB8fCBeNS4wLjAiCgl9LAoJInBlZXJEZXBlbmRlbmNpZXNNZXRhIjogewoJCSJ2aXRlc3QiOiB7CgkJCSJvcHRpb25hbCI6IHRydWUKCQl9Cgl9LAoJImVuZ2luZXMiOiB7CgkJIm5vZGUiOiAiPj0yMi4xOS4wIgoJfSwKCSJ2b2x0YSI6IHsKCQkiZXh0ZW5kcyI6ICIuLi8uLi9wYWNrYWdlLmpzb24iCgl9LAoJIndvcmtlcnMtc2RrIjogewoJCSJwcmVyZWxlYXNlIjogdHJ1ZQoJfQp9Cg=="
+    },
+    {
+      "path": "packages/kv-asset-handler/package.json",
+      "blob": "410478fa87972074ac013d94129663fec840402e",
+      "bytes": 1271,
+      "sha256": "02494b402b99154dac68a8cf87f6d3692dda5ff9e38a8dffd1c792f2809676df",
+      "base64": "ewoJIm5hbWUiOiAiQGNsb3VkZmxhcmUva3YtYXNzZXQtaGFuZGxlciIsCgkidmVyc2lvbiI6ICIwLjUuMSIsCgkiZGVzY3JpcHRpb24iOiAiUm91dGVzIHJlcXVlc3RzIHRvIEtWIGFzc2V0cyIsCgkia2V5d29yZHMiOiBbCgkJImFzc2V0cyIsCgkJImNsb3VkZmxhcmUiLAoJCSJrdiIsCgkJIndvcmtlcnMiLAoJCSJ3cmFuZ2xlciIKCV0sCgkiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsjcmVhZG1lIiwKCSJidWdzIjogewoJCSJ1cmwiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsvaXNzdWVzIgoJfSwKCSJsaWNlbnNlIjogIk1JVCBPUiBBcGFjaGUtMi4wIiwKCSJhdXRob3IiOiAid3JhbmdsZXJAY2xvdWRmbGFyZS5jb20iLAoJInJlcG9zaXRvcnkiOiB7CgkJInR5cGUiOiAiZ2l0IiwKCQkidXJsIjogImdpdCtodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJzLXNkay5naXQiLAoJCSJkaXJlY3RvcnkiOiAicGFja2FnZXMva3YtYXNzZXQtaGFuZGxlciIKCX0sCgkiZmlsZXMiOiBbCgkJInNyYyIsCgkJImRpc3QiCgldLAoJInR5cGUiOiAibW9kdWxlIiwKCSJtYWluIjogImRpc3QvaW5kZXguanMiLAoJInR5cGVzIjogImRpc3QvaW5kZXguZC50cyIsCgkicHVibGlzaENvbmZpZyI6IHsKCQkiYWNjZXNzIjogInB1YmxpYyIKCX0sCgkic2NyaXB0cyI6IHsKCQkiYnVpbGQiOiAidHNkb3duIiwKCQkiY2hlY2s6dHlwZSI6ICJ0c2MiLAoJCSJwcmVwYWNrIjogIm5wbSBydW4gYnVpbGQiLAoJCSJwcmV0ZXN0IjogIm5wbSBydW4gYnVpbGQiLAoJCSJ0ZXN0IjogInZpdGVzdCIsCgkJInRlc3Q6Y2kiOiAidml0ZXN0IHJ1biIKCX0sCgkiZGV2RGVwZW5kZW5jaWVzIjogewoJCSJAY2xvdWRmbGFyZS92aXRlc3QtcGx1Z2luIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtdHlwZXMiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiQHR5cGVzL21pbWUiOiAiXjMuMC40IiwKCQkiQHR5cGVzL25vZGUiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkibWltZSI6ICJeMy4wLjAiLAoJCSJ0c2Rvd24iOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkidml0ZXN0IjogImNhdGFsb2c6ZGVmYXVsdCIKCX0sCgkiZW5naW5lcyI6IHsKCQkibm9kZSI6ICI+PTIyLjAuMCIKCX0sCgkidm9sdGEiOiB7CgkJImV4dGVuZHMiOiAiLi4vLi4vcGFja2FnZS5qc29uIgoJfSwKCSJ3b3JrZXJzLXNkayI6IHsKCQkicHJlcmVsZWFzZSI6IHRydWUKCX0KfQo="
+    },
+    {
+      "path": "packages/miniflare/package.json",
+      "blob": "44860ee8fd9bc8431bdd2ac482df3279774e4536",
+      "bytes": 4308,
+      "sha256": "35bc43f5a167029772fdaa854a39be070e79918388986a2467a67987d595900d",
+      "base64": "ewoJIm5hbWUiOiAibWluaWZsYXJlIiwKCSJ2ZXJzaW9uIjogIjUuMjAyNjEyMTcuMSIsCgkiZGVzY3JpcHRpb24iOiAiRnVuLCBmdWxsLWZlYXR1cmVkLCBmdWxseS1sb2NhbCBzaW11bGF0b3IgZm9yIENsb3VkZmxhcmUgV29ya2VycyIsCgkia2V5d29yZHMiOiBbCgkJImNsb3VkZmxhcmUiLAoJCSJjbG91ZHdvcmtlciIsCgkJImxvY2FsIiwKCQkid29ya2VyIiwKCQkid29ya2VycyIKCV0sCgkiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsvdHJlZS9tYWluL3BhY2thZ2VzL21pbmlmbGFyZSNyZWFkbWUiLAoJImJ1Z3MiOiB7CgkJInVybCI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJzLXNkay9pc3N1ZXMiCgl9LAoJImxpY2Vuc2UiOiAiTUlUIiwKCSJhdXRob3IiOiAiTXJCQm90IDxtZUBtcmJib3QuZGV2PiIsCgkicmVwb3NpdG9yeSI6IHsKCQkidHlwZSI6ICJnaXQiLAoJCSJ1cmwiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsuZ2l0IiwKCQkiZGlyZWN0b3J5IjogInBhY2thZ2VzL21pbmlmbGFyZSIKCX0sCgkiZmlsZXMiOiBbCgkJImRpc3Qvc3JjIiwKCQkiZGlzdC9sb2NhbC1leHBsb3Jlci11aSIKCV0sCgkibWFpbiI6ICIuL2Rpc3Qvc3JjL2luZGV4LmpzIiwKCSJ0eXBlcyI6ICIuL2Rpc3Qvc3JjL2luZGV4LmQudHMiLAoJInB1Ymxpc2hDb25maWciOiB7CgkJImFjY2VzcyI6ICJwdWJsaWMiCgl9LAoJInNjcmlwdHMiOiB7CgkJImJ1aWxkIjogIm5vZGUgc2NyaXB0cy9idWlsZC5tanMgJiYgcG5wbSBydW4gdHlwZXM6YnVpbGQiLAoJCSJjYXBucDp3b3JrZXJkIjogImNhcG5wLWVzIG5vZGVfbW9kdWxlcy93b3JrZXJkL3dvcmtlcmQuY2FwbnAgLW90czpzcmMvcnVudGltZS9jb25maWcvZ2VuZXJhdGVkIC0tc3JjLXByZWZpeD1ub2RlX21vZHVsZXMvd29ya2VyZCIsCgkJImNoZWNrOmdlbmVyYXRlLWFwaSI6ICJub2RlIHNjcmlwdHMvY2hlY2stZ2VuZXJhdGUtYXBpLm10cyIsCgkJImNoZWNrOnR5cGUiOiAidHNycyIsCgkJImNsZWFuIjogIm5vZGUgLi4vLi4vdG9vbHMvY2xlYW4vY2xlYW4udHMgLi9kaXN0IC4vZGlzdC10eXBlcyIsCgkJImRldiI6ICJjb25jdXJyZW50bHkgLW4gZXNidWlsZCx0eXBlY2hrLHR5cGV3cmsgLWMgeWVsbG93LGJsdWUsYmx1ZS5kaW0gXCJub2RlIHNjcmlwdHMvYnVpbGQubWpzIC0td2F0Y2hcIiBcIm5vZGUgc2NyaXB0cy90eXBlcy5tanMgdHNjb25maWcuanNvbiAtLWJ1bmRsZSAtLXdhdGNoXCIgXCJub2RlIHNjcmlwdHMvdHlwZXMubWpzIHNyYy93b3JrZXJzL3RzY29uZmlnLmpzb24gLS13YXRjaFwiIiwKCQkiZ2VuZXJhdGU6YXBpIjogInBucG0gZ2VuZXJhdGU6b3BlbmFwaSAmJiBwbnBtIGdlbmVyYXRlOnR5cGVzIiwKCQkiZ2VuZXJhdGU6b3BlbmFwaSI6ICJub2RlIHNjcmlwdHMvZmlsdGVyLW9wZW5hcGkubXRzIC1pICRPUEVOQVBJX0lOUFVUX1BBVEgiLAoJCSJnZW5lcmF0ZTp0eXBlcyI6ICJvcGVuYXBpLXRzICYmIG94Zm10IHNyYy93b3JrZXJzL2xvY2FsLWV4cGxvcmVyL29wZW5hcGkubG9jYWwuanNvbiBzcmMvd29ya2Vycy9sb2NhbC1leHBsb3Jlci9nZW5lcmF0ZWQiLAoJCSJ0ZXN0IjogInZpdGVzdCBydW4iLAoJCSJwb3N0dGVzdCI6ICJub2RlIC4uLy4uL3Rvb2xzL2NsZWFuL2NsZWFuLnRzIC4vLnRtcCIsCgkJInRlc3Q6Y2kiOiAibm9kZSAuLi8uLi90b29scy90ZXN0L2NoZWNrLWJ1aWx0LWVudHJ5LXBvaW50cy50cyBtaW5pZmxhcmUgJiYgcG5wbSBydW4gdGVzdCIsCgkJInR5cGVzOmJ1aWxkIjogIm5vZGUgc2NyaXB0cy90eXBlcy5tanMgdHNjb25maWcuanNvbiAtLWJ1bmRsZSAmJiBub2RlIHNjcmlwdHMvdHlwZXMubWpzIHNyYy93b3JrZXJzL3RzY29uZmlnLmpzb24iCgl9LAoJImRlcGVuZGVuY2llcyI6IHsKCQkiQGNsb3VkZmxhcmUvd29ya2Vycy10eXBlcyI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJAY3Nwb3Rjb2RlL3NvdXJjZS1tYXAtc3VwcG9ydCI6ICIwLjguMSIsCgkJIkB0eXBlcy93cyI6ICI4LjUuMTAiLAoJCSJzaGFycCI6ICIwLjM1LjUiLAoJCSJ1bmRpY2kiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkid29ya2VyZCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ3cyI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ5b3VjaCI6ICI0LjEuMC1iZXRhLjEwIiwKCQkiem9kIjogImNhdGFsb2c6ZGVmYXVsdCIKCX0sCgkiZGV2RGVwZW5kZW5jaWVzIjogewoJCSJAYXdzLWNyeXB0by9zaGEyNTYtanMiOiAiXjUuMi4wIiwKCQkiQGF3cy1zZGsvY2xpZW50LXMzIjogIl4zLjcyMS4wIiwKCQkiQGF3cy1zZGsvczMtcmVxdWVzdC1wcmVzaWduZXIiOiAiXjMuNzIxLjAiLAoJCSJAY2xvdWRmbGFyZS9jbGktc2hhcmVkLWhlbHBlcnMiOiAid29ya3NwYWNlOioiLAoJCSJAY2xvdWRmbGFyZS9jb25maWciOiAid29ya3NwYWNlOioiLAoJCSJAY2xvdWRmbGFyZS9jb250YWluZXJzLXNoYXJlZCI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL2t2LWFzc2V0LWhhbmRsZXIiOiAid29ya3NwYWNlOioiLAoJCSJAY2xvdWRmbGFyZS9sb2NhbC1leHBsb3Jlci11aSI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3B1cHBldGVlciI6ICJeMi4wLjEiLAoJCSJAY2xvdWRmbGFyZS93b3JrZXJzLXNoYXJlZCI6ICJ3b3Jrc3BhY2U6KiIsCgkJIkBjbG91ZGZsYXJlL3dvcmtlcnMtdXRpbHMiOiAid29ya3NwYWNlOioiLAoJCSJAY2xvdWRmbGFyZS93b3JrZmxvd3Mtc2hhcmVkIjogIndvcmtzcGFjZToqIiwKCQkiQGhleS1hcGkvb3BlbmFwaS10cyI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJAbWljcm9zb2Z0L2FwaS1leHRyYWN0b3IiOiAiXjcuNTIuOCIsCgkJIkBwdXBwZXRlZXIvYnJvd3NlcnMiOiAiMy4yLjYiLAoJCSJAc21pdGh5L3NpZ25hdHVyZS12NCI6ICJeNC4yLjQiLAoJCSJAdHlwZXMvZGVidWciOiAiXjQuMS43IiwKCQkiQHR5cGVzL2VzdHJlZSI6ICJeMS4wLjAiLAoJCSJAdHlwZXMvaHR0cC1jYWNoZS1zZW1hbnRpY3MiOiAiXjQuMC4xIiwKCQkiQHR5cGVzL21pbWUiOiAiXjMuMC40IiwKCQkiQHR5cGVzL25vZGUiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiQHR5cGVzL3N0b3BwYWJsZSI6ICJeMS4xLjEiLAoJCSJAdHlwZXMvd2hpY2giOiAiXjIuMC4xIiwKCQkiYWNvcm4iOiAiOC4xNi4wIiwKCQkiYWNvcm4taW1wb3J0LXBoYXNlcyI6ICJeMS4wLjQiLAoJCSJhY29ybi13YWxrIjogIjguMy41IiwKCQkiY2FwbnAtZXMiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiY2FwbndlYiI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJjaG9raWRhciI6ICJeNC4wLjEiLAoJCSJjaS1pbmZvIjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJImNvbmN1cnJlbnRseSI6ICJeOC4yLjIiLAoJCSJkZXZhbHVlIjogIl41LjkuNCIsCgkJImRldnRvb2xzLXByb3RvY29sIjogIl4wLjAuMTE4MjQzNSIsCgkJImVzYnVpbGQiOiAiY2F0YWxvZzpkZWZhdWx0IiwKCQkiZXhwZWN0LXR5cGUiOiAiXjAuMTUuMCIsCgkJImZhc3QteG1sLWJ1aWxkZXIiOiAiXjEuMy4xIiwKCQkiZmFzdC14bWwtcGFyc2VyIjogIl41LjExLjIiLAoJCSJmYXN0LXhtbC12YWxpZGF0b3IiOiAiXjEuNC4yIiwKCQkiZ2V0LXBvcnQiOiAiXjcuMS4wIiwKCQkiaG9ubyI6ICJeNC4xMy4xNiIsCgkJImh0dHAtY2FjaGUtc2VtYW50aWNzIjogIl40LjEuMCIsCgkJImpzb25jLXBhcnNlciI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJrbGV1ciI6ICJeNC4xLjUiLAoJCSJtZHJlYW0iOiAiMi4xLjAiLAoJCSJtaW1lIjogIl4zLjAuMCIsCgkJInBvc3RhbC1taW1lIjogIl4yLjQuMyIsCgkJInByZXR0eS1ieXRlcyI6ICJeNi4wLjAiLAoJCSJwcm94eS1hZ2VudCI6ICJeOC4wLjIiLAoJCSJzb3VyY2UtbWFwIjogIl4wLjYuMSIsCgkJInN0b3BwYWJsZSI6ICIxLjEuMCIsCgkJInRzLWRlZGVudCI6ICJeMi4yLjAiLAoJCSJ0eXBlc2NyaXB0IjogImNhdGFsb2c6ZGVmYXVsdCIsCgkJInZpdGVzdCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ3aGljaCI6ICJeMi4wLjIiLAoJCSJ5YXV6bCI6ICJeMi4xMC4wIgoJfSwKCSJwZWVyRGVwZW5kZW5jaWVzIjogewoJCSJrZXJiZXJvcyI6ICJeMi4wLjAiCgl9LAoJInBlZXJEZXBlbmRlbmNpZXNNZXRhIjogewoJCSJrZXJiZXJvcyI6IHsKCQkJIm9wdGlvbmFsIjogdHJ1ZQoJCX0KCX0sCgkiZW5naW5lcyI6IHsKCQkibm9kZSI6ICI+PTIyLjE5LjAiCgl9LAoJInZvbHRhIjogewoJCSJleHRlbmRzIjogIi4uLy4uL3BhY2thZ2UuanNvbiIKCX0sCgkid29ya2Vycy1zZGsiOiB7CgkJInByZXJlbGVhc2UiOiB0cnVlCgl9Cn0K"
+    },
+    {
+      "path": "npm/darwin-x64/package.json",
+      "blob": "52f614ce07ec17d37744682843c58abc2911fde0",
+      "bytes": 813,
+      "sha256": "5e39254b12ccb24c2dd04e13deafb50ad160b179d02a0e3002e119566be72990",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1kYXJ3aW4teDY0IiwKICAidmVyc2lvbiI6ICIxLjMuNCIsCiAgImRlc2NyaXB0aW9uIjogIlByZWJ1aWx0IGxpYnZpcHMgYW5kIGRlcGVuZGVuY2llcyBmb3IgdXNlIHdpdGggc2hhcnAgb24gbWFjT1MgeDY0IiwKICAiYXV0aG9yIjogIkxvdmVsbCBGdWxsZXIgPG5wbUBsb3ZlbGwuaW5mbz4iLAogICJob21lcGFnZSI6ICJodHRwczovL3NoYXJwLnBpeGVscGx1bWJpbmcuY29tIiwKICAicmVwb3NpdG9yeSI6IHsKICAgICJ0eXBlIjogImdpdCIsCiAgICAidXJsIjogImdpdCtodHRwczovL2dpdGh1Yi5jb20vbG92ZWxsL3NoYXJwLWxpYnZpcHMuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL2Rhcndpbi14NjQiCiAgfSwKICAibGljZW5zZSI6ICJMR1BMLTMuMC1vci1sYXRlciIsCiAgImZ1bmRpbmciOiB7CiAgICAidXJsIjogImh0dHBzOi8vb3BlbmNvbGxlY3RpdmUuY29tL2xpYnZpcHMiCiAgfSwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAicHVibGlzaENvbmZpZyI6IHsKICAgICJhY2Nlc3MiOiAicHVibGljIgogIH0sCiAgImZpbGVzIjogWwogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiZXhwb3J0cyI6IHsKICAgICIuL2xpYiI6ICIuL2xpYi9pbmRleC5qcyIsCiAgICAiLi9wYWNrYWdlIjogIi4vcGFja2FnZS5qc29uIiwKICAgICIuL3ZlcnNpb25zIjogIi4vdmVyc2lvbnMuanNvbiIKICB9LAogICJvcyI6IFsKICAgICJkYXJ3aW4iCiAgXSwKICAiY3B1IjogWwogICAgIng2NCIKICBdCn0K"
+    },
+    {
+      "path": "npm/linux-arm64/package.json",
+      "blob": "5dcfc225c202342662784c87e55017bb8eeee864",
+      "bytes": 901,
+      "sha256": "07236a57c17d42f6ccb0416c2803d2e895b18ec9eb98a3d46f0a4171e5fde555",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC1hcm02NCIsCiAgInZlcnNpb24iOiAiMS4zLjQiLAogICJkZXNjcmlwdGlvbiI6ICJQcmVidWlsdCBsaWJ2aXBzIGFuZCBkZXBlbmRlbmNpZXMgZm9yIHVzZSB3aXRoIHNoYXJwIG9uIExpbnV4IChnbGliYykgNjQtYml0IEFSTSIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC1saWJ2aXBzLmdpdCIsCiAgICAiZGlyZWN0b3J5IjogIm5wbS9saW51eC1hcm02NCIKICB9LAogICJsaWNlbnNlIjogIkxHUEwtMy4wLW9yLWxhdGVyIiwKICAiZnVuZGluZyI6IHsKICAgICJ1cmwiOiAiaHR0cHM6Ly9vcGVuY29sbGVjdGl2ZS5jb20vbGlidmlwcyIKICB9LAogICJwcmVmZXJVbnBsdWdnZWQiOiB0cnVlLAogICJwdWJsaXNoQ29uZmlnIjogewogICAgImFjY2VzcyI6ICJwdWJsaWMiCiAgfSwKICAiZmlsZXMiOiBbCiAgICAibGliIiwKICAgICJ2ZXJzaW9ucy5qc29uIgogIF0sCiAgInR5cGUiOiAiY29tbW9uanMiLAogICJleHBvcnRzIjogewogICAgIi4vbGliIjogIi4vbGliL2luZGV4LmpzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgImNvbmZpZyI6IHsKICAgICJnbGliYyI6ICI+PTIuMjgiCiAgfSwKICAib3MiOiBbCiAgICAibGludXgiCiAgXSwKICAibGliYyI6IFsKICAgICJnbGliYyIKICBdLAogICJjcHUiOiBbCiAgICAiYXJtNjQiCiAgXQp9Cg=="
+    },
+    {
+      "path": "npm/win32-x64/package.json",
+      "blob": "6091df3ad7a9e08162c7c60ca5c36094dc8f9855",
+      "bytes": 848,
+      "sha256": "3b9569323c591f54bfa64d5ce2d5bc85e3db9a785b64ad6cfafeec6735a45e00",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtd2luMzIteDY0IiwKICAidmVyc2lvbiI6ICIwLjM1LjUiLAogICJkZXNjcmlwdGlvbiI6ICJQcmVidWlsdCBzaGFycCBmb3IgdXNlIHdpdGggV2luZG93cyB4NjQiLAogICJhdXRob3IiOiAiTG92ZWxsIEZ1bGxlciA8bnBtQGxvdmVsbC5pbmZvPiIsCiAgImhvbWVwYWdlIjogImh0dHBzOi8vc2hhcnAucGl4ZWxwbHVtYmluZy5jb20iLAogICJyZXBvc2l0b3J5IjogewogICAgInR5cGUiOiAiZ2l0IiwKICAgICJ1cmwiOiAiZ2l0K2h0dHBzOi8vZ2l0aHViLmNvbS9sb3ZlbGwvc2hhcnAuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL3dpbjMyLXg2NCIKICB9LAogICJsaWNlbnNlIjogIkFwYWNoZS0yLjAgQU5EIExHUEwtMy4wLW9yLWxhdGVyIiwKICAiZnVuZGluZyI6IHsKICAgICJ1cmwiOiAiaHR0cHM6Ly9vcGVuY29sbGVjdGl2ZS5jb20vbGlidmlwcyIKICB9LAogICJwcmVmZXJVbnBsdWdnZWQiOiB0cnVlLAogICJmaWxlcyI6IFsKICAgICJpbmRleC5janMiLAogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJwdWJsaXNoQ29uZmlnIjogewogICAgImFjY2VzcyI6ICJwdWJsaWMiCiAgfSwKICAidHlwZSI6ICJjb21tb25qcyIsCiAgImV4cG9ydHMiOiB7CiAgICAiLi9zaGFycC5ub2RlIjogIi4vaW5kZXguY2pzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgImVuZ2luZXMiOiB7CiAgICAibm9kZSI6ICI+PTIwLjkuMCIKICB9LAogICJvcyI6IFsKICAgICJ3aW4zMiIKICBdLAogICJjcHUiOiBbCiAgICAieDY0IgogIF0KfQo="
+    },
+    {
+      "path": "npm/win32-arm64/package.json",
+      "blob": "74e8b11e8138f3244ad75dcc7e6a7a7296edeabb",
+      "bytes": 861,
+      "sha256": "e15b9381715395e1b1f3ef19388df00ed5b3638baeea8323e490d969c7fb6e9a",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtd2luMzItYXJtNjQiLAogICJ2ZXJzaW9uIjogIjAuMzUuNSIsCiAgImRlc2NyaXB0aW9uIjogIlByZWJ1aWx0IHNoYXJwIGZvciB1c2Ugd2l0aCBXaW5kb3dzIDY0LWJpdCBBUk0iLAogICJhdXRob3IiOiAiTG92ZWxsIEZ1bGxlciA8bnBtQGxvdmVsbC5pbmZvPiIsCiAgImhvbWVwYWdlIjogImh0dHBzOi8vc2hhcnAucGl4ZWxwbHVtYmluZy5jb20iLAogICJyZXBvc2l0b3J5IjogewogICAgInR5cGUiOiAiZ2l0IiwKICAgICJ1cmwiOiAiZ2l0K2h0dHBzOi8vZ2l0aHViLmNvbS9sb3ZlbGwvc2hhcnAuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL3dpbjMyLWFybTY0IgogIH0sCiAgImxpY2Vuc2UiOiAiQXBhY2hlLTIuMCBBTkQgTEdQTC0zLjAtb3ItbGF0ZXIiLAogICJmdW5kaW5nIjogewogICAgInVybCI6ICJodHRwczovL29wZW5jb2xsZWN0aXZlLmNvbS9saWJ2aXBzIgogIH0sCiAgInByZWZlclVucGx1Z2dlZCI6IHRydWUsCiAgImZpbGVzIjogWwogICAgImluZGV4LmNqcyIsCiAgICAibGliIiwKICAgICJ2ZXJzaW9ucy5qc29uIgogIF0sCiAgInB1Ymxpc2hDb25maWciOiB7CiAgICAiYWNjZXNzIjogInB1YmxpYyIKICB9LAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiZXhwb3J0cyI6IHsKICAgICIuL3NoYXJwLm5vZGUiOiAiLi9pbmRleC5janMiLAogICAgIi4vcGFja2FnZSI6ICIuL3BhY2thZ2UuanNvbiIsCiAgICAiLi92ZXJzaW9ucyI6ICIuL3ZlcnNpb25zLmpzb24iCiAgfSwKICAiZW5naW5lcyI6IHsKICAgICJub2RlIjogIj49MjAuOS4wIgogIH0sCiAgIm9zIjogWwogICAgIndpbjMyIgogIF0sCiAgImNwdSI6IFsKICAgICJhcm02NCIKICBdCn0K"
+    },
+    {
+      "path": "npm/linux-riscv64/package.json",
+      "blob": "76383885d1cd7d24c7e40cef4f0f83d25858c616",
+      "bytes": 910,
+      "sha256": "26859f7cb00a2d0d4d9d385960b60776e3d29bc934a1ef5c57651a2e24e1990f",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC1yaXNjdjY0IiwKICAidmVyc2lvbiI6ICIxLjMuNCIsCiAgImRlc2NyaXB0aW9uIjogIlByZWJ1aWx0IGxpYnZpcHMgYW5kIGRlcGVuZGVuY2llcyBmb3IgdXNlIHdpdGggc2hhcnAgb24gTGludXggKGdsaWJjKSBSSVNDLVYgNjQtYml0IiwKICAiYXV0aG9yIjogIkxvdmVsbCBGdWxsZXIgPG5wbUBsb3ZlbGwuaW5mbz4iLAogICJob21lcGFnZSI6ICJodHRwczovL3NoYXJwLnBpeGVscGx1bWJpbmcuY29tIiwKICAicmVwb3NpdG9yeSI6IHsKICAgICJ0eXBlIjogImdpdCIsCiAgICAidXJsIjogImdpdCtodHRwczovL2dpdGh1Yi5jb20vbG92ZWxsL3NoYXJwLWxpYnZpcHMuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL2xpbnV4LXJpc2N2NjQiCiAgfSwKICAibGljZW5zZSI6ICJMR1BMLTMuMC1vci1sYXRlciIsCiAgImZ1bmRpbmciOiB7CiAgICAidXJsIjogImh0dHBzOi8vb3BlbmNvbGxlY3RpdmUuY29tL2xpYnZpcHMiCiAgfSwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAicHVibGlzaENvbmZpZyI6IHsKICAgICJhY2Nlc3MiOiAicHVibGljIgogIH0sCiAgImZpbGVzIjogWwogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJleHBvcnRzIjogewogICAgIi4vbGliIjogIi4vbGliL2luZGV4LmpzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgInR5cGUiOiAiY29tbW9uanMiLAogICJjb25maWciOiB7CiAgICAiZ2xpYmMiOiAiPj0yLjQxIgogIH0sCiAgIm9zIjogWwogICAgImxpbnV4IgogIF0sCiAgImxpYmMiOiBbCiAgICAiZ2xpYmMiCiAgXSwKICAiY3B1IjogWwogICAgInJpc2N2NjQiCiAgXQp9Cg=="
+    },
+    {
+      "path": "npm/wasm32/package.json",
+      "blob": "7771527907aa9d3453b51f2e44944aec473a3a3a",
+      "bytes": 855,
+      "sha256": "59d5eeaaac1c43434701f08e9ea78648aa54011159ff2eb192550432608e05c1",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtd2FzbTMyIiwKICAidmVyc2lvbiI6ICIwLjM1LjUiLAogICJkZXNjcmlwdGlvbiI6ICJQcmVidWlsdCBzaGFycCBmb3IgdXNlIHdpdGggV2ViQXNzZW1ibHkiLAogICJhdXRob3IiOiAiTG92ZWxsIEZ1bGxlciA8bnBtQGxvdmVsbC5pbmZvPiIsCiAgImhvbWVwYWdlIjogImh0dHBzOi8vc2hhcnAucGl4ZWxwbHVtYmluZy5jb20iLAogICJyZXBvc2l0b3J5IjogewogICAgInR5cGUiOiAiZ2l0IiwKICAgICJ1cmwiOiAiZ2l0K2h0dHBzOi8vZ2l0aHViLmNvbS9sb3ZlbGwvc2hhcnAuZ2l0IiwKICAgICJkaXJlY3RvcnkiOiAibnBtL3dhc20zMiIKICB9LAogICJsaWNlbnNlIjogIkFwYWNoZS0yLjAgQU5EIExHUEwtMy4wLW9yLWxhdGVyIEFORCBNSVQiLAogICJmdW5kaW5nIjogewogICAgInVybCI6ICJodHRwczovL29wZW5jb2xsZWN0aXZlLmNvbS9saWJ2aXBzIgogIH0sCiAgInByZWZlclVucGx1Z2dlZCI6IHRydWUsCiAgImZpbGVzIjogWwogICAgImluZGV4LmNqcyIsCiAgICAibGliIiwKICAgICJ2ZXJzaW9ucy5qc29uIgogIF0sCiAgInB1Ymxpc2hDb25maWciOiB7CiAgICAiYWNjZXNzIjogInB1YmxpYyIKICB9LAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiZXhwb3J0cyI6IHsKICAgICIuL3NoYXJwLm5vZGUiOiAiLi9pbmRleC5janMiLAogICAgIi4vcGFja2FnZSI6ICIuL3BhY2thZ2UuanNvbiIsCiAgICAiLi92ZXJzaW9ucyI6ICIuL3ZlcnNpb25zLmpzb24iCiAgfSwKICAiZW5naW5lcyI6IHsKICAgICJub2RlIjogIj49MjAuOS4wIgogIH0sCiAgImRlcGVuZGVuY2llcyI6IHsKICAgICJAZW1uYXBpL3J1bnRpbWUiOiAiXjEuMTEuMyIKICB9Cn0K"
+    },
+    {
+      "path": "npm/linux-arm/package.json",
+      "blob": "7fb4f7ae404a2267e48325459e472b6ff0b19e27",
+      "bytes": 895,
+      "sha256": "da9cbca12ac41c98a2eda75b7786bfd70c2be10834cd9182a79893c0b2ed5ccc",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC1hcm0iLAogICJ2ZXJzaW9uIjogIjEuMy40IiwKICAiZGVzY3JpcHRpb24iOiAiUHJlYnVpbHQgbGlidmlwcyBhbmQgZGVwZW5kZW5jaWVzIGZvciB1c2Ugd2l0aCBzaGFycCBvbiBMaW51eCAoZ2xpYmMpIDMyLWJpdCBBUk0iLAogICJhdXRob3IiOiAiTG92ZWxsIEZ1bGxlciA8bnBtQGxvdmVsbC5pbmZvPiIsCiAgImhvbWVwYWdlIjogImh0dHBzOi8vc2hhcnAucGl4ZWxwbHVtYmluZy5jb20iLAogICJyZXBvc2l0b3J5IjogewogICAgInR5cGUiOiAiZ2l0IiwKICAgICJ1cmwiOiAiZ2l0K2h0dHBzOi8vZ2l0aHViLmNvbS9sb3ZlbGwvc2hhcnAtbGlidmlwcy5naXQiLAogICAgImRpcmVjdG9yeSI6ICJucG0vbGludXgtYXJtIgogIH0sCiAgImxpY2Vuc2UiOiAiTEdQTC0zLjAtb3ItbGF0ZXIiLAogICJmdW5kaW5nIjogewogICAgInVybCI6ICJodHRwczovL29wZW5jb2xsZWN0aXZlLmNvbS9saWJ2aXBzIgogIH0sCiAgInByZWZlclVucGx1Z2dlZCI6IHRydWUsCiAgInB1Ymxpc2hDb25maWciOiB7CiAgICAiYWNjZXNzIjogInB1YmxpYyIKICB9LAogICJmaWxlcyI6IFsKICAgICJsaWIiLAogICAgInZlcnNpb25zLmpzb24iCiAgXSwKICAiZXhwb3J0cyI6IHsKICAgICIuL2xpYiI6ICIuL2xpYi9pbmRleC5qcyIsCiAgICAiLi9wYWNrYWdlIjogIi4vcGFja2FnZS5qc29uIiwKICAgICIuL3ZlcnNpb25zIjogIi4vdmVyc2lvbnMuanNvbiIKICB9LAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiY29uZmlnIjogewogICAgImdsaWJjIjogIj49Mi4zNiIKICB9LAogICJvcyI6IFsKICAgICJsaW51eCIKICBdLAogICJsaWJjIjogWwogICAgImdsaWJjIgogIF0sCiAgImNwdSI6IFsKICAgICJhcm0iCiAgXQp9Cg=="
+    },
+    {
+      "path": "npm/workerd-linux-64/package.json",
+      "blob": "9a188c5827bf054ad394f68284d77f8a2b7d89b3",
+      "bytes": 366,
+      "sha256": "c058fd0743970152d075202a8eac12d0af9a8e6d75491895af80ece5c34b3903",
+      "base64": "ewogICJuYW1lIjogIkBjbG91ZGZsYXJlL3dvcmtlcmQtbGludXgtNjQiLAogICJkZXNjcmlwdGlvbiI6ICLwn5G3IHdvcmtlcmQgZm9yIExpbnV4IDY0LWJpdCwgQ2xvdWRmbGFyZSdzIEphdmFTY3JpcHQvV2FzbSBSdW50aW1lIiwKICAicmVwb3NpdG9yeSI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJkIiwKICAibGljZW5zZSI6ICJBcGFjaGUtMi4wIiwKICAicHJlZmVyVW5wbHVnZ2VkIjogZmFsc2UsCiAgImVuZ2luZXMiOiB7CiAgICAibm9kZSI6ICI+PTE2IgogIH0sCiAgIm9zIjogWwogICAgImxpbnV4IgogIF0sCiAgImNwdSI6IFsKICAgICJ4NjQiCiAgXSwKICAidmVyc2lvbiI6ICIxLjIwMjIwOTI2LjAiCn0K"
+    },
+    {
+      "path": "npm/linux-s390x/package.json",
+      "blob": "9a516d10672c841d4a5fb8e35d97586896f1ed66",
+      "bytes": 896,
+      "sha256": "dd56bde361f3a438bc7acb2a70d482bdd1a1e9e6678905a5991188a751207369",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC1zMzkweCIsCiAgInZlcnNpb24iOiAiMS4zLjQiLAogICJkZXNjcmlwdGlvbiI6ICJQcmVidWlsdCBsaWJ2aXBzIGFuZCBkZXBlbmRlbmNpZXMgZm9yIHVzZSB3aXRoIHNoYXJwIG9uIExpbnV4IChnbGliYykgczM5MHgiLAogICJhdXRob3IiOiAiTG92ZWxsIEZ1bGxlciA8bnBtQGxvdmVsbC5pbmZvPiIsCiAgImhvbWVwYWdlIjogImh0dHBzOi8vc2hhcnAucGl4ZWxwbHVtYmluZy5jb20iLAogICJyZXBvc2l0b3J5IjogewogICAgInR5cGUiOiAiZ2l0IiwKICAgICJ1cmwiOiAiZ2l0K2h0dHBzOi8vZ2l0aHViLmNvbS9sb3ZlbGwvc2hhcnAtbGlidmlwcy5naXQiLAogICAgImRpcmVjdG9yeSI6ICJucG0vbGludXgtczM5MHgiCiAgfSwKICAibGljZW5zZSI6ICJMR1BMLTMuMC1vci1sYXRlciIsCiAgImZ1bmRpbmciOiB7CiAgICAidXJsIjogImh0dHBzOi8vb3BlbmNvbGxlY3RpdmUuY29tL2xpYnZpcHMiCiAgfSwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAicHVibGlzaENvbmZpZyI6IHsKICAgICJhY2Nlc3MiOiAicHVibGljIgogIH0sCiAgImZpbGVzIjogWwogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJleHBvcnRzIjogewogICAgIi4vbGliIjogIi4vbGliL2luZGV4LmpzIiwKICAgICIuL3BhY2thZ2UiOiAiLi9wYWNrYWdlLmpzb24iLAogICAgIi4vdmVyc2lvbnMiOiAiLi92ZXJzaW9ucy5qc29uIgogIH0sCiAgInR5cGUiOiAiY29tbW9uanMiLAogICJjb25maWciOiB7CiAgICAiZ2xpYmMiOiAiPj0yLjM2IgogIH0sCiAgIm9zIjogWwogICAgImxpbnV4IgogIF0sCiAgImxpYmMiOiBbCiAgICAiZ2xpYmMiCiAgXSwKICAiY3B1IjogWwogICAgInMzOTB4IgogIF0KfQo="
+    },
+    {
+      "path": "npm/linux-ppc64/package.json",
+      "blob": "9fe0a6e566728bf470974afc8cdc1a26c80fda0b",
+      "bytes": 898,
+      "sha256": "110841350420bbe91841c05b6399bc9ce7605f3d390b1116edfad5560bb63877",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC1wcGM2NCIsCiAgInZlcnNpb24iOiAiMS4zLjQiLAogICJkZXNjcmlwdGlvbiI6ICJQcmVidWlsdCBsaWJ2aXBzIGFuZCBkZXBlbmRlbmNpZXMgZm9yIHVzZSB3aXRoIHNoYXJwIG9uIExpbnV4IChnbGliYykgcHBjNjRsZSIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC1saWJ2aXBzLmdpdCIsCiAgICAiZGlyZWN0b3J5IjogIm5wbS9saW51eC1wcGM2NCIKICB9LAogICJsaWNlbnNlIjogIkxHUEwtMy4wLW9yLWxhdGVyIiwKICAiZnVuZGluZyI6IHsKICAgICJ1cmwiOiAiaHR0cHM6Ly9vcGVuY29sbGVjdGl2ZS5jb20vbGlidmlwcyIKICB9LAogICJwcmVmZXJVbnBsdWdnZWQiOiB0cnVlLAogICJwdWJsaXNoQ29uZmlnIjogewogICAgImFjY2VzcyI6ICJwdWJsaWMiCiAgfSwKICAiZmlsZXMiOiBbCiAgICAibGliIiwKICAgICJ2ZXJzaW9ucy5qc29uIgogIF0sCiAgImV4cG9ydHMiOiB7CiAgICAiLi9saWIiOiAiLi9saWIvaW5kZXguanMiLAogICAgIi4vcGFja2FnZSI6ICIuL3BhY2thZ2UuanNvbiIsCiAgICAiLi92ZXJzaW9ucyI6ICIuL3ZlcnNpb25zLmpzb24iCiAgfSwKICAidHlwZSI6ICJjb21tb25qcyIsCiAgImNvbmZpZyI6IHsKICAgICJnbGliYyI6ICI+PTIuMzYiCiAgfSwKICAib3MiOiBbCiAgICAibGludXgiCiAgXSwKICAibGliYyI6IFsKICAgICJnbGliYyIKICBdLAogICJjcHUiOiBbCiAgICAicHBjNjQiCiAgXQp9Cg=="
+    },
+    {
+      "path": "packages/unenv-preset/package.json",
+      "blob": "a56f9e6e5d846769fad3321d6828662481e95723",
+      "bytes": 1337,
+      "sha256": "1d0864dac1f65e14f776f0e398432ac071ea1a70e6015184aabeb7751d24d489",
+      "base64": "ewoJIm5hbWUiOiAiQGNsb3VkZmxhcmUvdW5lbnYtcHJlc2V0IiwKCSJ2ZXJzaW9uIjogIjIuMTYuMiIsCgkiZGVzY3JpcHRpb24iOiAiY2xvdWRmbGFyZSBwcmVzZXQgZm9yIHVuZW52IiwKCSJrZXl3b3JkcyI6IFsKCQkiTm9kZS5qcyIsCgkJImNsb3VkZmxhcmUiLAoJCSJjbG91ZGZsYXJlIHdvcmtlcnMiLAoJCSJwb2x5ZmlsbHMiLAoJCSJ1bmVudiIsCgkJIndvcmtlcnMiCgldLAoJImhvbWVwYWdlIjogImh0dHBzOi8vZ2l0aHViLmNvbS9jbG91ZGZsYXJlL3dvcmtlcnMtc2RrI3JlYWRtZSIsCgkiYnVncyI6IHsKCQkidXJsIjogImh0dHBzOi8vZ2l0aHViLmNvbS9jbG91ZGZsYXJlL3dvcmtlcnMtc2RrL2lzc3VlcyIKCX0sCgkibGljZW5zZSI6ICJNSVQgT1IgQXBhY2hlLTIuMCIsCgkicmVwb3NpdG9yeSI6IHsKCQkidHlwZSI6ICJnaXQiLAoJCSJ1cmwiOiAiaHR0cHM6Ly9naXRodWIuY29tL2Nsb3VkZmxhcmUvd29ya2Vycy1zZGsuZ2l0IiwKCQkiZGlyZWN0b3J5IjogInBhY2thZ2VzL3VuZW52LXByZXNldCIKCX0sCgkiZmlsZXMiOiBbCgkJImRpc3QiCgldLAoJInR5cGUiOiAibW9kdWxlIiwKCSJzaWRlRWZmZWN0cyI6IFsKCQkiLi9kaXN0L3J1bnRpbWUvcG9seWZpbGwvKi5tanMiCgldLAoJInR5cGVzIjogIi4vZGlzdC9pbmRleC5kLnRzIiwKCSJleHBvcnRzIjogewoJCSIuIjogewoJCQkidHlwZXMiOiAiLi9kaXN0L2luZGV4LmQudHMiLAoJCQkiaW1wb3J0IjogIi4vZGlzdC9pbmRleC5tanMiCgkJfSwKCQkiLi8qIjogewoJCQkidHlwZXMiOiAiLi9kaXN0L3J1bnRpbWUvKi5kLm10cyIsCgkJCSJkZWZhdWx0IjogIi4vZGlzdC9ydW50aW1lLyoubWpzIgoJCX0sCgkJIi4vcGFja2FnZS5qc29uIjogIi4vcGFja2FnZS5qc29uIgoJfSwKCSJwdWJsaXNoQ29uZmlnIjogewoJCSJhY2Nlc3MiOiAicHVibGljIgoJfSwKCSJzY3JpcHRzIjogewoJCSJidWlsZCI6ICJ1bmJ1aWxkIiwKCQkiY2hlY2s6dHlwZSI6ICJ0c2MgLS1ub0VtaXQiCgl9LAoJImRldkRlcGVuZGVuY2llcyI6IHsKCQkiQHR5cGVzL25vZGUtdW5lbnYiOiAibnBtOkB0eXBlcy9ub2RlQF4yMi4xNC4wIiwKCQkidHlwZXNjcmlwdCI6ICJjYXRhbG9nOmRlZmF1bHQiLAoJCSJ1bmJ1aWxkIjogIl4zLjIuMCIKCX0sCgkicGVlckRlcGVuZGVuY2llcyI6IHsKCQkidW5lbnYiOiAiMi4wLjAtcmMuMjQiLAoJCSJ3b3JrZXJkIjogIj4xLjIwMjYwMzA1LjAgPDIuMC4wLTAiCgl9LAoJInBlZXJEZXBlbmRlbmNpZXNNZXRhIjogewoJCSJ3b3JrZXJkIjogewoJCQkib3B0aW9uYWwiOiB0cnVlCgkJfQoJfSwKCSJ3b3JrZXJzLXNkayI6IHsKCQkicHJlcmVsZWFzZSI6IHRydWUKCX0KfQo="
+    },
+    {
+      "path": "npm/workerd/package.json",
+      "blob": "de01663616aa4090130a11165bb41d9b6b54368a",
+      "bytes": 676,
+      "sha256": "e4354c430fead5e3cf500a27666787c2a98dd2fccecff87df511f3c385df8a55",
+      "base64": "ewogICJuYW1lIjogIndvcmtlcmQiLAogICJ2ZXJzaW9uIjogIjEuMjAyMjA5MjYuMCIsCiAgImRlc2NyaXB0aW9uIjogIvCfkbcgd29ya2VyZCwgQ2xvdWRmbGFyZSdzIEphdmFTY3JpcHQvV2FzbSBSdW50aW1lIiwKICAicmVwb3NpdG9yeSI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJkIiwKICAic2NyaXB0cyI6IHsKICAgICJwb3N0aW5zdGFsbCI6ICJub2RlIGluc3RhbGwuanMiCiAgfSwKICAibWFpbiI6ICJsaWIvbWFpbi5qcyIsCiAgImVuZ2luZXMiOiB7CiAgICAibm9kZSI6ICI+PTE2IgogIH0sCiAgImJpbiI6IHsKICAgICJ3b3JrZXJkIjogImJpbi93b3JrZXJkIgogIH0sCiAgIm9wdGlvbmFsRGVwZW5kZW5jaWVzIjogewogICAgIkBjbG91ZGZsYXJlL3dvcmtlcmQtZGFyd2luLWFybTY0IjogIjEuMjAyMjA5MjYuMCIsCiAgICAiQGNsb3VkZmxhcmUvd29ya2VyZC1kYXJ3aW4tNjQiOiAiMS4yMDIyMDkyNi4wIiwKICAgICJAY2xvdWRmbGFyZS93b3JrZXJkLWxpbnV4LWFybTY0IjogIjEuMjAyMjA5MjYuMCIsCiAgICAiQGNsb3VkZmxhcmUvd29ya2VyZC1saW51eC02NCI6ICIxLjIwMjIwOTI2LjAiLAogICAgIkBjbG91ZGZsYXJlL3dvcmtlcmQtd2luZG93cy02NCI6ICIxLjIwMjIwOTI2LjAiCiAgfSwKICAibGljZW5zZSI6ICJBcGFjaGUtMi4wIgp9Cg=="
+    },
+    {
+      "path": "npm/workers-types/package.json",
+      "blob": "e56d3de1203550e2fbfe99bd6d8874a23321a6fe",
+      "bytes": 344,
+      "sha256": "0bb1c1bd3af8ec89d33afb055143d5a16b3df4c0d5a7e9c669bea7edf9299289",
+      "base64": "ewogICJuYW1lIjogIkBjbG91ZGZsYXJlL3dvcmtlcnMtdHlwZXMiLAogICJkZXNjcmlwdGlvbiI6ICJUeXBlU2NyaXB0IHR5cGluZ3MgZm9yIENsb3VkZmxhcmUgV29ya2VycyIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJodHRwczovL2dpdGh1Yi5jb20vY2xvdWRmbGFyZS93b3JrZXJkIgogIH0sCiAgImF1dGhvciI6ICJDbG91ZGZsYXJlIFdvcmtlcnMgRGV2UHJvZCBUZWFtIDx3b3JrZXJzLWRldnByb2RAY2xvdWRmbGFyZS5jb20+IChodHRwczovL3dvcmtlcnMuY2xvdWRmbGFyZS5jb20pIiwKICAibGljZW5zZSI6ICJNSVQgT1IgQXBhY2hlLTIuMCIKfQo="
+    },
+    {
+      "path": "npm/linux-x64/package.json",
+      "blob": "ed7d03cc89377e05e1d804b612dcbc7a1cb05f03",
+      "bytes": 888,
+      "sha256": "e6edd04552250f392f238af05da633486cbe38976c3022feb6fe651562462311",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eC14NjQiLAogICJ2ZXJzaW9uIjogIjEuMy40IiwKICAiZGVzY3JpcHRpb24iOiAiUHJlYnVpbHQgbGlidmlwcyBhbmQgZGVwZW5kZW5jaWVzIGZvciB1c2Ugd2l0aCBzaGFycCBvbiBMaW51eCAoZ2xpYmMpIHg2NCIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC1saWJ2aXBzLmdpdCIsCiAgICAiZGlyZWN0b3J5IjogIm5wbS9saW51eC14NjQiCiAgfSwKICAibGljZW5zZSI6ICJMR1BMLTMuMC1vci1sYXRlciIsCiAgImZ1bmRpbmciOiB7CiAgICAidXJsIjogImh0dHBzOi8vb3BlbmNvbGxlY3RpdmUuY29tL2xpYnZpcHMiCiAgfSwKICAicHJlZmVyVW5wbHVnZ2VkIjogdHJ1ZSwKICAicHVibGlzaENvbmZpZyI6IHsKICAgICJhY2Nlc3MiOiAicHVibGljIgogIH0sCiAgImZpbGVzIjogWwogICAgImxpYiIsCiAgICAidmVyc2lvbnMuanNvbiIKICBdLAogICJ0eXBlIjogImNvbW1vbmpzIiwKICAiZXhwb3J0cyI6IHsKICAgICIuL2xpYiI6ICIuL2xpYi9pbmRleC5qcyIsCiAgICAiLi9wYWNrYWdlIjogIi4vcGFja2FnZS5qc29uIiwKICAgICIuL3ZlcnNpb25zIjogIi4vdmVyc2lvbnMuanNvbiIKICB9LAogICJjb25maWciOiB7CiAgICAiZ2xpYmMiOiAiPj0yLjI4IgogIH0sCiAgIm9zIjogWwogICAgImxpbnV4IgogIF0sCiAgImxpYmMiOiBbCiAgICAiZ2xpYmMiCiAgXSwKICAiY3B1IjogWwogICAgIng2NCIKICBdCn0K"
+    },
+    {
+      "path": "npm/linuxmusl-x64/package.json",
+      "blob": "fcf59dc0a3fa49763a23a5e8be8a3683ac9f982f",
+      "bytes": 894,
+      "sha256": "b7386fee454510e68bc92dbae7a2fdb2365fd684d2fcd2ec3dfb3d4d5ba7fb6f",
+      "base64": "ewogICJuYW1lIjogIkBpbWcvc2hhcnAtbGlidmlwcy1saW51eG11c2wteDY0IiwKICAidmVyc2lvbiI6ICIxLjMuNCIsCiAgImRlc2NyaXB0aW9uIjogIlByZWJ1aWx0IGxpYnZpcHMgYW5kIGRlcGVuZGVuY2llcyBmb3IgdXNlIHdpdGggc2hhcnAgb24gTGludXggKG11c2wpIHg2NCIsCiAgImF1dGhvciI6ICJMb3ZlbGwgRnVsbGVyIDxucG1AbG92ZWxsLmluZm8+IiwKICAiaG9tZXBhZ2UiOiAiaHR0cHM6Ly9zaGFycC5waXhlbHBsdW1iaW5nLmNvbSIsCiAgInJlcG9zaXRvcnkiOiB7CiAgICAidHlwZSI6ICJnaXQiLAogICAgInVybCI6ICJnaXQraHR0cHM6Ly9naXRodWIuY29tL2xvdmVsbC9zaGFycC1saWJ2aXBzLmdpdCIsCiAgICAiZGlyZWN0b3J5IjogIm5wbS9saW51eG11c2wteDY0IgogIH0sCiAgImxpY2Vuc2UiOiAiTEdQTC0zLjAtb3ItbGF0ZXIiLAogICJmdW5kaW5nIjogewogICAgInVybCI6ICJodHRwczovL29wZW5jb2xsZWN0aXZlLmNvbS9saWJ2aXBzIgogIH0sCiAgInByZWZlclVucGx1Z2dlZCI6IHRydWUsCiAgInB1Ymxpc2hDb25maWciOiB7CiAgICAiYWNjZXNzIjogInB1YmxpYyIKICB9LAogICJmaWxlcyI6IFsKICAgICJsaWIiLAogICAgInZlcnNpb25zLmpzb24iCiAgXSwKICAidHlwZSI6ICJjb21tb25qcyIsCiAgImV4cG9ydHMiOiB7CiAgICAiLi9saWIiOiAiLi9saWIvaW5kZXguanMiLAogICAgIi4vcGFja2FnZSI6ICIuL3BhY2thZ2UuanNvbiIsCiAgICAiLi92ZXJzaW9ucyI6ICIuL3ZlcnNpb25zLmpzb24iCiAgfSwKICAiY29uZmlnIjogewogICAgIm11c2wiOiAiPj0xLjIuNSIKICB9LAogICJvcyI6IFsKICAgICJsaW51eCIKICBdLAogICJsaWJjIjogWwogICAgIm11c2wiCiAgXSwKICAiY3B1IjogWwogICAgIng2NCIKICBdCn0K"
+    }
+  ],
+  "legalFiles": [
+    {
+      "file": "docs/UPSTREAM-CF-SDK-APACHE.txt",
+      "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d",
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    {
+      "file": "docs/UPSTREAM-ESBUILD-MIT.txt",
+      "blob": "2027e8dcf3787f5aac9fcd835e2b80cb75a39211",
+      "bytes": 1069,
+      "sha256": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681"
+    },
+    {
+      "file": "docs/UPSTREAM-ESBUILD-XXHASH-MIT.txt",
+      "blob": "24b53065f40b5d7d277a64375956ec19cb2123c5",
+      "bytes": 1068,
+      "sha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c"
+    },
+    {
+      "file": "docs/UPSTREAM-SHARP-APACHE.txt",
+      "blob": "37ec93a14fdcd0d6e525d97c0cfa6b314eaa98d8",
+      "bytes": 10273,
+      "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
+    },
+    {
+      "file": "docs/UPSTREAM-LIBVIPS-LGPL-2.1.txt",
+      "blob": "4362b49151d7b34ef83b3067a8f9c9f877d72a0e",
+      "bytes": 26530,
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+    },
+    {
+      "file": "docs/UPSTREAM-SPDX-LGPL-3.0.txt",
+      "blob": "513d1c01fe5b5b9724e999d8eb041ff17d444eaa",
+      "bytes": 42098,
+      "sha256": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1"
+    },
+    {
+      "file": "docs/UPSTREAM-SHARP-LIBVIPS-BUILD-APACHE.txt",
+      "blob": "8dada3edaf50dbc082c9a125058f25def75e625a",
+      "bytes": 11357,
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+    },
+    {
+      "file": "docs/UPSTREAM-CF-SDK-MIT.txt",
+      "blob": "a0e7ebf133868d6c1759cfb09f3c05d4cce430c8",
+      "bytes": 1086,
+      "sha256": "9bb3b077cc8628334bab25961223dd8207252c8a56aa054195be38f1c042aaf4"
+    },
+    {
+      "file": "docs/UPSTREAM-CF-UNENV-MIT.txt",
+      "blob": "baad650012fd095f163c8e89bd451be5e48d2a96",
+      "bytes": 1115,
+      "sha256": "6967403e44e729441704474cffc39c1e6f30602ee086d2669f8d68a9a0c89828"
+    },
+    {
+      "file": "docs/UPSTREAM-SHARP-LIBVIPS-NOTICES.txt",
+      "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+      "bytes": 4230,
+      "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+    },
+    {
+      "file": "docs/UPSTREAM-WORKERD-APACHE.txt",
+      "blob": "f433b1a53f5b830a205fd2df78e2b34974656c7b",
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "file": "docs/UPSTREAM-SPDX-GPL-3.0.txt",
+      "blob": "f6cdd22a6c1fbc887e08a215cb4beb3c47048041",
+      "bytes": 34674,
+      "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0"
+    }
+  ],
+  "releaseMappings": [
+    {
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261225.1",
+        "commit": "432f5e92f0a057d2868a68558ea3238f8a93c84b"
+      },
+      "date": {
+        "path": "src/workerd/io/release-version.txt",
+        "blob": "ce5f03da551cc07558cd5df7842ff3123df3d224",
+        "bytes": 11,
+        "sha256": "007587793dc94b27279745aae3a467ae647c7fc7a61056e092dd23d90a7d4b15",
+        "base64": "MjAyNi0xMi0yNQo="
+      },
+      "versionScript": {
+        "path": "npm/scripts/build-types-package.mjs",
+        "blob": "5a1a4a1908b0b108c753ae520aee17c30cb4a4f2",
+        "bytes": 402,
+        "sha256": "2f06082b2c3be20a7f7147c288cc3ab1049b9b6c81bbebb68543076ecae47a27",
+        "base64": "aW1wb3J0IHBhdGggZnJvbSAicGF0aCI7CmltcG9ydCBmcyBmcm9tICJmcyI7CgpmdW5jdGlvbiBidWlsZFR5cGVzUGFja2FnZSgpIHsKICBjb25zdCBwYWNrYWdlSnNvblBhdGggPSBwYXRoLmpvaW4oIm5wbSIsICJ3b3JrZXJzLXR5cGVzIiwgInBhY2thZ2UuanNvbiIpOwogIGNvbnN0IHBhY2thZ2VKc29uID0gSlNPTi5wYXJzZShmcy5yZWFkRmlsZVN5bmMocGFja2FnZUpzb25QYXRoLCAidXRmOCIpKTsKICBwYWNrYWdlSnNvbi52ZXJzaW9uID0gcHJvY2Vzcy5lbnYuV09SS0VSRF9WRVJTSU9OOwogIGZzLndyaXRlRmlsZVN5bmMoCiAgICBwYWNrYWdlSnNvblBhdGgsCiAgICBKU09OLnN0cmluZ2lmeShwYWNrYWdlSnNvbiwgbnVsbCwgMikgKyAiXG4iCiAgKTsKfQoKYnVpbGRUeXBlc1BhY2thZ2UoKTsK"
+      },
+      "workflow": {
+        "path": ".github/workflows/release.yml",
+        "blob": "fb97bf924ed328a59e99164f89f322c0fe875fab",
+        "bytes": 19130,
+        "sha256": "212e21119e2bbdc7bcc53d5d99e0c55d96d436c9fb3781e3f78a9f5fa225c961"
+      }
+    },
+    {
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "date": {
+        "path": "src/workerd/io/release-version.txt",
+        "blob": "121ed9baa1916d88d6c8de5961e4c2a7d2486952",
+        "bytes": 11,
+        "sha256": "d1557d6b642e5f99ca56cd1353c06e9b920a068dc95f1d1a788518e81d320e1a",
+        "base64": "MjAyNi0xMi0xNwo="
+      },
+      "versionScript": {
+        "path": "npm/scripts/bump-version.mjs",
+        "blob": "b8a9476e89ebcbe456488c9191960c84e1dffea3",
+        "bytes": 1532,
+        "sha256": "67de0f9f5949ea2458b550a46dfc8bb2e6664681dd6a52cd25fe17d99c419bbc",
+        "base64": "Ly8gQWRhcHRlZCBmcm9tIGdpdGh1Yi5jb20vZXZhbncvZXNidWlsZAovLyBPcmlnaW5hbCBjb3B5cmlnaHQgYW5kIGxpY2Vuc2U6Ci8vICAgICBDb3B5cmlnaHQgKGMpIDIwMjAgRXZhbiBXYWxsYWNlCi8vICAgICBNSVQgTGljZW5zZQovLwovLyAgICAgUGVybWlzc2lvbiBpcyBoZXJlYnkgZ3JhbnRlZCwgZnJlZSBvZiBjaGFyZ2UsIHRvIGFueSBwZXJzb24gb2J0YWluaW5nIGEgY29weSBvZiB0aGlzIHNvZnR3YXJlIGFuZCBhc3NvY2lhdGVkIGRvY3VtZW50YXRpb24gZmlsZXMgKHRoZSAiU29mdHdhcmUiKSwgdG8gZGVhbCBpbiB0aGUgU29mdHdhcmUgd2l0aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRzIHRvIHVzZSwgY29weSwgbW9kaWZ5LCBtZXJnZSwgcHVibGlzaCwgZGlzdHJpYnV0ZSwgc3VibGljZW5zZSwgYW5kL29yIHNlbGwgY29waWVzIG9mIHRoZSBTb2Z0d2FyZSwgYW5kIHRvIHBlcm1pdCBwZXJzb25zIHRvIHdob20gdGhlIFNvZnR3YXJlIGlzIGZ1cm5pc2hlZCB0byBkbyBzbywgc3ViamVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6Ci8vICAgICBUaGUgYWJvdmUgY29weXJpZ2h0IG5vdGljZSBhbmQgdGhpcyBwZXJtaXNzaW9uIG5vdGljZSBzaGFsbCBiZSBpbmNsdWRlZCBpbiBhbGwgY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4KLy8gICAgIFRIRSBTT0ZUV0FSRSBJUyBQUk9WSURFRCAiQVMgSVMiLCBXSVRIT1VUIFdBUlJBTlRZIE9GIEFOWSBLSU5ELCBFWFBSRVNTIE9SIElNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhFIFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLCBGSVRORVNTIEZPUiBBIFBBUlRJQ1VMQVIgUFVSUE9TRSBBTkQgTk9OSU5GUklOR0VNRU5ULiBJTiBOTyBFVkVOVCBTSEFMTCBUSEUgQVVUSE9SUyBPUiBDT1BZUklHSFQgSE9MREVSUyBCRSBMSUFCTEUgRk9SIEFOWSBDTEFJTSwgREFNQUdFUyBPUiBPVEhFUiBMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLCBPVVQgT0YgT1IgSU4gQ09OTkVDVElPTiBXSVRIIFRIRSBTT0ZUV0FSRSBPUiBUSEUgVVNFIE9SIE9USEVSIERFQUxJTkdTIElOIFRIRSBTT0ZUV0FSRS4KaW1wb3J0IGZzIGZyb20gJ2ZzJzsKCmZ1bmN0aW9uIHVwZGF0ZVZlcnNpb25QYWNrYWdlSlNPTihwYXRoVG9QYWNrYWdlSlNPTikgewogIGNvbnNvbGUubG9nKHBhdGhUb1BhY2thZ2VKU09OKTsKICBjb25zdCBqc29uID0gSlNPTi5wYXJzZShmcy5yZWFkRmlsZVN5bmMocGF0aFRvUGFja2FnZUpTT04sICd1dGY4JykpOwoKICBqc29uLnZlcnNpb24gPSBwcm9jZXNzLmVudi5XT1JLRVJEX1ZFUlNJT047CgogIGZzLndyaXRlRmlsZVN5bmMocGF0aFRvUGFja2FnZUpTT04sIEpTT04uc3RyaW5naWZ5KGpzb24sIG51bGwsIDIpICsgJ1xuJyk7Cn0KCnVwZGF0ZVZlcnNpb25QYWNrYWdlSlNPTihwcm9jZXNzLmFyZ3ZbMl0pOwo="
+      },
+      "workflow": {
+        "path": ".github/workflows/release.yml",
+        "blob": "fb97bf924ed328a59e99164f89f322c0fe875fab",
+        "bytes": 19130,
+        "sha256": "212e21119e2bbdc7bcc53d5d99e0c55d96d436c9fb3781e3f78a9f5fa225c961"
+      }
+    },
+    {
+      "source": {
+        "repo": "cloudflare/workerd",
+        "tag": "v1.20261217.1",
+        "commit": "12d79f4236ce9115700f348e7fb9dbd31246c6fc"
+      },
+      "date": {
+        "path": "src/workerd/io/release-version.txt",
+        "blob": "121ed9baa1916d88d6c8de5961e4c2a7d2486952",
+        "bytes": 11,
+        "sha256": "d1557d6b642e5f99ca56cd1353c06e9b920a068dc95f1d1a788518e81d320e1a",
+        "base64": "MjAyNi0xMi0xNwo="
+      },
+      "workflow": {
+        "path": ".github/workflows/release.yml",
+        "blob": "fb97bf924ed328a59e99164f89f322c0fe875fab",
+        "bytes": 19130,
+        "sha256": "212e21119e2bbdc7bcc53d5d99e0c55d96d436c9fb3781e3f78a9f5fa225c961"
+      },
+      "versionScript": {
+        "path": "npm/scripts/build-types-package.mjs",
+        "blob": "5a1a4a1908b0b108c753ae520aee17c30cb4a4f2",
+        "bytes": 402,
+        "sha256": "2f06082b2c3be20a7f7147c288cc3ab1049b9b6c81bbebb68543076ecae47a27",
+        "base64": "aW1wb3J0IHBhdGggZnJvbSAicGF0aCI7CmltcG9ydCBmcyBmcm9tICJmcyI7CgpmdW5jdGlvbiBidWlsZFR5cGVzUGFja2FnZSgpIHsKICBjb25zdCBwYWNrYWdlSnNvblBhdGggPSBwYXRoLmpvaW4oIm5wbSIsICJ3b3JrZXJzLXR5cGVzIiwgInBhY2thZ2UuanNvbiIpOwogIGNvbnN0IHBhY2thZ2VKc29uID0gSlNPTi5wYXJzZShmcy5yZWFkRmlsZVN5bmMocGFja2FnZUpzb25QYXRoLCAidXRmOCIpKTsKICBwYWNrYWdlSnNvbi52ZXJzaW9uID0gcHJvY2Vzcy5lbnYuV09SS0VSRF9WRVJTSU9OOwogIGZzLndyaXRlRmlsZVN5bmMoCiAgICBwYWNrYWdlSnNvblBhdGgsCiAgICBKU09OLnN0cmluZ2lmeShwYWNrYWdlSnNvbiwgbnVsbCwgMikgKyAiXG4iCiAgKTsKfQoKYnVpbGRUeXBlc1BhY2thZ2UoKTsK"
+      }
+    }
+  ],
+  "nativeReferences": [
+    {
+      "source": {
+        "repo": "lovell/sharp-libvips",
+        "tag": "v1.3.4",
+        "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+      },
+      "text": {
+        "path": "THIRD-PARTY-NOTICES.md",
+        "blob": "e6e343ff638ba6d444e1b5b2d66098bf0e9df098",
+        "bytes": 4230,
+        "sha256": "6f0d5086e3bcbee12bcdacf5878b31d1104002aeecaeb241d3fff466108082fe"
+      },
+      "purpose": "native upstream/standard legal reference; not all binary components or proof of compliance"
+    },
+    {
+      "source": {
+        "repo": "libvips/libvips",
+        "tag": "v8.18.7",
+        "commit": "24ad4d042940e6bf99a68871ba886ca8847c9c82"
+      },
+      "text": {
+        "path": "LICENSE",
+        "blob": "4362b49151d7b34ef83b3067a8f9c9f877d72a0e",
+        "bytes": 26530,
+        "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551"
+      },
+      "purpose": "native upstream/standard legal reference; not all binary components or proof of compliance"
+    },
+    {
+      "source": {
+        "repo": "spdx/license-list-data",
+        "tag": "v3.26.0",
+        "commit": "8a04f0303d95c4f932210b118588c662665bd383"
+      },
+      "text": {
+        "path": "text/LGPL-3.0-or-later.txt",
+        "blob": "513d1c01fe5b5b9724e999d8eb041ff17d444eaa",
+        "bytes": 42098,
+        "sha256": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1"
+      },
+      "purpose": "native upstream/standard legal reference; not all binary components or proof of compliance"
+    },
+    {
+      "source": {
+        "repo": "spdx/license-list-data",
+        "tag": "v3.26.0",
+        "commit": "8a04f0303d95c4f932210b118588c662665bd383"
+      },
+      "text": {
+        "path": "text/GPL-3.0-only.txt",
+        "blob": "f6cdd22a6c1fbc887e08a215cb4beb3c47048041",
+        "bytes": 34674,
+        "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0"
+      },
+      "purpose": "native upstream/standard legal reference; not all binary components or proof of compliance"
+    }
+  ],
+  "libvipsVersions": {
+    "source": {
+      "repo": "lovell/sharp-libvips",
+      "tag": "v1.3.4",
+      "commit": "ebb95f8add54eee8bed840e3fb587e4cbec857d7"
+    },
+    "file": {
+      "path": "versions.properties",
+      "blob": "c1fbc154d9ea9fece19f3a08a335709c18b3ca5e",
+      "bytes": 594,
+      "sha256": "c0ad634f7c2ac8994f831dd0bcb5c60043db7ba4ddd9cc2dbc3703b15f4ec7e5",
+      "base64": "VkVSU0lPTl9BT009My4xNS4xClZFUlNJT05fQVJDSElWRT0zLjguOQpWRVJTSU9OX0NBSVJPPTEuMTguNgpWRVJTSU9OX0NHSUY9MC41LjQKVkVSU0lPTl9FWElGPTAuNi4yNgpWRVJTSU9OX0VYUEFUPTIuOC41ClZFUlNJT05fRkZJPTMuOC4wClZFUlNJT05fRk9OVENPTkZJRz0yLjE4LjMKVkVSU0lPTl9GUkVFVFlQRT0yLjE0LjMKVkVSU0lPTl9GUklCSURJPTEuMC4xNwpWRVJTSU9OX0dMSUI9Mi45MC4wClZFUlNJT05fSEFSRkJVWlo9MTQuNS4wClZFUlNJT05fSEVJRj0xLjIzLjUKVkVSU0lPTl9ISUdIV0FZPTEuNC4wClZFUlNJT05fSU1BR0VRVUFOVD0yLjQuMQpWRVJTSU9OX0xDTVM9Mi4xOS4xClZFUlNJT05fTU9aSlBFRz0wODI2NTc5ClZFUlNJT05fUEFOR089MS41OC4yClZFUlNJT05fUElYTUFOPTAuNDYuNApWRVJTSU9OX1BORz0xLjYuNTgKVkVSU0lPTl9QUk9YWV9MSUJJTlRMPTAuNQpWRVJTSU9OX1JTVkc9Mi42My4yClZFUlNJT05fVElGRj00LjcuMgpWRVJTSU9OX1VIRFI9Mi4wLjIKVkVSU0lPTl9WSVBTPTguMTguNwpWRVJTSU9OX1dFQlA9MS42LjAKVkVSU0lPTl9YTUwyPTIuMTUuNApWRVJTSU9OX1pMSUJfTkc9Mi4zLjMK"
+    }
+  },
+  "commercialClearance": false,
+  "sourceTarballAttested": false,
+  "completeNativeNotices": false
+}

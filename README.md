@@ -1,5 +1,7 @@
 # WA Chatbot AI Sales Assistant v0.9.9 — kandidat review (draft)
 
+**Stage 9 — license gap remediation and client readiness (draft):** 12 Stage 8 gap locations and 14 LGPL optional entries mapped to immutable upstream source/licensing evidence. Native supplier/recipe SBOM and actual dry-run component review remain incomplete for embedded/dynamic/all-platform scope. See [license readiness](docs/CLIENT-LICENSE-READINESS.md).
+
 **Stage 8 — Commercial License & Signature (draft):** source ZIP includes deterministic CycloneDX lock SBOM and Third-Party Notices index; actual installed legal texts collect privately, detached Ed25519 review requires independent key fingerprint. See [commercial license guide](docs/CLIENT-COMMERCIAL-LICENSE.md). No license or release approval is inferred.
 
 **v0.9.9 Stage 7 — Commercial Hardening (draft, NO-GO).** Mode Gemini Free dibatasi menjadi pemilihan gaya balasan sintetis dengan persetujuan kontak; katalog, chat, FAQ, instruksi bebas dan memori tidak dikirim ke Gemini. Backup dashboard terenkripsi secara lokal. Lihat [kebijakan dan batasan](docs/CLIENT-COMMERCIAL-HARDENING.md). Catatan versi lama di bawah merupakan riwayat, bukan kontrak AI terkini.

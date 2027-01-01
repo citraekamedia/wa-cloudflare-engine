@@ -1,4 +1,6 @@
 # Commercial license, SBOM and detached release signature — v0.9.9 draft
+
+**Stage 9 / current contract:** see [License readiness](CLIENT-LICENSE-READINESS.md). New detached signature schema 2 binds upstream and native metadata. Final evidence schema 4 adds actual dry-run component proof and source/native/rights review; prior schema 1/3 references below are historical.
 **NO-GO for distribution to paying clients.** This workflow does not grant licensing rights, publish files, deploy, modify accounts or authorize release.
 
 ## Dependency review
