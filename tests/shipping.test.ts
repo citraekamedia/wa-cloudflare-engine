@@ -41,7 +41,7 @@ test('basis is independent of line ordering',()=>{
 });
 
 
-import {availableFulfillment,validateFulfillment,fulfillmentNeedsShippingQuote,fulfillmentInvoiceShippingFee} from '../src/shipping.ts';
+import {availableFulfillment,validateFulfillment,fulfillmentNeedsShippingQuote,fulfillmentInvoiceShippingFee,fulfillmentMethodLabel} from '../src/shipping.ts';
 test('restaurant and retail both require a quote only for delivery flow',()=>{
  assert.equal(requiresShipping(['restaurant']),true);
  assert.equal(requiresShipping(['retail','digital']),true);
@@ -67,4 +67,10 @@ test('disabled fulfillment choices cannot be selected',()=>{
  assert.deepEqual(allowed,['delivery']);
  assert.throws(()=>validateFulfillment('pickup',allowed));
  assert.throws(()=>validateFulfillment('cod',allowed,address));
+});
+
+test('customer-facing fulfillment labels use the requested wording',()=>{
+ assert.equal(fulfillmentMethodLabel('delivery'),'Kirim ke Alamat');
+ assert.equal(fulfillmentMethodLabel('pickup'),'Ambil Sendiri');
+ assert.equal(fulfillmentMethodLabel('cod'),'Ongkir Bayar Di Tempat');
 });
