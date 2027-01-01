@@ -9,6 +9,7 @@ import {reviewedMasterConfig,validateDedicatedConfig} from '../scripts/client-pr
 import {runGate} from '../scripts/release-gate.mjs';
 import {prepareClientPackage,writeClientPackage,runClientPackage} from '../scripts/client-package.mjs';
 import {verifyClientPackage} from '../scripts/client-package-verify.mjs';
+import {runDedicatedWizard,reviewClientDraft,planDedicatedInstall,parseOnboardArgs} from '../scripts/client-onboard.mjs';
 const config=reviewedMasterConfig(),branding={name:'Asisten Uji',owner:'Toko Uji',mark:'TU'};
 const options={slug:'sample',branding};
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
@@ -98,4 +99,47 @@ test('fresh draft rejects self-rehashed traversal, master configuration or claim
  const config=Buffer.from(JSON.stringify(reviewedMasterConfig()));writeFileSync(join(target,'source','wrangler.jsonc'),config);
  const item=manifest.files.find(f=>f.path==='wrangler.jsonc');item.bytes=config.length;item.sha256=hash(config);manifest.inventoryDigest=hash(JSON.stringify(manifest.files));rewrite(manifest);
  assert.throws(()=>verifyClientPackage(target));
+});
+
+function wizardAnswers(destination,confirmation='BUAT PAKET'){
+ const inputs=['sample',branding.name,branding.owner,branding.mark,destination,confirmation];
+ return async()=>inputs.shift();
+}
+test('dedicated onboarding previews then writes and verifies a complete local package with explicit consent',async t=>{
+ const {root,parent}=fixture(t),target=join(parent,'onboarded'),logs=[];
+ const result=await runDedicatedWizard(wizardAnswers(target),root,x=>logs.push(x));
+ assert.equal(result.status,'draft-ready-review-only');assert.equal(verifyClientPackage(target).inventoryDigest,result.inventoryDigest);
+ const preview=JSON.parse(logs[1]);assert.equal(preview.status,'preview-only');assert.equal(preview.inventoryDigest,result.inventoryDigest);assert.equal(preview.branding.name,branding.name);
+ assert.equal(result.signatureVerified,false);assert.equal(result.accountVerified,false);assert.equal(result.canDeploy,false);assert.equal(result.canPublish,false);
+ const review=reviewClientDraft(target,root,()=>{});assert.equal(review.integrity.inventoryDigest,result.inventoryDigest);assert.equal(review.realSecretsChecked,false);
+ const client=planDedicatedInstall(join(target,'source'),()=>{});assert.equal(client.integrity,null);assert.equal(client.checks.dependencyLock,'pass');assert.equal(client.branding.owner,branding.owner);
+ assert.equal(client.steps.find(x=>x.id==='gate').state,'blocked');assert.equal(client.canDeploy,false);
+ assert.equal(existsSync(join(target,'source','.git')),false);assert.deepEqual(JSON.parse(readFileSync(join(root,'wrangler.jsonc'))),config);
+});
+test('onboarding cancellation, invalid output, overwrite and dedicated-as-master are rejected without writes',async t=>{
+ const {root,parent}=fixture(t),target=join(parent,'cancelled');
+ assert.equal((await runDedicatedWizard(wizardAnswers(target,'batal'),root,()=>{})).status,'cancelled');assert.equal(existsSync(target),false);
+ await assert.rejects(runDedicatedWizard(wizardAnswers('relative-draft'),root,()=>{}));await assert.rejects(runDedicatedWizard(wizardAnswers(join(root,'inside')),root,()=>{}));
+ const existing=join(parent,'existing');mkdirSync(existing);writeFileSync(join(existing,'keep'),'keep');
+ await assert.rejects(runDedicatedWizard(wizardAnswers(existing),root,()=>{}),{code:'EEXIST'});assert.equal(readFileSync(join(existing,'keep'),'utf8'),'keep');
+ const linked=join(parent,'linked');symlinkSync(join(parent,'missing'),linked);await assert.rejects(runDedicatedWizard(wizardAnswers(linked),root,()=>{}),{code:'EEXIST'});
+ const client=join(parent,'client');writeClientPackage(prepareClientPackage(options,root),client);
+ await assert.rejects(runDedicatedWizard(wizardAnswers(join(parent,'nested')),join(client,'source'),()=>{}));assert.throws(()=>planDedicatedInstall(root,()=>{}));
+ assert.throws(()=>reviewClientDraft(client,join(client,'source'),()=>{}));
+});
+test('onboarding refuses source change during approval, stale draft review and altered configuration',async t=>{
+ const {root,parent}=fixture(t),target=join(parent,'stale'),ask=wizardAnswers(target);
+ await assert.rejects(runDedicatedWizard(async q=>{
+  if(q.startsWith('Ketik')){writeFileSync(join(root,'src/example.ts'),'changed during approval');git(root,'add','src/example.ts');git(root,'-c','commit.gpgsign=false','commit','-qm','Synthetic change during confirmation')}
+  return ask(q);
+ },root,()=>{}));assert.equal(existsSync(target),false);
+ // Fresh independent fixture for integrity tests.
+ const second=fixture(t),draft=join(second.parent,'review'),plan=prepareClientPackage(options,second.root);writeClientPackage(plan,draft);
+ writeFileSync(join(draft,'source','README.md'),'modified');assert.throws(()=>reviewClientDraft(draft,second.root,()=>{}));
+ const cfgPath=join(draft,'source','wrangler.jsonc'),cfg=JSON.parse(readFileSync(cfgPath));cfg.account_id='synthetic-foreign';writeFileSync(cfgPath,JSON.stringify(cfg));assert.throws(()=>planDedicatedInstall(join(draft,'source'),()=>{}));
+});
+test('onboarding CLI supports explicit local modes only',()=>{
+ assert.deepEqual(parseOnboardArgs([]),{mode:'create'});assert.deepEqual(parseOnboardArgs(['--create']),{mode:'create'});
+ assert.deepEqual(parseOnboardArgs(['--plan']),{mode:'plan'});assert.deepEqual(parseOnboardArgs(['--review',join(tmpdir(),'draft')]),{mode:'review',destination:join(tmpdir(),'draft')});
+ for(const args of [['--deploy'],['--apply'],['--plan','extra'],['--review','relative'],['--create','token']])assert.throws(()=>parseOnboardArgs(args));
 });

@@ -32,14 +32,25 @@ jobs:
           set -euo pipefail
           kind="$(node --input-type=module -e "import {readFileSync} from 'node:fs'; import {validateProjectConfig} from './scripts/client-preflight.mjs'; console.log(validateProjectConfig(JSON.parse(readFileSync('wrangler.jsonc','utf8'))));")"
           if [ "$kind" = dedicated ]; then
+            node scripts/client-onboard.mjs --plan
             echo "Dedicated repository: normal verification already ran; no nested client export."
             exit 0
           fi
           test "$kind" = master
           tmp="$(mktemp -d "${RUNNER_TEMP}/wa-client-XXXXXX")"
-          node scripts/client-package.mjs --client ci-client "Asisten Uji" "Toko Uji" CU --write "$tmp/client" > /dev/null
+          node --input-type=module - "$tmp/client" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {runDedicatedWizard} from './scripts/client-onboard.mjs';
+          const answers=['ci-client','Asisten Uji','Toko Uji','CU',process.argv[2],'BUAT PAKET'];
+          const result=await runDedicatedWizard(async()=>answers.shift());
+          assert.equal(result.status,'draft-ready-review-only');
+          assert.equal(result.canDeploy,false);
+          console.log('PASS: guided dedicated wizard created verified draft.');
+          NODE
+          node scripts/client-onboard.mjs --review "$tmp/client"
           node scripts/client-package-verify.mjs "$tmp/client"
           cd "$tmp/client/source"
+          node scripts/client-onboard.mjs --plan
           git init -q
           git config user.name "Synthetic CI"
           git config user.email "ci@example.invalid"

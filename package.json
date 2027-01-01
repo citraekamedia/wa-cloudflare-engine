@@ -18,7 +18,8 @@
     "client:release": "node scripts/client-release.mjs",
     "release:gate": "node scripts/release-gate.mjs",
     "client:package": "node scripts/client-package.mjs",
-    "client:verify": "node scripts/client-package-verify.mjs"
+    "client:verify": "node scripts/client-package-verify.mjs",
+    "client:onboard": "node scripts/client-onboard.mjs"
   },
   "keywords": [],
   "author": "",

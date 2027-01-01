@@ -50,10 +50,14 @@ export function prepareClientPackage({slug,branding},root=fileURLToPath(new URL(
 // The outer directory must be newly created and outside the master. Its source/
 // is ready for a new independent Git repository only after manual review.
 // Manifest is written last; absent manifest means the export is incomplete.
-export function writeClientPackage(plan,destination){
+export function resolvePackageDestination(plan,destination){
  if(typeof destination!=='string'||!destination.trim())throw Error('Folder tujuan diperlukan.');
  const target=resolve(destination),parent=dirname(target);
  if(realpathSync(parent)!==parent||inside(plan.root,target))throw Error('Folder tujuan harus baru, di luar master, dengan parent lokal reguler.');
+ return target;
+}
+export function writeClientPackage(plan,destination){
+ const target=resolvePackageDestination(plan,destination);
  mkdirSync(target,{mode:0o700}); // EEXIST: do not overwrite even an empty directory.
  const sourceRoot=resolve(target,'source');mkdirSync(sourceRoot,{mode:0o700});
  for(const item of plan.manifest.files){

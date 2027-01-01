@@ -22,6 +22,7 @@
   "package-lock.json",
   "package.json",
   "scripts/client-distribution-files.json",
+  "scripts/client-onboard.mjs",
   "scripts/client-package-verify.mjs",
   "scripts/client-package.mjs",
   "scripts/client-preflight.mjs",
