@@ -18,6 +18,18 @@ async function call(s:Store,path:string,method='GET',body?:unknown,idem?:string)
  return {status:r.status,data:await r.json() as any};
 }
 const customer='pn-6281234567890';
+async function approveShipping(s:Store,chat:(text:string)=>Promise<string|undefined>,fee:number){
+ assert.match(await chat('CHECKOUT')??'',/ALAMAT/);
+ assert.equal((await call(s,'invoices')).data.items.length,0);
+ assert.match(await chat('KONFIRMASI PESANAN')??'',/tidak berlaku|ongkir/i);
+ assert.match(await chat('ALAMAT Budi | 081234567890 | Jalan Contoh nomor 10 | Kuta Alam | Banda Aceh | Aceh | 23111')??'',/Alamat diterima/);
+ const list=await call(s,'shipping');assert.equal(list.status,200);assert.equal(list.data.items.length,1);
+ const req=list.data.items[0];
+ assert.match(await chat('CHECKOUT')??'',/Menunggu ongkir/);
+ const offer=await call(s,'shipping/'+customer,'PUT',{requestId:req.id,updatedAt:req.updatedAt,courier:'JNE',fee});
+ assert.equal(offer.status,200);assert.equal(offer.data.offer.fee,fee);
+}
+
 async function setup(){
  const s=new Store(),db=dbOf(s),item={id:'incoming',phone:'6281234567890',jid:'6281234567890@s.whatsapp.net',receivedAt:Date.now(),text:''};
  await captureIncoming(db,item);
@@ -80,7 +92,7 @@ test('retail has separate inventory/cart, invoice stays payable after module cha
  assert.equal((await call(s,'carts/'+customer,'PUT',{items:[{productId:d.id,quantity:1}]})).status,409);
  await call(s,'payment','PUT',{methods:[{kind:'bank',provider:'Test Bank',number:'123456789',holder:'Test'}]});
  assert.match(await chat('KATALOG')??'',/Kaos/);
- assert.match(await chat('BELI 1')??'',/keranjang/);await chat('CHECKOUT');assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
+ assert.match(await chat('BELI 1')??'',/keranjang/);await approveShipping(s,chat,0);assert.match(await chat('CHECKOUT')??'',/80.000/);assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
  const invoice=(await call(s,'invoices')).data.items[0];
  assert.equal(invoice.module,'retail');assert.equal(invoice.total,80000);
  assert.equal((await call(s,'products/'+p.id)).data.stock,2);
@@ -134,8 +146,8 @@ test('unified catalog shows mixed products, migrates carts and checks out direct
  assert.equal((await call(s,'carts/'+customer,'PUT',{items:[{productId:house.id,quantity:1}]})).status,409);
  await call(s,'payment','PUT',{methods:[{kind:'bank',provider:'Test Bank',number:'123456789',holder:'Test'}]});
  await chat('CARI Nasi Goreng');assert.match(await chat('BELI 1')??'',/masuk keranjang/);
- assert.match(await chat('CHECKOUT')??'',/155.000/);assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
- assert.equal((await call(s,'invoices')).data.items[0].total,155000);
+ await approveShipping(s,chat,10000);const summary=await chat('CHECKOUT');assert.match(summary??'',/155.000/);assert.match(summary??'',/165.000/);assert.match(await chat('KONFIRMASI PESANAN')??'',/INVOICE/);
+ const invoice=(await call(s,'invoices')).data.items[0];assert.equal(invoice.total,165000);assert.equal(invoice.shipping.fee,10000);
  assert.equal((await call(s,'products/'+food.id)).data.stock,4);
  assert.equal((await call(s,'products/'+p.id)).data.stock,2);
  assert.equal((await call(s,'products/'+d.id)).data.stock,0);
