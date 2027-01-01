@@ -373,7 +373,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  const addressCommand=/^alamat\s+(.+)/is.exec(item.text.trim());
  if(addressCommand&&direct){
   const fields=addressCommand[1].split('|').map(s=>s.trim());
-  if(fields.length!==7)return 'Format: ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos';
+  if(fields.length!==7)return 'Format alamat belum sesuai. Kirim dengan format:\\n*ALAMAT*\\nNama: ...\\nNomor WA: ...\\nAlamat jalan/nomor rumah: ...\\nKecamatan: ...\\nKota/Kabupaten: ...\\nProvinsi: ...\\nKode Pos: ...';
   try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
    const context=await shippingContext(tx,id,cfg),choice=await tx.get<{method:FulfillmentMethod;basis:string}>(key('fulfillment',id));
@@ -396,7 +396,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    const shipping=await tx.get<ShippingRequest>(key('shipping',id));
    return context.required&&!!choice&&choice.basis===shippingBasis(context.basis)&&['delivery','cod'].includes(choice.method)&&(!shipping||shipping.basis!==shippingBasis(context.basis));
   });
-  if(waiting)return '📦 Alamat belum lengkap. Mohon kirim dengan format:\\n*ALAMAT nama | nomor WA | alamat jalan/nomor rumah | kecamatan | kota/kabupaten | provinsi | kode pos*\\n\\nContoh: ALAMAT Eko | 085xxxxxxxxx | Jl. Pandan No. 20 | Peuniti | Banda Aceh | Aceh | 23241';
+  if(waiting)return '📦 Alamat belum lengkap. Mohon kirim dengan format:\\n\\n*ALAMAT*\\nNama: ...\\nNomor WA: ...\\nAlamat jalan/nomor rumah: ...\\nKecamatan: ...\\nKota/Kabupaten: ...\\nProvinsi: ...\\nKode Pos: ...\\n\\nContoh:\\nALAMAT\\nEko\\n085xxxxxxxxx\\nJl. Pandan No. 20\\nPeuniti\\nBanda Aceh\\nAceh\\n23241';
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
