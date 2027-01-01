@@ -14,3 +14,6 @@ Operator master tepercaya dapat menjalankan `npm run client:onboard -- --create`
 - Setelah deployment yang terpisah disetujui, verifikasi Version ID, public health, autentikasi, sesi satu nomor uji milik klien, smoke dan observasi 72 jam. Jangan reset sesi aktif atau restore data secara otomatis. Apabila ada limit atau error, hentikan tindakan mutasi, jangan upgrade otomatis.
 
 Paket sumber hanya rancangan untuk review; tidak membuktikan versi produksi, Free usage, lisensi komersial, koneksi WhatsApp, atau stabilitas. One Click Update masih simulasi, bukan pembaruan produksi.
+
+## Review kesiapan akun Free sebelum deployment
+Setelah membuat commit awal source dedicated, jalankan `npm run client:account --silent -- --template` dan simpan JSON privat di luar source/repository (template berisi null/unknown, bukan data akun). Isi berdasarkan Dashboard akun milik klien dan pemeriksaan repository private, bukan tebakan. Ikuti panduan `docs/CLIENT-ACCOUNT-REVIEW.md`, lalu `npm run client:account -- --review /path/to/private-evidence.json`. Review mengikat evidence ke Worker, commit dan digest source/config; tidak membaca token atau menghubungi Cloudflare. Jika hasil blocked, jangan lanjut deployment. Walaupun tanpa blocker, persetujuan, bukti akun aktual, hak distribusi, smoke dan observasi tetap wajib; canDeploy selalu false.

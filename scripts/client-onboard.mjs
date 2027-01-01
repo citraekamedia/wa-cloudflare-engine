@@ -30,7 +30,7 @@ function installationSteps(){
   {id:'trust',label:'Review sumber dari penerbit terpercaya, signature/lisensi dan manifest asli; simpan manifest di luar source.',state:'manual-pending'},
   {id:'repository',label:'Buat repository private sendiri dari source yang direview, satu riwayat Git baru; jangan hubungkan master.',state:'manual-pending'},
   {id:'local-tests',label:'Verifikasi lokal Node, dependency terkunci, audit, test, build dry-run, runtime dan review release gate.',state:'manual-pending',commands:['npm ci --ignore-scripts','npm audit --audit-level=high','npm test','npm run typecheck','npm run build','npm run test:runtime','npm run release:gate -- --build-check']},
-  {id:'account',label:'Verifikasi akun Cloudflare Free milik klien, nama Worker baru, isolation SESSION, kuota dan tidak ada resource berbayar.',state:'manual-pending'},
+  {id:'account',label:'Setelah commit Git dedicated, siapkan evidence privat memakai client:account -- --template dan --review dari Dashboard; verifikasi Free, Worker baru, isolation SESSION, kuota dan resource berbayar. Hasil hanya review operator.',state:'manual-pending'},
   {id:'secrets',label:'Buat API_TOKEN minimal 32 karakter dan optional GEMINI_API_KEY secara privat setelah akun/izin ditinjau; jangan simpan value pada Git atau chat.',state:'manual-pending'},
   {id:'gate',label:'Persetujuan pemilik, hak distribusi, backup/rollback, validasi akun dan release gate; deployment belum diizinkan.',state:'blocked'},
   {id:'acceptance',label:'Pada lingkungan uji terpisah yang kelak disetujui, verifikasi version, health, auth, WhatsApp, crypto/storage dan observasi 72 jam.',state:'manual-pending'}

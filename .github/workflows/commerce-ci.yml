@@ -59,6 +59,14 @@ jobs:
           git -c commit.gpgsign=false commit -qm "Synthetic dedicated source only"
           test "$(git rev-list --count HEAD)" = 1
           test -z "$(git remote)"
+          node scripts/client-account.mjs --template > "$tmp/account-evidence.json"
+          # Blank / unknown account evidence must fail closed, not authorize deployment.
+          if node scripts/client-account.mjs --review "$tmp/account-evidence.json"; then
+            echo "ERROR: unknown account evidence unexpectedly passed"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: dedicated account review blocks unknown account evidence."
           npm ci --ignore-scripts
           npm audit --audit-level=high
           npm test
