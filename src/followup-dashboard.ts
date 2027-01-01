@@ -1,3 +1,4 @@
+import {ENGINE_VERSION} from './version.ts';
 // Smart Follow-Up & Automation — authenticated same-origin dashboard.
 const ruleLabels=[['prospect','Prospek baru','Setelah sapaan atau percakapan prospek'],['interested','Minat produk','Setelah pelanggan mencari informasi produk'],['negotiation','Negosiasi','Setelah tahap keranjang atau quote'],['invoice','Invoice belum terverifikasi','Hanya invoice pending tanpa klaim pembayaran'],['after_sale','Purnajual','Setelah invoice terbaru selesai']];
 export const followupHtml=`<section id="page-followup" class="workspace-page" hidden>
@@ -45,7 +46,7 @@ function fuFillSettings(v){$('fu-enabled').checked=v.enabled;$('fu-limit').value
 }
 async function fuLoadSettings(){const g=generation,v=await data(fuBase+'settings');if(fuAlive(g))fuFillSettings(v)}
 function fuSettingsInput(){const rules={};for(const rule of Object.keys(fuRules))rules[rule]={enabled:$('fu-rule-'+rule).checked,delayMinutes:Number($('fu-delay-'+rule).value),template:$('fu-template-'+rule).value.trim()};return {enabled:$('fu-enabled').checked,dailyLimit:Number($('fu-limit').value),startHour:Number($('fu-start').value),endHour:Number($('fu-end').value),rules}}
-async function fuBackend(g){const s=await data('/status');if(!fuAlive(g))return false;if(s.backendVersion!=='0.9.8')throw Error('Tunggu backend v0.9.8 sebelum menyimpan otomatisasi.');return true}
+async function fuBackend(g){const s=await data('/status');if(!fuAlive(g))return false;if(s.backendVersion!=='${ENGINE_VERSION}')throw Error('Tunggu backend v${ENGINE_VERSION} sebelum menyimpan otomatisasi.');return true}
 async function fuSaveSettings(){
  if(!fuSettingsLoaded)return;const g=generation,settings=fuSettingsInput();
  if(!confirm('Simpan pengaturan follow-up? Perubahan aturan akan membatalkan antrean lama. Pengiriman hanya kepada pelanggan yang setuju.'))return;

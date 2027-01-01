@@ -1,0 +1,18 @@
+# Panduan pelanggan — WA Chatbot AI Sales Assistant (draft)
+
+**Privasi AI dan backup (v0.9.9 draft):** baca [Commercial Hardening](CLIENT-COMMERCIAL-HARDENING.md). Gemini Free hanya memilih gaya balasan generik setelah persetujuan pelanggan; AI tidak membaca percakapan atau katalog. Gunakan frasa sandi backup unik minimal 16 karakter, simpan terpisah; file dashboard terenkripsi dan frasa sandi yang hilang tidak dapat dipulihkan. Restore tetap tindakan manual operator berizin.
+Panduan ini berlaku **setelah** penerbit menyetujui dan memasang instalasi dedicated milik pelanggan. Paket review lokal bukan produk siap rilis. Satu akun Cloudflare, satu repository privat, Worker, Durable Object SQLite dan kredensial terpisah per pelanggan. Tidak perlu VPS atau komputer terus menyala untuk Worker, tetapi koneksi WhatsApp dan kuota Free tidak dijamin tersedia 24/7. Baileys bukan WhatsApp Business Cloud API resmi; hanya gunakan nomor yang dikuasai dan untuk komunikasi yang diizinkan.
+ 
+## Mulai menggunakan dashboard
+1. Buka URL Worker milik Anda yang diserahkan operator (periksa domain dan nama usaha). Login dengan API_TOKEN privat yang dibuat untuk instalasi Anda, bukan token Cloudflare. Jangan kirim token, QR atau API key melalui chat. Jika login gagal, periksa URL/akun dengan operator; jangan mencoba token usaha lain.
+2. Di halaman koneksi WhatsApp, periksa status. Apabila instalasi benar-benar baru dan disetujui untuk uji, hubungkan nomor uji yang Anda miliki menggunakan QR. Jangan scan QR dari pihak yang tidak dikenal. QR tidak diperlukan jika sesi valid masih aktif. Jangan reset atau disconnect sesi aktif untuk percobaan.
+3. Atur profil/chatbot, sambutan, FAQ, fallback, knowledge produk, dan handoff admin sesuai kebutuhan bisnis. Simpan setiap halaman dan periksa ulang. Mulai dengan katalog sederhana, produk tersedia dan harga benar. Pengaturan rahasia AI dilakukan secara privat; uji konektivitas Gemini terlebih dahulu. Model dan kuota pihak ketiga dapat berubah; tidak ada jaminan AI gratis.
+4. Saat konfigurasi produk, cek nama/deskripsi, harga, stok dan media; lakukan uji katalog/cari/tambah/keranjang/checkout dari nomor uji berizin. Jangan gunakan transaksi pelanggan sungguhan sebagai data uji.
+5. Isi rekening/e-wallet usaha dengan benar. Konfirmasi pembayaran masuk secara manual, bukan hanya bukti gambar. Periksa invoice dan status order sebelum mengubah verifikasi/pemrosesan/selesai. Handoff ke admin saat bot tidak memahami permintaan atau saat order sesuai pengaturan. Pengiriman notifikasi dan delivery WhatsApp perlu dibuktikan dengan tes yang disetujui.
+6. Tinjau Dashboard Analytics: kontak, pesan, order dan performa chatbot sesuai periode. Data analitik bukan bukti pengiriman; keterbatasan riwayat keluar atau definisi omzet dapat memengaruhi hasil. Awasi usage Free, DO durasi, rows written/read, error dan Observability.
+ 
+## Penggunaan aman & dukungan
+- Gunakan untuk percakapan pelanggan yang diizinkan, bukan pengiriman spam atau menjangkau orang tanpa persetujuan.
+- Jangan menempelkan rahasia, data kartu, screenshot QR, token, chat pelanggan, nomor telepon atau backup mentah pada tiket dukungan.
+- Simpan backup bisnis secara privat sesuai panduan operator. Backup bisnis bukan cadangan sesi WhatsApp atau jaminan pemulihan. Update Center saat ini hanya simulasi; jangan menjalankan sendiri rollback/reset/restore production. Hubungi operator sebelum perubahan konfigurasi, update, atau pemulihan.
+- Jika terjadi gangguan, lihat [SOP dukungan](CLIENT-SUPPORT-SOP.md) dan hentikan pengujian mutasi sampai mendapat izin. Hasil CI perangkat lunak tidak menjamin layanan eksternal, Free plan atau deliverability.

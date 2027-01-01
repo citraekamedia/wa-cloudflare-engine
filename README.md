@@ -1,4 +1,12 @@
-# WA Chatbot AI Sales Assistant v0.9.8
+# WA Chatbot AI Sales Assistant v0.9.9 — kandidat review (draft)
+
+**Stage 9 — license gap remediation and client readiness (draft):** 12 Stage 8 gap locations and 14 LGPL optional entries mapped to immutable upstream source/licensing evidence. Native supplier/recipe SBOM and actual dry-run component review remain incomplete for embedded/dynamic/all-platform scope. See [license readiness](docs/CLIENT-LICENSE-READINESS.md).
+
+**Stage 8 — Commercial License & Signature (draft):** source ZIP includes deterministic CycloneDX lock SBOM and Third-Party Notices index; actual installed legal texts collect privately, detached Ed25519 review requires independent key fingerprint. See [commercial license guide](docs/CLIENT-COMMERCIAL-LICENSE.md). No license or release approval is inferred.
+
+**v0.9.9 Stage 7 — Commercial Hardening (draft, NO-GO).** Mode Gemini Free dibatasi menjadi pemilihan gaya balasan sintetis dengan persetujuan kontak; katalog, chat, FAQ, instruksi bebas dan memori tidak dikirim ke Gemini. Backup dashboard terenkripsi secara lokal. Lihat [kebijakan dan batasan](docs/CLIENT-COMMERCIAL-HARDENING.md). Catatan versi lama di bawah merupakan riwayat, bukan kontrak AI terkini.
+
+**Status kandidat:** belum rilis; produksi sebelumnya v0.9.8 tidak diubah oleh branch ini. Tidak ada auto-merge, deploy, reset sesi, data deletion atau upgrade berbayar. Lihat [final release gate](docs/RELEASE-GATE.md).
 
 Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu akun WhatsApp per instalasi, Baileys 7.3.1, TypeScript, Cloudflare Worker dan SQLite-backed Durable Object. Tidak membutuhkan binding atau layanan berbayar tambahan. Validasi perangkat nyata, penggunaan kuota, dan pengamatan stabilitas 72 jam tetap menjadi syarat rilis.
 
@@ -20,7 +28,7 @@ Production Hardening — kandidat rilis, belum dinyatakan siap komersial. Satu a
 
 ## Verifikasi sebelum produksi
 1. Pastikan CI main hijau dan deployment Cloudflare sesuai commit.
-2. Periksa /health dan backendVersion /status sama-sama 0.9.8.
+2. Periksa /health dan backendVersion /status sama dengan versi target (0.9.9 untuk kandidat ini; produksi sebelumnya 0.9.8).
 3. Periksa WhatsApp online dan watchdog tanpa mereset sesi; uji pesan hanya ke nomor uji berizin.
 4. Uji katalog, keranjang, invoice dan handoff dengan data uji terisolasi; jangan gunakan pembayaran nyata untuk smoke test.
 5. Amati stabilitas selama 72 jam; cek log dan kuota Free. Jangan klaim uptime kontinu dari sampel.

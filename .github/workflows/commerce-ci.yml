@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,8 +21,106 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Audit current dependency advisories
         run: npm audit --audit-level=high
+      - run: npm run client:licenses -- --check
+      - run: npm run client:sbom -- --check
+      - run: npm run client:upstream -- --check
       - run: npm test
       - run: npm run typecheck
-      - run: npm run build
+      - run: npm run build -- --metafile dist/bundle-meta.json
+      - run: npm run client:readiness -- --check
       - run: npm run test:runtime
       - run: npm run release:gate -- --build-check
+      - run: npm run release:final -- --check
+      - name: Verify full isolated dedicated clean install (master only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          kind="$(node --input-type=module -e "import {readFileSync} from 'node:fs'; import {validateProjectConfig} from './scripts/client-preflight.mjs'; console.log(validateProjectConfig(JSON.parse(readFileSync('wrangler.jsonc','utf8'))));")"
+          if [ "$kind" = dedicated ]; then
+            node scripts/client-onboard.mjs --plan
+            echo "Dedicated repository: normal verification already ran; no nested client export."
+            exit 0
+          fi
+          test "$kind" = master
+          tmp="$(mktemp -d "${RUNNER_TEMP}/wa-client-XXXXXX")"
+          trap 'rm -rf "$tmp"' EXIT
+          node --input-type=module - "$tmp/client" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {runDedicatedWizard} from './scripts/client-onboard.mjs';
+          const answers=['ci-client','Asisten Uji','Toko Uji','CU',process.argv[2],'BUAT PAKET'];
+          const result=await runDedicatedWizard(async()=>answers.shift());
+          assert.equal(result.status,'draft-ready-review-only');
+          assert.equal(result.canDeploy,false);
+          console.log('PASS: guided dedicated wizard created verified draft.');
+          NODE
+          node scripts/client-onboard.mjs --review "$tmp/client"
+          node scripts/client-package-verify.mjs "$tmp/client"
+          node scripts/client-archive.mjs --create "$tmp/client" "$tmp/client-review.zip"
+          digest="$(sha256sum "$tmp/client-review.zip" | cut -d ' ' -f1)"
+          node scripts/client-archive.mjs --verify "$tmp/client-review.zip" "$digest"
+          node scripts/final-release-gate.mjs --template "$tmp/client-review.zip" "$digest" > "$tmp/final-evidence.json"
+          if node scripts/final-release-gate.mjs --review "$tmp/client-review.zip" "$digest" "$tmp/final-evidence.json"; then
+            echo "ERROR: missing final evidence unexpectedly passed"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: final candidate gate remains NO-GO without actual evidence."
+          # Installed legal text evidence stays in temporary CI storage. No real
+          # signing key, release, artifact publication or production connection.
+          node scripts/client-notices.mjs --collect "$tmp/notices.json"
+          node scripts/client-notices.mjs --verify "$tmp/notices.json"
+          fingerprint="$(node --input-type=module - "$tmp" <<'NODE'
+          import {generateKeyPairSync} from 'node:crypto';
+          import {writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {publicFingerprint} from './scripts/client-commercial-release.mjs';
+          const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+          writeFileSync(join(process.argv[2],'synthetic-private.pem'),privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'});
+          writeFileSync(join(process.argv[2],'synthetic-public.pem'),publicKey.export({type:'spki',format:'pem'}),{mode:0o600,flag:'wx'});
+          console.log(publicFingerprint(publicKey));
+          NODE
+          )"
+          node scripts/client-commercial-release.mjs --sign "$tmp/client-review.zip" "$digest" "$tmp/notices.json" "$tmp/synthetic-private.pem" "$fingerprint" "$tmp/signature.json"
+          node scripts/client-commercial-release.mjs --verify "$tmp/client-review.zip" "$tmp/notices.json" "$tmp/signature.json" "$tmp/synthetic-public.pem" "$fingerprint"
+          if node scripts/final-release-gate.mjs --review-signed "$tmp/client-review.zip" "$digest" "$tmp/final-evidence.json" "$tmp/notices.json" "$tmp/signature.json" "$tmp/synthetic-public.pem" "$fingerprint"; then
+            echo "ERROR: signature alone authorized release"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: synthetic detached signature and real installed notice review; still NO-GO."
+          rm -f "$tmp/synthetic-private.pem"
+          unzip -tq "$tmp/client-review.zip"
+          node scripts/client-archive.mjs --extract "$tmp/client-review.zip" "$tmp/extracted" "$digest"
+          node scripts/client-package-verify.mjs "$tmp/extracted"
+          echo "PASS: deterministic ZIP review, standard unzip test and verified extraction."
+          cd "$tmp/extracted/source"
+          npm run client:licenses -- --check
+          npm run client:sbom -- --check
+          npm run client:upstream -- --check
+          node scripts/client-onboard.mjs --plan
+          git init -q
+          git config user.name "Synthetic CI"
+          git config user.email "ci@example.invalid"
+          git config core.autocrlf false
+          git add -A
+          git -c commit.gpgsign=false commit -qm "Synthetic dedicated source only"
+          test "$(git rev-list --count HEAD)" = 1
+          test -z "$(git remote)"
+          node scripts/client-account.mjs --template > "$tmp/account-evidence.json"
+          # Blank / unknown account evidence must fail closed, not authorize deployment.
+          if node scripts/client-account.mjs --review "$tmp/account-evidence.json"; then
+            echo "ERROR: unknown account evidence unexpectedly passed"; exit 1
+          else
+            test "$?" -eq 2
+          fi
+          echo "PASS: dedicated account review blocks unknown account evidence."
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm test
+          npm run typecheck
+          npm run build -- --metafile dist/bundle-meta.json
+          npm run client:readiness -- --check
+          npm run test:runtime
+          npm run release:gate -- --build-check
+          npm run release:final -- --check
+          echo "PASS: isolated dedicated full clean install, no deploy."

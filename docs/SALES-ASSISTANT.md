@@ -1,4 +1,6 @@
 # v0.3.2 — Sales Assistant Backend Preview
+
+**Kontrak terkini v0.9.9 Stage 7 (draft):** lihat [Commercial Hardening](CLIENT-COMMERCIAL-HARDENING.md). Gemini Free hanya memilih gaya untuk topik sintetis dari allowlist; pelanggan harus memberikan persetujuan dengan `PRIVASI AI` lalu `SETUJU AI`, dapat mencabut via `STOP AI`. Isi chat, katalog, FAQ, instruksi bebas dan memori tidak dikirim. Jawaban fakta dan semua transaksi lokal. Bagian versi historis di bawah tidak berlaku untuk perilaku Gemini terkini.
 The same Worker, SESSION binding, migration and API_TOKEN are retained. No new
 resource, billing, deployment secret, AI account or external frontend is created.
 This is a backend with technical test controls on the existing dashboard.

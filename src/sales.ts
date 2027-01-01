@@ -3,8 +3,9 @@ import {MODULES,getBusiness,isDirectModule,visibleProduct,visibleProductPage,che
 import {followCommand} from './followup.ts';
 import {type Customer,crmNameCommand,crmWelcome,isNameCommand,isBareNameCandidate,isCrmGreeting,promoteCrm,promoteCrmInTransaction} from './crm.ts';
 import {readShoppingCart,saveInquiry,canAutoRetryHandoff,requestHandoff,productAvailable,availabilityLabel,digitalDetails,cartQuote,createInvoice,latestInvoice,claimInvoice,orderStatusLabel,customerIdOf,defaultBot,key,type Bot,type Handoff,type Cart,type DB,type FAQ,type Incoming,type OrderLine,type Order,type Product,type Quote,type PaymentSettings} from './commerce.ts';
-import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,type MissStyle,type GeminiConfig,type ProductField,type ProductProfile} from './gemini.ts';
-import {readMemory,rememberTurn,enableMemory,forgetMemory} from './assistant-memory.ts';
+import {converse,reserveAI,aiCooldown,isSafeAiText,chooseCatalogMissStyle,freeAiTopic,localFreeAiReply,type MissStyle,type GeminiConfig,type ProductField} from './gemini.ts';
+import {forgetMemory} from './assistant-memory.ts';
+import {aiConsentCommand,handleAIConsent,hasAIConsent} from './ai-privacy.ts';
 import {parseCatalogAction} from './catalog-action.ts';
 import type {CatalogPhoto} from './product-media.ts';
 const money=(n:number)=>'Rp'+n.toLocaleString('id-ID');
@@ -14,7 +15,7 @@ const paymentInput=(s:string)=>norm(s).replace(/[\u200B-\u200F\u202A-\u202E\u206
 // Payment/status inquiries remain available while a human is handling the chat.
 export function allowedDuringTakeover(text:string){
  const input=norm(text);
- return !!followCommand(text)||/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(paymentInput(text))||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
+ return !!aiConsentCommand(text)||!!followCommand(text)||/^(?:sudah\s+bayar|konfirmasi\s+pembayaran)\b/.test(paymentInput(text))||/^(?:invoice|tagihan|status pesanan|status order|bot|lupa chat)$/.test(input);
 }
 
 const tokenize=(s:string)=>norm(s).split(/[^\p{L}\p{N}]+/u).filter(t=>t.length>=2&&!['apa','yang','dan','ada','saya','untuk','berapa','kak','dong','mau','ingin','tolong','bisa','kah','produk','harga','cari','jual','punya'].includes(t));
@@ -55,9 +56,6 @@ function productAnswer(p:Product,field:ProductField,bot:Bot,excerpt?:string){
  case 'availability':return intro+p.name+' — '+availabilityLabel(p)+'.';
  case 'category':return intro+p.name+' termasuk kategori '+productCategory(p)+'.';
  }
-}
-function productProfile(p:Product):ProductProfile{
- return {name:p.name,description:p.description,price:p.priceMode==='ask'?undefined:effectivePrice(p),priceLabel:productPrice(p),details:moduleDetails(p),category:p.category,digitalType:p.digitalType,license:p.license,platform:p.platform,delivery:p.delivery,availability:availabilityLabel(p)};
 }
 
 const productCategory=(p:Product)=>p.category?.trim()||"Lainnya";
@@ -240,10 +238,13 @@ async function prepareInquiry(db:DB,id:string,expected:BusinessSettings,index?:n
  })}catch{return 'Permintaan belum tersimpan. Ketik ADMIN untuk bantuan.'}
 }
 async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:CatalogPhoto[]=[],diagnostic?:(event:string,code?:number)=>Promise<void>,request=fetch,onHandoff?:()=>void,onShoppingButtons?:(buttons:{id:string;text:string}[])=>void):Promise<string|undefined>{
- const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;if(!original.enabled){await diagnostic?.('chatbot_disabled');return;}
+ const [rawBot,cfg]=await Promise.all([db.get<Bot>('ec:bot'),getBusiness(db)]);const original=rawBot??defaultBot;
  const direct=checkoutEnabled(cfg),restricted=!cfg.unified&&['finance','clinic','pharmacy'].includes(cfg.activeModule),bot=restricted?{...original,aiEnabled:false,aiMemory:false}:original;
  const assistantName=bot.assistantName?.trim()||(/\b(?:perkenalkan\s+)?saya\s+([\p{L}\p{N}][\p{L}\p{N} -]{0,30}?)\s+(?:assistant|asisten)(?:\s+AI)?\b/iu.exec(bot.welcome)?.[1]??'');
- const id=customerIdOf(item),memoryId=memoryCustomer(id,cfg.activeModule),input=norm(item.text),faq=()=>db.get<FAQ[]>(faqKey(cfg.activeModule)).then(rows=>rows??[]);
+ const id=customerIdOf(item),input=norm(item.text),faq=()=>db.get<FAQ[]>(faqKey(cfg.activeModule)).then(rows=>rows??[]);
+ const consentCommand=aiConsentCommand(item.text);
+ if(consentCommand)return handleAIConsent(db,id,consentCommand,bot.enabled&&!!bot.aiEnabled&&!restricted);
+ if(!original.enabled){await diagnostic?.('chatbot_disabled');return;}
  const help=direct?SALES_HELP:'Perintah: KATALOG, KATEGORI, LANJUT, CARI nama, FOTO nomor, DETAIL nomor, MINAT nomor, ADMIN.';
  let aiAttempted=false,missStyle:MissStyle|undefined;
  const renderCatalog=async(query='',forcePhotos=false,forceText=false,category?:string,cursor?:string)=>{await promoteCrm(db,id,'interested');return catalog(db,id,bot,cfg,{query,forcePhotos,forceText,category,cursor},photos,async available=>{
@@ -252,7 +253,8 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   // Natural-language classification already carries a choice. Do not spend
   // another request or retry after failure. Direct commands may use one
   // synthetic, bounded style-selection request only when no item matches.
-  if(bot.aiEnabled&&!aiAttempted&&config.GEMINI_API_KEY?.trim()&&await reserveAI(db)){
+  if(bot.aiEnabled&&!aiAttempted&&config.GEMINI_API_KEY?.trim()&&await hasAIConsent(db,id)&&await reserveAI(db)){
+   aiAttempted=true;
    const result=await chooseCatalogMissStyle(config,bot.aiTone,available,request);
    if(result.ok)style=result.style;else{await aiCooldown(db,result.code);await diagnostic?.('ai_catalog_polish_'+result.reason,result.code)}
   }
@@ -292,7 +294,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   const h=await requestHandoff(db,id,'manual');if(!h)return 'Nomor ini terdaftar sebagai admin. Gunakan nomor pelanggan lain untuk menguji handoff.';onHandoff?.();
   return (bot.handoffReply?.trim()||'Permintaan admin tercatat. Chatbot dijeda untuk chat ini.')+'\n\n⏳ *Status: Menunggu Admin*\nChatbot dijeda sementara. Ketik BOT untuk kembali ke chatbot.';
  };
- if(/^tanya admin[.!?]?$/.test(input))return manualHandoff();
+ if(/^(?:tanya admin|saya perlu orang sungguhan)[.!?]?$/.test(input))return manualHandoff();
  if(/^(?:(?:(?:saya|aku|kak) |(?:mau|ingin|boleh|bisa|tolong|minta) |(?:langsung|dong) )*(?:(?:hubungi|hubungin|sambungkan(?: saya)?(?: ke| dengan)?|(?:bicara|ngobrol|chat)(?: dengan| sama| ke)?|minta|panggil|ketemu) )?(?:admin|cs|customer service|operator|agent manusia|agen manusia)(?: (?:dong|ya|aja|tolong|langsung|kak))*)[.!?]?$/.test(input))return manualHandoff();
  if(input==='bot'){await db.delete(hk);await diagnostic?.('chatbot_resumed');return '✅ AI Assistant kembali aktif. Ada yang bisa saya bantu, Kak? 😊\nKetik KATALOG untuk melihat produk.'}
  if(input==='lupa chat'){for(const module of Object.keys(MODULES) as ModuleId[])await forgetMemory(db,memoryCustomer(id,module));await db.delete(key('product-focus',id));return 'Memori singkat AI untuk chat ini dihapus dan dinonaktifkan. Inbox dan pesanan tetap tersimpan.'}
@@ -310,11 +312,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   return;
  }
  if(isNameCommand(item.text)||(isBareNameCandidate(item.text)&&!/^(?:beli|checkout|keranjang|konfirmasi|batal|katalog|kategori|lanjut|admin|menu|bot)$/i.test(input))){const named=await crmNameCommand(db,id,item.text,assistantName);if(named!==undefined)return named;}
- if(input==='ingat chat'){
-  if(!bot.aiEnabled||!bot.aiMemory)return 'Memori AI belum diaktifkan oleh toko.';
-  return 'Untuk menyetujui penyimpanan hingga tiga potongan pertanyaan selama 30 menit dan pengirimannya ke Gemini, ketik SETUJU INGAT CHAT. Jangan kirim data pribadi. Ketik LUPA CHAT untuk menonaktifkan.';
- }
- if(input==='setuju ingat chat'&&bot.aiEnabled&&bot.aiMemory){await enableMemory(db,memoryId);return 'Memori AI aktif selama 30 menit. Ketik LUPA CHAT kapan saja.'}
+ if(input==='ingat chat'||input==='setuju ingat chat')return 'Memori teks AI eksternal dinonaktifkan untuk menjaga privasi. Katalog dan fokus produk tetap diproses lokal. Ketik PRIVASI AI untuk informasi pilihan AI sintetis.';
  if(isCrmGreeting(input)){const welcome=await crmWelcome(db,id,bot.welcome,true,assistantName);const reply=bot.aiEnabled?welcome:(welcome+'\n\n'+help).slice(0,2000);if(bot.welcomeCatalogButton!==false&&onShoppingButtons){onShoppingButtons([{id:'waec:catalog',text:bot.welcomeCatalogLabel?.trim()||'Katalog Produk'}]);return reply+'\n\nUntuk melihat produk, pilih tombol katalog atau ketik *KATALOG*.';}return reply;}
  if(['menu','start','bantuan'].includes(input))return (await crmWelcome(db,id,bot.welcome)+'\n\n'+help).slice(0,2000);
  const button=parseCatalogAction(input);
@@ -450,7 +448,6 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
  if(!/^cari\s+/.test(input)){const answer=findFaq(await faq(),input);if(answer){await diagnostic?.('faq_matched');return answer.answer;}}
  const search=(bot.aiEnabled||!direct?/^cari\s+(.{1,120})$/:/^(?:cari|produk|harga|ada)\s+(.{1,120})$/).exec(input);if(search)return renderCatalog(search[1]);
  if(bot.aiEnabled||!direct){
-  aiAttempted=true;
   const fallback=bot.fallback||'Maaf Kak, saya belum bisa menjawab dengan tepat. Ketik KATALOG untuk melihat produk atau hubungi admin.';
   if(!isSafeAiText(item.text)){await diagnostic?.('ai_sensitive_skipped');return restricted?manualHandoff():escalate(fallback)}
   const products=[...(await visibleProductPage(db,cfg,100)).values()].filter(p=>visibleProduct(p,cfg)&&productAvailable(p));
@@ -488,42 +485,23 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   // Explicit shopping requests use the catalog before asking the model.
   if(localQuery!==undefined&&localQuery!==''&&!/\b(?:rekomendasi|saran|pilihan|alternatif)\b/.test(input)&&(!field||field==='price'||field==='availability'))return renderCatalog(localQuery);
   const recover=async(providerUnavailable=false)=>{const query=localQuery??(providerUnavailable?fallbackQuery:undefined);if(query!==undefined){await diagnostic?.('ai_catalog_fallback');return renderCatalog(query)}return escalate(fallback)};
-  if(!bot.aiEnabled)return localQuery!==undefined?renderCatalog(localQuery):restricted?manualHandoff():recover(true);
-  if(!config.GEMINI_API_KEY?.trim()){await diagnostic?.('ai_missing_key');return recover(true)}
-  if(!(await reserveAI(db))){await diagnostic?.('ai_local_limit');return recover(true)}
-  const selected=current.map(p=>p.name);
-  // Rank explicit/name/category/description matches and the current product first.
-  const terms=tokenize(input).filter(w=>!referringWords.has(w));
-  const ranked=[...all].sort((a,b)=>{
-   const score=(p:Product)=>(named.some(x=>x.id===p.id)?1000:0)+(current.some(x=>x.id===p.id)?100:0)+terms.filter(t=>norm(p.name+' '+p.category+' '+p.description).includes(t)).length;
-   return score(b)-score(a);
-  });
-  const faqs=await faq();
-  const history=bot.aiMemory?await readMemory(db,memoryId):[];
-  const result=await converse(item.text,config,{history,storeName:bot.storeName,assistantName:bot.assistantName,tone:bot.aiTone,systemPrompt:bot.aiSystemPrompt,salesInstructions:bot.aiSalesInstructions,closingInstructions:bot.aiClosingInstructions,checkout:direct,productProfiles:ranked.slice(0,8).map(productProfile),products:ranked.map(p=>p.name+(p.category?' / '+p.category:'')+(p.digitalType?' / '+p.digitalType:'')),faq:faqs.map(f=>f.question),selected},request);
-  if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return recover(true)}
-  if(bot.aiMemory)await rememberTurn(db,memoryId,item.text);
-  await diagnostic?.('ai_reply_ready');
-  const intent=result.intent;missStyle=intent.missStyle;
-  if(intent.kind==='catalog')return renderCatalog(localQuery??'');
-  if(intent.kind==='search'&&intent.query){const exact=all.filter(p=>norm(p.name)===norm(intent.query));if(field&&exact.length===1)return grounded(exact[0],field);if(searchProducts(products,intent.query).length||localQuery===undefined)return renderCatalog(intent.query);return recover()}
-  if(intent.kind==='product'&&intent.query){
-   const matches=all.filter(p=>norm(p.name)===norm(intent.query));
-   if(matches.length===1){const fact=intent.field??field??'description';const answer=await answerKnown(matches[0],fact,intent.excerpt);if(fact==='description'&&bot.catalogImages&&matches[0].hasImage){const catalogReply=await renderCatalog(matches[0].name);return answer+'\n\n'+catalogReply}return answer}
-   if(matches.length>1)return clarify();
-   await diagnostic?.('product_knowledge_unmatched');return recover();
+  // Local facts always win. No raw text, catalog, FAQ, identity, or history
+  // may be sent even after consent. Free Gemini handles closed generic topics only.
+  if(localQuery!==undefined||fallbackQuery!==undefined)return recover(true);
+  if(named.length===1)return answerKnown(named[0],field??'description');
+  if(named.length>1)return clarify();
+  const topic=freeAiTopic(item.text);
+  if(topic){
+   const local=localFreeAiReply(topic,bot.aiTone);
+   if(!bot.aiEnabled||!config.GEMINI_API_KEY?.trim()||!await hasAIConsent(db,id))return local;
+   if(!await reserveAI(db)){await diagnostic?.('ai_local_limit');return local}
+   aiAttempted=true;
+   const result=await converse(item.text,config,{tone:bot.aiTone},request);
+   if(!result.ok){await aiCooldown(db,result.code);await diagnostic?.('ai_'+result.reason,result.code);return local}
+   await diagnostic?.('ai_reply_ready');return result.intent.reply??local;
   }
-  if(intent.kind==='faq'&&intent.query){const match=findFaq(faqs,intent.query);if(match)return match.answer}
-  if(intent.kind==='handoff')return manualHandoff();
-  if(intent.kind==='chat'&&intent.reply&&localQuery===undefined){
-   // Gemini may generate a referral without classifying the intent as unknown.
-   // Route an actual referral through the same durable handoff mechanism.
-   if(/(?:hubungi|menghubungi|hubungin|sambungkan|mengalihkan|teruskan|meneruskan|menunggu|menunggu bantuan|meminta bantuan)\s+(?:(?:tim|ke|dengan|bantuan)\s+)*(?:admin|cs|customer service|operator)|(?:admin|tim kami|customer service)\s+(?:kami\s+)?akan\s+(?:segera\s+)?(?:membantu|menghubungi|menjawab|menindaklanjuti)|(?:belum|tidak)\s+(?:bisa|dapat|mampu)\s+(?:menjawab|memahami)/i.test(intent.reply))return escalate(fallback);
-   if((bot.fallback?.trim()&&norm(intent.reply)===norm(bot.fallback))||/(?:belum|tidak)\s+(?:diberi|diberikan|memiliki|mempunyai)\s+(?:kewenangan|wewenang|otoritas)|(?:mohon|harap|silakan)\s+tunggu\s+(?:untuk\s+)?(?:dibalas|dijawab|dihubungi)\s+(?:oleh\s+)?(?:admin|cs|customer service)/i.test(intent.reply))return escalate(fallback);
-   return intent.reply;
-  }
-  if(intent.kind==='unknown')await diagnostic?.('ai_intent_unknown');
-  return recover();
+  await diagnostic?.('ai_local_only');
+  return restricted?manualHandoff():recover(true);
  }
  return escalate(bot.fallback);
 }

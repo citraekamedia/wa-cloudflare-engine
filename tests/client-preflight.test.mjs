@@ -4,11 +4,15 @@ import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {validateMasterConfig,dedicatedConfig,parseOptions,runPreflight} from '../scripts/client-preflight.mjs';
+import {validateMasterConfig,dedicatedConfig,parseOptions,runPreflight,reviewedMasterConfig,validateProjectConfig} from '../scripts/client-preflight.mjs';
 
-const master=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+const master=reviewedMasterConfig();
 test('reviewed Free-oriented master shape contains a single SQLite DO and no account or paid resource binding',()=>{
  assert.equal(validateMasterConfig(master),true);
+ const actual=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ assert.ok(['master','dedicated'].includes(validateProjectConfig(actual)));
+ assert.equal(validateProjectConfig(dedicatedConfig(master,'client-test')),'dedicated');
+ assert.throws(()=>validateProjectConfig({...dedicatedConfig(master,'client-test'),account_id:'bad'}));
  for(const change of [
   {observability:{...master.observability,logs:{...master.observability.logs,head_sampling_rate:1}}}, {account_id:'unexpected'}, {vars:{API_TOKEN:'synthetic'}}, {r2_buckets:[{binding:'R2'}]},
   {env:{production:{name:'other'}}}, {durable_objects:{...master.durable_objects,bindings:[...master.durable_objects.bindings,{name:'OTHER',class_name:'Other'}]}},

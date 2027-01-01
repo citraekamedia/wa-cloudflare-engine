@@ -7,14 +7,18 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {isDeepStrictEqual} from 'node:util';
-import {validateMasterConfig} from './client-preflight.mjs';
+import {validateProjectConfig} from './client-preflight.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const FULL_SHA=/^[a-f0-9]{40}$/;
 const exactVersion=/^\d+\.\d+\.\d+$/;
 const safePath=p=>typeof p==='string'&&/^(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+$/.test(p)&&p.split('/').every(s=>s!=='.'&&s!=='..')&&!p.split('/').some(s=>['.git','node_modules','dist','.wrangler','.dev.vars','secrets.json'].includes(s)||s.startsWith('.env')||s.startsWith('.dev.vars.')&&s!=='.dev.vars.example'||/\.(?:pem|key|p12|tgz|zip|sqlite|db)$/i.test(s));
 const reviewedScopes=p=>['.dev.vars.example','.gitignore','.node-version','README.md','package.json','package-lock.json','tsconfig.json','wrangler.jsonc','.github/workflows/commerce-ci.yml'].includes(p)||/^(?:src\/[a-zA-Z0-9_.-]+\.ts|scripts\/[a-zA-Z0-9_-]+\.(?:mjs|js|json)|tests\/[a-zA-Z0-9_.-]+\.(?:ts|mjs)|docs\/[a-zA-Z0-9_.-]+\.(?:md|txt|json))$/.test(p);
-export function validateTrackedInventory(list,stageOutput){
+export function validateDistributionList(list){
  if(!Array.isArray(list)||list.length<1||new Set(list).size!==list.length||list.some(p=>!safePath(p)||!reviewedScopes(p))||!isDeepStrictEqual(list,[...list].sort()))throw Error('Inventory distribusi tidak valid.');
+ return true;
+}
+export function validateTrackedInventory(list,stageOutput){
+ validateDistributionList(list);
  const tracked=[];
  for(const line of stageOutput.split('\0').filter(Boolean)){
   const m=/^(100644) [a-f0-9]{40} 0\t(.+)$/.exec(line);
@@ -84,11 +88,11 @@ export function runGate(args,root=fileURLToPath(new URL('../',import.meta.url)),
  const commit=git('rev-parse','HEAD').trim();
  if(git('status','--porcelain','--untracked-files=no').trim())throw Error('Tracked source harus bersih; commit dahulu perubahan yang ditinjau.');
  const readJson=p=>JSON.parse(readRegular(root,p).toString('utf8'));
- validateMasterConfig(readJson('wrangler.jsonc'));validateSecretExample(readRegular(root,'.dev.vars.example').toString('utf8'));
+ const configKind=validateProjectConfig(readJson('wrangler.jsonc'));validateSecretExample(readRegular(root,'.dev.vars.example').toString('utf8'));
  validateDependencyLock(readJson('package.json'),readJson('package-lock.json'),readRegular(root,'.node-version').toString('utf8'));
  const list=readJson('scripts/client-distribution-files.json');
  const inventory=buildInventory(root,list,git('ls-files','--stage','-z'));
- const result={status:'local-review-only',...releaseChecklist(commit,args[0]==='--evidence'?JSON.parse(readRegular(root,args[1],32768).toString('utf8')):null),fileCount:inventory.files.length,inventoryDigest:inventory.digest,...(args[0]==='--inventory'?{files:inventory.files}:{}),...(args[0]==='--build-check'?{bundle:inspectBundle(root)}:{})};
+ const result={status:'local-review-only',configKind,...releaseChecklist(commit,args[0]==='--evidence'?JSON.parse(readRegular(root,args[1],32768).toString('utf8')):null),fileCount:inventory.files.length,inventoryDigest:inventory.digest,...(args[0]==='--inventory'?{files:inventory.files}:{}),...(args[0]==='--build-check'?{bundle:inspectBundle(root)}:{})};
  out(JSON.stringify(result,null,2));return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

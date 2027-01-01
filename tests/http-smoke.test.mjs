@@ -61,7 +61,7 @@ test('auth-only smoke fails closed on absent or invalid auth endpoint',async()=>
 
 test('auth-only never forwards a token to an older or unknown backend',async()=>{
  const token='synthetic-local-token-not-a-real-secret';
- for(const version of ['0.9.7','0.9.9']){
+ for(const version of ['0.9.7','0.9.10']){
   const calls=[];
   await assert.rejects(readOnlySmoke({base:'https://example.test',mode:'auth',token,log:()=>{},fetcher:async(url,opts)=>{
    calls.push([new URL(url).pathname,opts.headers.Authorization]);
@@ -69,4 +69,15 @@ test('auth-only never forwards a token to an older or unknown backend',async()=>
   }}),/auth-only requires reviewed backend/);
   assert.deepEqual(calls,[['/health',undefined]]);
  }
+});
+
+test('auth-only supports candidate 0.9.9 with exact expected version without touching SESSION',async()=>{
+ const calls=[],token='synthetic-local-token-not-a-real-secret';
+ await readOnlySmoke({base:'https://example.test',mode:'auth',token,expectedVersion:'0.9.9',log:()=>{},fetcher:async(url,opts)=>{
+  const path=new URL(url).pathname;calls.push(path);const headers={'cache-control':'no-store'};
+  if(path==='/health')return Response.json({ok:true,version:'0.9.9'},{headers});
+  if(path==='/__internal/watchdog')return Response.json({},{status:404,headers});
+  if(path==='/api/v1/auth/check')return opts.headers.Authorization?Response.json({authenticated:true},{headers}):Response.json({},{status:401,headers});
+  throw Error('Unexpected SESSION route');
+ } });assert.deepEqual(calls,['/health','/__internal/watchdog','/api/v1/auth/check','/api/v1/auth/check']);
 });

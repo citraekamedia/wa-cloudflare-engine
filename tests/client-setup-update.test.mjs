@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createClientSetup,runSetupWizard,runClientSetup} from '../scripts/client-setup.mjs';
-import {validateDedicatedConfig} from '../scripts/client-preflight.mjs';
+import {validateDedicatedConfig,reviewedMasterConfig} from '../scripts/client-preflight.mjs';
 import {compareVersions,reviewUpdate,runUpdateCheck} from '../scripts/client-update.mjs';
-const master=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+const master=reviewedMasterConfig();
 const brand={name:'Asisten Aceh',owner:'Toko & Mitra',mark:'AM'};
 const target={version:'0.9.9',commit:'a'.repeat(40),channel:'draft'};
 test('client setup adds only reviewed public branding and unique Worker name',()=>{

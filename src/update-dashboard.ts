@@ -2,9 +2,9 @@
 export const updateHtml = `<section id="page-update" class="workspace-page" hidden>
 <section class="panel section-gap"><div class="section-head"><h2>Update Center</h2><span class="pill warn">Simulasi saja</span></div>
 <p id="update-live" class="muted" role="status">Versi backend belum terverifikasi.</p>
-<p>Impor hasil review lokal <code>npm run client:release</code> dan backup bisnis JSON v2. Tidak ada pemeriksaan rilis lewat internet, deploy, restore atau reset sesi.</p>
+<p>Impor hasil review lokal <code>npm run client:release</code> dan backup bisnis terenkripsi. Tidak ada pemeriksaan rilis lewat internet, deploy, restore atau reset sesi.</p>
 <label for="update-plan-file">File review rilis JSON</label><input id="update-plan-file" type="file" accept=".json,application/json">
-<label for="update-backup-file">File backup bisnis JSON v2 (maks. 8 MB)</label><input id="update-backup-file" type="file" accept=".json,application/json">
+<label for="update-backup-file">File backup bisnis terenkripsi (maks. 12 MB)</label><input id="update-backup-file" type="file" accept=".json,application/json"><label for="update-backup-password">Frasa sandi backup</label><input id="update-backup-password" type="password" autocomplete="off" maxlength="128">
 <button id="update-validate" type="button" class="primary">Periksa berkas lokal</button>
 <p id="update-plan-status" class="muted" role="status"></p><p id="update-backup-status" class="muted" role="status"></p>
 </section><section class="panel section-gap"><h2>Persetujuan simulasi</h2>
@@ -35,7 +35,7 @@ async function inspectUpdateBackup(b,now=Date.now()){
  const seen=new Set();
  for(const row of b.rows){
   if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||row[0].length>450||row[1]===null||seen.has(row[0]))throw Error('Entri backup tidak valid.');
-  const k=row[0];if(!(k.startsWith('msg:')||k==='outgoing:v1'||k.startsWith('ec:')&&!k.startsWith('ec:maintenance:')&&!['ec:ai-budget','ec:media-budget','ec:fu-quota','ec:fu-queue'].includes(k)))throw Error('Kunci backup tidak diizinkan.');
+  const k=row[0];if(!(k.startsWith('msg:')||k==='outgoing:v1'||k.startsWith('ec:')&&!k.startsWith('ec:maintenance:')&&!['ec:ai-budget','ec:media-budget','ec:fu-quota','ec:fu-queue'].includes(k)&&!k.startsWith('ec:ai-consent:')&&!k.startsWith('ec:ai-memory:')))throw Error('Kunci backup tidak diizinkan.');
   seen.add(k);
  }
  const bytes=new TextEncoder().encode(JSON.stringify({format:b.format,version:b.version,createdAt:b.createdAt,rows:b.rows}));
@@ -58,23 +58,23 @@ function updateObservedVersion(v){
 }
 function invalidateUpdateFiles(){
  updateRevision++;updateBusy=false;updateReview=null;updateBackup=null;
- $('update-attest').checked=false;$('update-confirm').value='';$('update-plan-status').textContent='';$('update-backup-status').textContent='';$('update-result').textContent='';renderUpdateCenter();
+ $('update-attest').checked=false;$('update-confirm').value='';$('update-backup-password').value='';$('update-plan-status').textContent='';$('update-backup-status').textContent='';$('update-result').textContent='';renderUpdateCenter();
 }
 function resetUpdateCenter(){
  updateVersion=null;updateVersionAt=0;updateHistory=[];$('update-plan-file').value='';$('update-backup-file').value='';$('update-history').textContent='Belum ada simulasi.';invalidateUpdateFiles();
 }
 async function validateUpdateFiles(){
  if(!active||updateBusy)return;
- invalidateUpdateFiles();const rev=updateRevision,g=generation;updateBusy=true;renderUpdateCenter();
+ const passphrase=$('update-backup-password').value;invalidateUpdateFiles();const rev=updateRevision,g=generation;updateBusy=true;renderUpdateCenter();
  const planFile=$('update-plan-file').files?.[0],backupFile=$('update-backup-file').files?.[0];
  const stillCurrent=()=>active&&generation===g&&updateRevision===rev;
  try{
-  if(!planFile||!backupFile||planFile.size<1||planFile.size>32768||backupFile.size<1||backupFile.size>8*1024*1024)throw Error('Pilih review JSON maksimal 32 KB dan backup JSON maksimal 8 MB.');
+  if(!planFile||!backupFile||planFile.size<1||planFile.size>32768||backupFile.size<1||backupFile.size>BACKUP_MAX_ENVELOPE)throw Error('Pilih review JSON maksimal 32 KB dan backup terenkripsi maksimal 12 MB.');
   const plan=inspectUpdatePlan(JSON.parse(await planFile.text()));if(!stillCurrent())return;
-  const backup=await inspectUpdateBackup(JSON.parse(await backupFile.text()));if(!stillCurrent())return;
+  const backup=await inspectUpdateBackup(await readEncryptedBackup(backupFile,passphrase));if(!stillCurrent())return;
   updateReview=plan;updateBackup=backup;
   $('update-plan-status').textContent=plan.worker+' · '+plan.targetChannel+' · '+plan.currentVersion+' → '+plan.targetVersion+' · target '+plan.targetCommit+' · struktur review diterima, signature tidak diverifikasi ulang di dashboard.';
-  $('update-backup-status').textContent='Checksum lokal cocok · '+backup.count+' entri · '+new Date(backup.createdAt).toLocaleString('id-ID')+' · bukan validasi restore.';
+  $('update-backup-status').textContent='Enkripsi dibuka dan checksum lokal cocok · '+backup.count+' entri · '+new Date(backup.createdAt).toLocaleString('id-ID')+' · bukan validasi restore.';
   $('update-result').textContent=updateFresh()&&plan.currentVersion===updateVersion?'Cocokkan identitas klien dan konfirmasi untuk simulasi.':'Versi backend belum diketahui atau berbeda dari review.';
  }catch{if(stillCurrent())$('update-result').textContent='Validasi gagal. Periksa format review, arah versi, checksum, ukuran dan usia backup. Tidak ada perubahan.';}
  finally{if(stillCurrent()){updateBusy=false;renderUpdateCenter()}}

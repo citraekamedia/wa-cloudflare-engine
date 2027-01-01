@@ -1,3 +1,4 @@
+import {ENGINE_VERSION} from './version.ts';
 import {brandingFromEnv} from './branding.ts';
 import {systemDiagnostics} from './system-diagnostics.ts';
 import {secureResponse,validBearer} from './request-security.ts';
@@ -24,6 +25,7 @@ import {buildCatalogCarousel,buildCatalogCard,buildShoppingButtons,type Carousel
 import {deliverCatalogReply,type MediaOutcome} from './catalog-delivery.ts';
 import {probeMedia,probeCarousel,probeCard} from './media-probe.ts';
 import {aiStatus,reserveAI,converse,aiCooldown,probeGeminiModel} from './gemini.ts';
+import {aiConsentCommand,handleAIConsent} from './ai-privacy.ts';
 import {recoveryDecision,reportedSessionStatus} from './recovery.ts';
 import {connectionBudget,utcReset,durationQuotaError,type ConnectionBudget} from './free-tier.ts';
 import {DiagnosticLimiter,KeyedSerial,runtimeSavings} from './optimization.ts';
@@ -39,7 +41,7 @@ export default {
  async fetch(req:Request,env:Env){
   const url=new URL(req.url);
   if(url.pathname==='/__internal/watchdog')return secureResponse(json({error:'Not found'},404));
-  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:'0.9.8',experimental:true}));
+  if(url.pathname==='/health'&&req.method==='GET')return secureResponse(json({ok:true,version:ENGINE_VERSION,experimental:true}));
   if(req.method==='GET'){const asset=dashboardResponse(url.pathname,url.pathname==='/'?brandingFromEnv(env):undefined);if(asset)return secureResponse(asset);}
   if(typeof env.API_TOKEN!=='string'||env.API_TOKEN.length<32)return secureResponse(json({error:'Configure API_TOKEN (min 32 chars)'},503));
   if(!await validBearer(req.headers.get('Authorization'),env.API_TOKEN))return secureResponse(new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:{'Content-Type':'application/json','WWW-Authenticate':'Bearer'}}));
@@ -184,6 +186,8 @@ export class WhatsAppSession {
       if(catalogRequest)await this.log('catalog_request_received');
       const stamp=Number(m.messageTimestamp);
       const fresh=Number.isFinite(stamp)&&Math.abs(Date.now()-stamp*1000)<5*60_000;
+      const privacyCommand=aiConsentCommand(item.text);
+      if(privacyCommand==='stop'&&!fresh)await handleAIConsent(this.ctx.storage,customerIdOf(item),'stop',false);
       const follow=await followupIncoming(this.ctx.storage,customerIdOf(item),item,fresh,Date.now(),followupEligible).catch(async()=>{await this.log('followup_incoming_failed');return {handled:!!followCommand(item.text),canSchedule:false,reply:undefined}});
       if(fresh&&epoch===this.epoch&&this.status==='online'){
        const businessBefore=follow.handled?undefined:await getBusiness(this.ctx.storage);let handoff=false;const photos:CatalogPhoto[]=[];let shoppingButtons:{id:string;text:string}[]=[];let reply=follow.handled?follow.reply:await salesReply(this.ctx.storage,item,this.env,photos,(event,code)=>this.log(event,code),fetch,()=>{handoff=true},buttons=>{shoppingButtons=buttons});
@@ -227,7 +231,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
          }await this.log(outcome==='uncertain'?'chatbot_reply_unknown':'chatbot_reply_submitted');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,outcome==='uncertain'?'unknown':'submitted',outcome==='text'?'text':'media')}
         catch{await this.log('chatbot_reply_unknown');await recordCrmOutgoing(this.ctx.storage,customerIdOf(item),'bot',reply,'unknown',photos.length?'media':'text')}
        }else if(catalogRequest)await this.log(reply?'catalog_request_offline':'catalog_request_no_reply');
-       if(reply&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
+       if(reply&&!privacyCommand&&!moduleChanged&&!takeover&&follow.canSchedule&&epoch===this.epoch)try{await scheduleFollowup(this.ctx.storage,customerIdOf(item))}catch{await this.log('followup_schedule_failed')}
       }else if(catalogRequest)await this.log(fresh?'catalog_request_offline':'catalog_request_stale');
       const outcome=await emitWebhook(incoming,this.env.WEBHOOK_URL,this.env.WEBHOOK_SECRET);
       if(outcome!=='disabled')await this.log('webhook_'+outcome);
@@ -433,7 +437,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
   const [enabled,retryAt,attempts,recoveryTotal,lastRecoveryAt,blockedCode,resetPending,cleanup]=await Promise.all([this.ctx.storage.get<boolean>('enabled'),this.ctx.storage.get<number>('retryAt'),this.ctx.storage.get<number>('attempts'),this.ctx.storage.get<number>('recoveryTotal'),this.ctx.storage.get<number>('lastRecoveryAt'),this.ctx.storage.get<number>(BLOCKED_CODE),this.ctx.storage.get<boolean>(RESET_PENDING),cleanupStatus(this.ctx.storage)]);
   const loginRequired=blockedCode===401||this.reason===401;
   const status=reportedSessionStatus({status:this.status,enabled:!!enabled,hasSocket:!!this.socket,transportOpen:!!this.socket?.ws.isOpen,resetPending:!!resetPending,loginRequired,retryAt,now:Date.now()});
-  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:'0.9.8',status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:status==='online'?this.connectedSince??null:null,uptimeSeconds:status==='online'&&this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
+  return {diagnosticSummary:systemDiagnostics({status,enabled:!!enabled,loginRequired,resetPending:!!resetPending,lastWatchdogAt:this.lastWatchdogAt??null,cleanupPending:cleanup.cleanupPending}),backendVersion:ENGINE_VERSION,status,admin:activeAdmin(status,this.socket?.user),loginRequired,resetPending:!!resetPending,...cleanup,qrAvailable:!!this.qr&&!resetPending,reason:loginRequired?401:this.reason,connectedSince:status==='online'?this.connectedSince??null:null,uptimeSeconds:status==='online'&&this.connectedSince!==undefined?Math.max(0,Math.floor((Date.now()-this.connectedSince)/1000)):0,reconnectCount:this.reconnectCount,retryAttempt:attempts??0,lastClosedAt:this.lastClosedAt??null,lastCloseCode:this.lastCloseCode??null,enabled:!!enabled,retryAt:retryAt??null,lastWatchdogAt:this.lastWatchdogAt??null,recoveryTotal:recoveryTotal??0,lastRecoveryAt:lastRecoveryAt??null,runtimeSavings:{...this.savings},...this.healthAndResource(await this.ctx.storage.get<HealthHistory>(HEALTH_KEY))};
  }
  private deliveryView(rows:Outgoing[]){return rows.map(row=>row.status==='pending'&&Date.now()-row.createdAt>120_000?{...row,status:'unknown'}:row)}
  // Historical test-invoice cleanup is retired in the release candidate.
@@ -452,8 +456,7 @@ await this.trackedSend(sock,jid,'bot',async id=>{const msg=await sock.sendMessag
    const status=await aiStatus(this.ctx.storage,this.env);
    if(!status.configured)return json({error:'Tambahkan GEMINI_API_KEY sebagai Secret Cloudflare',...status},503);
    if(!(await reserveAI(this.ctx.storage)))return json({error:'Batas AI lokal atau cooldown tercapai',...status},429);
-   const bot=connectivity?undefined:await this.ctx.storage.get<Bot>('ec:bot');
-   const result=connectivity?await probeGeminiModel(this.env):await converse('Terima kasih, Kak!',this.env,{storeName:bot?.storeName,assistantName:bot?.assistantName,tone:bot?.aiTone,systemPrompt:bot?.aiSystemPrompt,salesInstructions:bot?.aiSalesInstructions,closingInstructions:bot?.aiClosingInstructions});
+   const result=connectivity?await probeGeminiModel(this.env):await converse('Terima kasih, Kak!',this.env,{});
    if(!result.ok){
     await aiCooldown(this.ctx.storage,result.code);await this.log(event+'_'+result.reason,result.code);
     const details=(result.code?' HTTP '+result.code:'')+('networkKind' in result&&result.networkKind?' '+result.networkKind:'')+(result.elapsedMs!==undefined?' · '+(result.elapsedMs/1000).toFixed(1)+' detik':'');

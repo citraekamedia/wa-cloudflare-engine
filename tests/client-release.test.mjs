@@ -5,10 +5,10 @@ import {readFileSync,writeFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {dedicatedConfig} from '../scripts/client-preflight.mjs';
+import {dedicatedConfig,reviewedMasterConfig} from '../scripts/client-preflight.mjs';
 import {canonicalManifest,verifyRelease,reviewRelease,runReleaseReview} from '../scripts/client-release.mjs';
 
-const master=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+const master=reviewedMasterConfig();
 const config=dedicatedConfig(master,'release-test');
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'wa-release-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
