@@ -27,10 +27,10 @@ export type PaymentMethod={kind:'bank'|'wallet';provider:string;number:string;ho
 export type PaymentSettings={methods:PaymentMethod[];instructions:string;expiryHours?:number};
 export type Invoice={code:string;payment:PaymentSettings;storeName:string;claimedAt?:number;expiresAt?:number;expiredAt?:number};
 export const defaultPayment:PaymentSettings={methods:[],instructions:''};
-export type Order={shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
+export type Order={tracking?:{courier:string;number:string;sentAt:number};shipping?:ReturnType<typeof acceptedShipping>;module?:ModuleId;notifications?:Partial<Record<NotifyStatus,OrderNotice>>;invoice?:Invoice;id:string;customerId:string;items:OrderLine[];total:number;currency:'IDR';status:OrderStatus;createdAt:number;updatedAt:number};
 export type Bot={welcomeCatalogButton?:boolean;welcomeCatalogLabel?:string;enabled:boolean;welcome:string;fallback:string;catalogUrl?:string;aiEnabled?:boolean;catalogImages?:boolean;catalogCarousel?:boolean;storeName?:string;assistantName?:string;aiTone?:Tone;aiMemory?:boolean;catalogMissReply?:string;catalogEmptyReply?:string;aiSystemPrompt?:string;aiSalesInstructions?:string;aiClosingInstructions?:string;handoffReply?:string};
 export type Tone="friendly"|"professional"|"casual";
-export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry';
+export type HandoffReason='manual'|'fallback'|'order'|'payment'|'inquiry'|'shipping';
 export type HandoffAlert={id:string;reason:HandoffReason;inquiryId?:string;productName?:string;invoiceCode?:string;total?:number;state:'queued'|'not_sent'|'sending'|'submitted'|'unknown';at:number;messageId?:string;failureReason?:'offline'|'recipient_unavailable';autoRetries?:number};
 export type Handoff={customerId:string;requestedAt:number;updatedAt?:number;paused?:boolean;status?:'waiting'|'handling';reason?:HandoffReason;alerts?:HandoffAlert[]};
 export type HandoffSettings={enabled:boolean;adminPhone:string;onFallback:boolean;onOrder:boolean;onPayment:boolean;pauseOnOrder:boolean;pauseOnPayment:boolean;onInquiry?:boolean;pauseOnInquiry?:boolean};
@@ -179,6 +179,24 @@ export async function commerceRequest(req:Request,db:DB,sendNotice?:NoticeSender
    if(id&&!action&&method==='GET'){const customer=await db.get<Customer>(key('customer',ensureId(id)));return customer?json(customer):json({error:'Customer not found'},404)}
   }
   if(resource==='shipping'){
+   if(id&&action==='tracking'&&method==='PUT'){
+    ensureId(id);const v=await body(req);
+    if(!plain(v.number,1,100)||!plain(v.courier,1,100)||/[\x00-\x1f\x7f]/.test(String(v.number)+String(v.courier)))return fail(400,'Resi atau ekspedisi tidak valid');
+    const order=await db.transaction(async tx=>{
+     const k=key('order',id),o=await tx.get<Order>(k);
+     if(!o?.shipping||!o.invoice||!['confirmed','processing'].includes(o.status))return fail(409,'Pesanan fisik belum siap dikirim');
+     o.tracking={courier:String(v.courier).trim(),number:String(v.number).trim(),sentAt:Date.now()};o.updatedAt=Date.now();await tx.put(k,o);return o;
+    });return json(order);
+   }
+   if(id&&action==='tracking-notify'&&method==='POST'){
+    ensureId(id);if(!sendNotice)return fail(409,'WhatsApp tidak tersedia');
+    const o=await db.get<Order>(key('order',id));
+    if(!o?.tracking||!o.shipping||!o.invoice||!['confirmed','processing','fulfilled'].includes(o.status))return fail(409,'Resi belum tersedia');
+    const jid=customerJid(o.customerId,await db.get<Customer>(key('customer',o.customerId)));if(!jid)return fail(409,'Chat pelanggan tidak ditemukan');
+    const text='🚚 PESANAN DIKIRIM\\nInvoice: '+o.invoice.code+'\\nEkspedisi: '+o.tracking.courier+'\\nNomor resi: '+o.tracking.number;
+    let sent:Awaited<ReturnType<NoticeSender>>;try{sent=await sendNotice(jid,text)}catch{sent={state:'unknown'}}
+    if(sent.state!=='not_sent')await recordCrmOutgoing(db,o.customerId,'admin',text,sent.state);return json(sent);
+   }
    if(!id&&method==='GET'){
     const prefix='ec:shipping:',cursor=url.searchParams.get('cursor'),limit=Math.min(50,limitFrom(url));
     if(cursor&&!cursor.startsWith(prefix))return fail(400,'Invalid cursor');
@@ -592,7 +610,7 @@ function validateHandoffSettings(v:Record<string,unknown>):HandoffSettings{
  if(typeof v.enabled!=='boolean'||(phone!==''&&!validPhone(phone))||(v.enabled&&!validPhone(phone))||['onFallback','onOrder','onPayment','pauseOnOrder','pauseOnPayment'].some(k=>typeof v[k]!=='boolean'))return fail(400,'Masukkan nomor admin internasional (contoh 628xxx), dan pengaturan pemicu yang valid.');
  return {enabled:v.enabled,adminPhone:phone,onFallback:v.onFallback as boolean,onOrder:v.onOrder as boolean,onPayment:v.onPayment as boolean,pauseOnOrder:v.pauseOnOrder as boolean,pauseOnPayment:v.pauseOnPayment as boolean,onInquiry:v.onInquiry!==false,pauseOnInquiry:v.pauseOnInquiry!==false};
 }
-export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry){
+export async function openHandoff(tx:DurableObjectTransaction,customerId:string,reason:HandoffReason,order?:Order,inquiry?:Inquiry,shippingId?:string){
  const settings=await tx.get<HandoffSettings>('ec:handoff-settings')??defaultHandoff;
  const active=settings.enabled&&validPhone(settings.adminPhone);
  // Fallback always opens a paused admin request; notification settings only govern alerts.
@@ -600,7 +618,7 @@ export async function openHandoff(tx:DurableObjectTransaction,customerId:string,
  // The notification recipient may also be a customer. The transport guards against sending to the linked bot itself.
  const k=key('handoff',customerId),old=await tx.get<Handoff>(k);
  const paused=reason==='manual'||(reason==='inquiry'&&settings.pauseOnInquiry!==false)||reason==='fallback'||(reason==='order'&&settings.pauseOnOrder)||(reason==='payment'&&settings.pauseOnPayment)||!!(old&&old.paused!==false);
- const id=inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
+ const id=shippingId?'shipping:'+shippingId:inquiry?reason+':'+inquiry.id:order?reason+':'+order.id:reason;
  const alerts=old?.alerts??[];
  if(old&&alerts.some(a=>a.id===id))return old;
  if(old&&!active&&reason==='manual')return old;
@@ -617,7 +635,7 @@ export async function saveInquiry(tx:DurableObjectTransaction,customerId:string,
  await tx.put(key('inquiry',row.id),row);await tx.put(index,row.id);await promoteCrmInTransaction(tx,customerId,'negotiation');if(!await openHandoff(tx,customerId,'inquiry',undefined,row))return fail(409,'Nomor admin tidak dapat membuat minat.');return row;
 }
 export async function requestHandoff(db:DB,customerId:string,reason:HandoffReason){return db.transaction(tx=>openHandoff(tx,customerId,reason))}
-const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan',inquiry:'Minat / konsultasi produk'};
+const handoffLabels:Record<HandoffReason,string>={manual:'Pelanggan meminta admin',fallback:'Chatbot belum memahami pertanyaan',order:'Pesanan baru',payment:'Laporan pembayaran pelanggan',inquiry:'Minat / konsultasi produk',shipping:'Permintaan cek ongkir — buka Invoice & Pesanan'};
 export function canAutoRetryHandoff(a:HandoffAlert,now=Date.now()){
  return a.state==='queued'||(a.state==='not_sent'&&a.failureReason==='offline'&&(a.autoRetries??0)<2&&now-a.at>=60_000);
 }
