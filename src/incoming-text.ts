@@ -19,6 +19,9 @@ function commerceButtonText(id:unknown):string|undefined{
  if(id==='waec:cart')return 'KERANJANG';
  if(id==='waec:continue')return 'BELANJA LAGI';
  if(id==='waec:checkout')return 'CHECKOUT';
+ if(id==='waec:shipping:delivery')return 'PILIH PENGIRIMAN BAYAR SEKALIAN ONGKIR';
+ if(id==='waec:shipping:cod')return 'PILIH PENGIRIMAN ONGKIR BAYAR DI TEMPAT';
+ if(id==='waec:shipping:pickup')return 'PILIH PENGIRIMAN AMBIL SENDIRI';
  const nav=/^waec:(back|cancel):([a-f0-9]{8})$/.exec(id);
  if(nav)return (nav[1]==='back'?'KEMBALI KE KERANJANG ':'BATALKAN CHECKOUT ')+nav[2];
  // Cancellation/back from an old interactive message must not cancel a new quote.
