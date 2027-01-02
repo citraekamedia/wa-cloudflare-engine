@@ -366,10 +366,12 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   return number+'. '+p.name+' — '+productPrice(p)+'\nKetik DETAIL '+number+' untuk informasi lengkap.'+(bot.catalogImages&&p.hasImage?'':' Foto belum tersedia.');
  }
  const addressPrompt='📦 *ALAMAT PENGIRIMAN*\n\nMohon lengkapi alamat pengiriman dengan menyalin dan mengisi format berikut:\n\nALAMAT\nNama:\nNomor WA:\nAlamat lengkap:\nKecamatan:\nKota/Kabupaten:\nProvinsi:\nKode pos:\n\n📌 Pastikan alamat sudah benar agar pesanan dapat dikirim dengan lancar.';
- const fulfillmentCommand=/^pilih pengiriman\s+(kirim ke alamat|delivery|ambil sendiri|pickup|ongkir bayar di tempat|cod)$/i.exec(item.text.trim());
+ const fulfillmentCommand=/^(?:pilih pengiriman\s+)?(bayar sekalian ongkir|kirim ke alamat|kirim|delivery|ambil sendiri|ambil|pickup|ongkir bayar di tempat|ongkir|cod)$/i.exec(item.text.trim());
  if(fulfillmentCommand&&direct){
-  const method=(/^(?:kirim ke alamat|delivery)$/i.test(fulfillmentCommand[1])?'delivery':/^(?:ambil sendiri|pickup)$/i.test(fulfillmentCommand[1])?'pickup':'cod') as FulfillmentMethod;
-  return db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'🚚 Kirim ke Alamat':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'\n\n'+addressPrompt+(method==='delivery'?'\n\nAdmin akan mengonfirmasi ongkir.':'\n\nOngkir dibayar saat barang diterima.'));});
+  const method=(/^(?:bayar sekalian ongkir|kirim ke alamat|kirim|delivery)$/i.test(fulfillmentCommand[1])?'delivery':/^(?:ambil sendiri|ambil|pickup)$/i.test(fulfillmentCommand[1])?'pickup':'cod') as FulfillmentMethod;
+  const selected=await db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'💳 Bayar Sekalian Ongkir':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'\n\n'+addressPrompt+(method==='delivery'?'\n\nAdmin akan mengonfirmasi ongkir.':'\n\nOngkir dibayar saat barang diterima.'));});
+  if(method==='pickup'&&selected.startsWith('Metode dipilih:'))return salesReplyCore(db,{...item,text:'CHECKOUT'},config,photos,diagnostic,request,onHandoff,onShoppingButtons);
+  return selected;
  }
  // Accept both the standalone command and a copied full address prompt.
  const addressText=item.text.trim();
@@ -384,14 +386,14 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
    const context=await shippingContext(tx,id,cfg),choice=await tx.get<{method:FulfillmentMethod;basis:string}>(key('fulfillment',id));
-   if(!context.required||!choice||choice.basis!==shippingBasis(context.basis)||!['delivery','cod'].includes(choice.method))return 'Pilih metode Kirim ke Alamat atau Ongkir Bayar Di Tempat terlebih dahulu. Ambil Sendiri tidak memerlukan alamat.';
+   if(!context.required||!choice||choice.basis!==shippingBasis(context.basis)||!['delivery','cod'].includes(choice.method))return 'Pilih metode Bayar Sekalian Ongkir atau Ongkir Bayar Di Tempat terlebih dahulu. Ambil Sendiri tidak memerlukan alamat.';
    const [recipient,phone,address,district,city,province,postalCode]=fields;
    const request=newShippingRequest(id,{recipient,phone,address,district,city,province,postalCode},context.basis);
    await tx.put(key('shipping',id),request);
    if(choice.method==='delivery')await openHandoff(tx,id,'shipping',undefined,undefined,request.id);
    await tx.delete(catalogKey('quote',id,cartModule(cfg)));
    return choice.method==='delivery'?'📦 Alamat diterima. Admin perlu memeriksa ongkir. Ketik CHECKOUT untuk melihat status.':'📦 Alamat diterima. Ongkir dibayar saat barang diterima dan tidak perlu dikonfirmasi sekarang. Ketik CHECKOUT untuk melanjutkan.';
-  });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid.\n\n'+addressPrompt}
+  });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();else if(result.startsWith('📦 Alamat diterima.'))return salesReplyCore(db,{...item,text:'CHECKOUT'},config,photos,diagnostic,request,onHandoff,onShoppingButtons);return result;}catch{return 'Alamat atau keranjang belum valid.\n\n'+addressPrompt}
  }
  // A customer may send an address as free text after checkout asks for it.
  // Keep this in the checkout flow: do not pass a phone/address payload to AI fallback
@@ -453,8 +455,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    let shipping:ShippingRequest|undefined,choice:{method:FulfillmentMethod;basis:string}|undefined;
    if(context.required){
     choice=await tx.get(key('fulfillment',id));
-    if(!choice&&context.methods.length===1){choice={method:context.methods[0],basis:shippingBasis(context.basis)};await tx.put(key('fulfillment',id),choice)}
-    if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return 'PILIH PENGIRIMAN\n'+context.methods.map(m=>'• '+(m==='delivery'?'Kirim ke Alamat':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')+' — ketik PILIH PENGIRIMAN '+(m==='delivery'?'KIRIM':m==='pickup'?'AMBIL':'ONGKIR')).join('\n');
+    if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return context.methods.length?'🚚 *PILIH PENGIRIMAN*\n\nSilakan pilih metode pengiriman pesanan Kakak:\n\n'+(['delivery','cod','pickup'] as FulfillmentMethod[]).filter(m=>context.methods.includes(m)).map(m=>'• '+(m==='delivery'?'Bayar Sekalian Ongkir':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')).join('\n')+'\n\nKetik nama metode yang dipilih.':'Tidak ada metode pengiriman yang cocok untuk semua produk. Hubungi ADMIN.';
     if(choice.method==='delivery'||choice.method==='cod'){
      shipping=await tx.get<ShippingRequest>(key('shipping',id));
      if(!shipping||shipping.basis!==shippingBasis(context.basis))return addressPrompt;
