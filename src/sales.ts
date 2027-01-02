@@ -371,12 +371,15 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   const method=(/^(?:kirim ke alamat|delivery)$/i.test(fulfillmentCommand[1])?'delivery':/^(?:ambil sendiri|pickup)$/i.test(fulfillmentCommand[1])?'pickup':'cod') as FulfillmentMethod;
   return db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'🚚 Kirim ke Alamat':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'\n\n'+addressPrompt+(method==='delivery'?'\n\nAdmin akan mengonfirmasi ongkir.':'\n\nOngkir dibayar saat barang diterima.'));});
  }
- const addressCommand=/^alamat(?:\s+([\s\S]*))?$/i.exec(item.text.trim());
+ // Accept both the standalone command and a copied full address prompt.
+ const addressText=item.text.trim();
+ const addressCommand=/^alamat(?:\s+([\s\S]*))?$/i.exec(addressText)||/^[ \t]*\*?alamat\*?[ \t]*\r?\n([\s\S]*)/im.exec(addressText);
  if(addressCommand&&direct){
   const payload=addressCommand[1]??'';
   const labels=['nama','nomor wa','alamat lengkap','kecamatan','kota/kabupaten','provinsi','kode pos'];
   const rows=payload.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-  const fields=payload.includes('|')?payload.split('|').map(s=>s.trim()):labels.map(label=>{const row=rows.find(s=>s.toLowerCase().startsWith(label+':'));return row?row.slice(label.length+1).trim():'';});
+  const labeled=labels.map(label=>{const row=rows.find(s=>s.toLowerCase().startsWith(label+':'));return row?row.slice(label.length+1).trim():'';});
+  const fields=rows.some(row=>/^nama\s*:/i.test(row))?labeled:payload.split('|').map(s=>s.trim());
   if(fields.length!==7||fields.some(s=>!s))return addressPrompt;
   try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
