@@ -365,15 +365,19 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
   if(bot.catalogImages&&p.hasImage)photos.push({productId:p.id,number,moduleRevision:cfg.revision,inquiry:!isDirectModule(productModule(p))});
   return number+'. '+p.name+' — '+productPrice(p)+'\nKetik DETAIL '+number+' untuk informasi lengkap.'+(bot.catalogImages&&p.hasImage?'':' Foto belum tersedia.');
  }
+ const addressPrompt='📦 *ALAMAT PENGIRIMAN*\n\nMohon lengkapi alamat pengiriman dengan menyalin dan mengisi format berikut:\n\nALAMAT\nNama:\nNomor WA:\nAlamat lengkap:\nKecamatan:\nKota/Kabupaten:\nProvinsi:\nKode pos:\n\n📌 Pastikan alamat sudah benar agar pesanan dapat dikirim dengan lancar.';
  const fulfillmentCommand=/^pilih pengiriman\s+(kirim ke alamat|delivery|ambil sendiri|pickup|ongkir bayar di tempat|cod)$/i.exec(item.text.trim());
  if(fulfillmentCommand&&direct){
   const method=(/^(?:kirim ke alamat|delivery)$/i.test(fulfillmentCommand[1])?'delivery':/^(?:ambil sendiri|pickup)$/i.test(fulfillmentCommand[1])?'pickup':'cod') as FulfillmentMethod;
-  return db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'🚚 Kirim ke Alamat':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'Kirim ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos'+(method==='delivery'?'. Admin akan mengonfirmasi ongkir.':'. Ongkir dibayar saat barang diterima.'));});
+  return db.transaction(async tx=>{const context=await shippingContext(tx,id,cfg);if(!context.required)return 'Keranjang ini tidak memerlukan metode pengiriman.';if(!context.methods.includes(method))return 'Metode tersebut tidak aktif untuk satu atau lebih produk di keranjang. Ketik CHECKOUT untuk melihat pilihan yang tersedia.';await tx.put(key('fulfillment',id),{method,basis:shippingBasis(context.basis)});await tx.delete(catalogKey('quote',id,cartModule(cfg)));return 'Metode dipilih: '+(method==='delivery'?'🚚 Kirim ke Alamat':method==='pickup'?'🛍️ Ambil Sendiri':'🚚 Ongkir Bayar Di Tempat')+'. '+(method==='pickup'?'Ketik CHECKOUT untuk melanjutkan tanpa alamat atau ongkir.':'\n\n'+addressPrompt+(method==='delivery'?'\n\nAdmin akan mengonfirmasi ongkir.':'\n\nOngkir dibayar saat barang diterima.'));});
  }
- const addressCommand=/^alamat\s+(.+)/is.exec(item.text.trim());
+ const addressCommand=/^alamat(?:\s+([\s\S]*))?$/i.exec(item.text.trim());
  if(addressCommand&&direct){
-  const fields=addressCommand[1].split('|').map(s=>s.trim());
-  if(fields.length!==7)return 'Format: ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos';
+  const payload=addressCommand[1]??'';
+  const labels=['nama','nomor wa','alamat lengkap','kecamatan','kota/kabupaten','provinsi','kode pos'];
+  const rows=payload.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const fields=payload.includes('|')?payload.split('|').map(s=>s.trim()):labels.map(label=>{const row=rows.find(s=>s.toLowerCase().startsWith(label+':'));return row?row.slice(label.length+1).trim():'';});
+  if(fields.length!==7||fields.some(s=>!s))return addressPrompt;
   try{const result=await db.transaction(async tx=>{
    if(!sameBusiness(cfg,await getBusiness(tx)))return 'Katalog berubah. Ketik CHECKOUT kembali.';
    const context=await shippingContext(tx,id,cfg),choice=await tx.get<{method:FulfillmentMethod;basis:string}>(key('fulfillment',id));
@@ -384,7 +388,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    if(choice.method==='delivery')await openHandoff(tx,id,'shipping',undefined,undefined,request.id);
    await tx.delete(catalogKey('quote',id,cartModule(cfg)));
    return choice.method==='delivery'?'📦 Alamat diterima. Admin perlu memeriksa ongkir. Ketik CHECKOUT untuk melihat status.':'📦 Alamat diterima. Ongkir dibayar saat barang diterima dan tidak perlu dikonfirmasi sekarang. Ketik CHECKOUT untuk melanjutkan.';
-  });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid. Periksa format alamat dan isi keranjang.'}
+  });if(result.includes('Admin perlu memeriksa ongkir'))onHandoff?.();return result;}catch{return 'Alamat atau keranjang belum valid.\n\n'+addressPrompt}
  }
  // A customer may send an address as free text after checkout asks for it.
  // Keep this in the checkout flow: do not pass a phone/address payload to AI fallback
@@ -396,7 +400,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
    const shipping=await tx.get<ShippingRequest>(key('shipping',id));
    return context.required&&!!choice&&choice.basis===shippingBasis(context.basis)&&['delivery','cod'].includes(choice.method)&&(!shipping||shipping.basis!==shippingBasis(context.basis));
   });
-  if(waiting)return '📦 Alamat belum lengkap. Mohon kirim dengan format:\\n*ALAMAT nama | nomor WA | alamat jalan/nomor rumah | kecamatan | kota/kabupaten | provinsi | kode pos*\\n\\nContoh: ALAMAT Eko | 085xxxxxxxxx | Jl. Pandan No. 20 | Peuniti | Banda Aceh | Aceh | 23241';
+  if(waiting)return addressPrompt;
  }
  const add=/^(?:tambah|pilih)\s+([1-8])\s+([1-9]\d{0,2})$/.exec(input);
  if(add){const qty=Number(add[2]);return qty>100?'Jumlah maksimal 100 unit.':editCart(db,id,Number(add[1]),qty)}
@@ -450,7 +454,7 @@ async function salesReplyCore(db:DB,item:Incoming,config:GeminiConfig={},photos:
     if(!choice||choice.basis!==shippingBasis(context.basis)||!context.methods.includes(choice.method))return 'PILIH PENGIRIMAN\n'+context.methods.map(m=>'• '+(m==='delivery'?'Kirim ke Alamat':m==='pickup'?'Ambil Sendiri':'Ongkir Bayar Di Tempat')+' — ketik PILIH PENGIRIMAN '+(m==='delivery'?'KIRIM':m==='pickup'?'AMBIL':'ONGKIR')).join('\n');
     if(choice.method==='delivery'||choice.method==='cod'){
      shipping=await tx.get<ShippingRequest>(key('shipping',id));
-     if(!shipping||shipping.basis!==shippingBasis(context.basis))return '📦 Pesanan membutuhkan alamat. Kirim ALAMAT nama | nomor WA | alamat lengkap | kecamatan | kota | provinsi | kode pos.';
+     if(!shipping||shipping.basis!==shippingBasis(context.basis))return addressPrompt;
     }
     if(choice.method==='delivery'&&(!shipping?.offer||shipping.offer.expiresAt<=Date.now()))return '🚚 Menunggu ongkir dari admin. Ketik CHECKOUT untuk memeriksa kembali.';
    }
